@@ -1,0 +1,31 @@
+# Batch with the cut picker: choose the "ritim" cut, add the bundled sample, render, wait for 1/1.
+# run-all.sh opens vidora:///batch on a cold start (link, alert handled by qa-all-alert.yaml).
+# Needs a screenshot/QA build (batch-add-sample is hidden otherwise). Env: OUT.
+appId: com.berkdemirok.vidora
+---
+- runFlow:
+    file: qa-all-alert.yaml
+- extendedWaitUntil:
+    visible:
+      id: "batch-add-sample"
+    timeout: 90000
+- assertVisible:
+    id: "batch-cuts"
+- takeScreenshot: ${OUT}-1-empty
+- tapOn:
+    id: "batch-cut-ritim"
+    retryTapIfNoChange: false
+- assertVisible:
+    id: "batch-cut-ritim"
+    selected: true
+- tapOn:
+    id: "batch-add-sample"
+- assertVisible:
+    id: "batch-item-1"
+- takeScreenshot: ${OUT}-2-cut-chosen
+- tapOn:
+    id: "batch-start"
+- extendedWaitUntil:
+    visible: ".*1/1.*"
+    timeout: 1200000
+- takeScreenshot: ${OUT}-3-done

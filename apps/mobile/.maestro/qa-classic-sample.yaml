@@ -1,0 +1,37 @@
+# Shared (runFlow): Home is shown -> the CLASSIC editor on the bundled sample (templates, backdrops,
+# label and button fields), opened by link. Home's "Örnekle dene" opens the editorial video instead.
+# Needs a build WITHOUT EXPO_PUBLIC_QA_EDITORIAL (that flag turns this link into the editorial sample).
+# With Pro (screenshot build) the sample starts a first video by itself (create.tsx ?sample=1) and
+# the panels and text fields stay locked while it renders: it is cancelled here, so the caller can
+# edit and render its own video. Ends with render-button on screen.
+appId: com.berkdemirok.vidora
+---
+- openLink: "vidora://create?sample=1"
+- runFlow:
+    file: qa-all-alert.yaml
+# Photo prepared, editor ready: render-button, or render-cancel when the first video already started.
+- extendedWaitUntil:
+    visible:
+      id: "render-button|render-cancel"
+    timeout: 180000
+- extendedWaitUntil:
+    visible:
+      id: "render-cancel"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "render-cancel"
+    commands:
+      - tapOn:
+          id: "render-cancel"
+          retryTapIfNoChange: false
+      - extendedWaitUntil:
+          notVisible:
+            id: "render-cancel"
+          timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "render-button"
+    timeout: 60000

@@ -1,0 +1,70 @@
+# Brand kit logo. MODE=pick: choose the one image in Photos (run-all.sh added only qa-logo.png,
+# a transparent PNG) and save; MODE=remove: remove it and save, so later flows start clean.
+# The system picker can hang on hosted simulators: the result is recorded either way. Env: OUT, MODE.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-settings"
+    timeout: 90000
+- tapOn:
+    id: "tab-settings"
+- scrollUntilVisible:
+    element:
+      id: "brandkit-open"
+    timeout: 30000
+- tapOn:
+    id: "brandkit-open"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "brandkit-save"
+    timeout: 30000
+- runFlow:
+    when:
+      true: ${typeof MODE !== 'undefined' && MODE == 'remove'}
+    commands:
+      # run-all.sh deletes the logo file first (deleted-logo case): the screen then shows no
+      # logo and no remove button. Loading the kit drops a logo whose file is gone.
+      - runFlow:
+          when:
+            visible:
+              id: "brandkit-logo-remove"
+          commands:
+            - tapOn:
+                id: "brandkit-logo-remove"
+      - takeScreenshot: ${OUT}-1-removed
+      - tapOn:
+          id: "brandkit-save"
+      - extendedWaitUntil:
+          visible: "Kaydedildi|Saved"
+          timeout: 15000
+- runFlow:
+    when:
+      true: ${typeof MODE === 'undefined' || MODE != 'remove'}
+    commands:
+      - tapOn:
+          id: "brandkit-logo-pick"
+          retryTapIfNoChange: false
+      - extendedWaitUntil:
+          visible: "(Fotoğraf|Photo), .*"
+          timeout: 120000
+      - takeScreenshot: ${OUT}-1-picker
+      - tapOn:
+          text: "(Fotoğraf|Photo), .*"
+          index: 0
+      - tapOn:
+          text: "Ekle|Add|Bitti|Done"
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "brandkit-logo-remove"
+          timeout: 60000
+      - takeScreenshot: ${OUT}-2-logo-chosen
+      - tapOn:
+          id: "brandkit-save"
+      - extendedWaitUntil:
+          visible: "Kaydedildi|Saved"
+          timeout: 15000

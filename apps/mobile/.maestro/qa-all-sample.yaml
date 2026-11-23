@@ -1,0 +1,49 @@
+# The default sample path: Home's "Örnekle dene" (signature cut) -> render -> save.
+# Also screenshots Home first. Env: OUT.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-create"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: "poster:[a-z]+:(ready.*|failed:.*)"
+    timeout: 30000
+    optional: true
+- takeScreenshot: ${OUT}-0-home
+- tapOn:
+    id: "sample-try"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "tool-template|render-cancel|save-photos"
+    timeout: 60000
+    optional: true
+# A first tap right after launch can be lost (run 18): tap again while still on Home.
+- repeat:
+    times: 2
+    while:
+      notVisible:
+        id: "tool-template|render-cancel|save-photos"
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: "sample-try"
+          commands:
+            - tapOn:
+                id: "sample-try"
+                retryTapIfNoChange: false
+      - extendedWaitUntil:
+          visible:
+            id: "tool-template|render-cancel|save-photos"
+          timeout: 60000
+          optional: true
+- runFlow:
+    file: qa-all-tail.yaml
+    env:
+      OUT: ${OUT}

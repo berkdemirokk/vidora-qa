@@ -1,0 +1,22 @@
+# Shared (runFlow): caption sheet on the result screen (after qa-all-tail.yaml saved the video).
+appId: com.berkdemirok.vidora
+---
+- extendedWaitUntil:
+    visible:
+      id: "caption-open"
+    timeout: 30000
+- tapOn:
+    id: "caption-open"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "caption-text"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${OUT}-4-caption
+- tapOn:
+    id: "caption-copy"
+- takeScreenshot: ${OUT}-5-caption-copied
+- tapOn:
+    id: "caption-close"

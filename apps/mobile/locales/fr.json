@@ -1,0 +1,6 @@
+{
+  "NSPhotoLibraryUsageDescription": "Vidora utilise les photos que tu choisis pour créer ta vidéo publicitaire. Une photo ne quitte ton iPhone que si tu actives les fonctions IA facultatives et donnes ton accord.",
+  "NSPhotoLibraryAddUsageDescription": "Vidora enregistre les vidéos que tu crées dans ta photothèque.",
+  "NSSpeechRecognitionUsageDescription": "Vidora utilise la reconnaissance vocale pour transformer la parole de tes vidéos en sous-titres. Si la reconnaissance sur l'appareil n'est pas disponible, l'audio peut être traité par Apple.",
+  "NSCameraUsageDescription": "Vidora utilise l'appareil photo pour que tu puisses photographier ton produit et créer sa vidéo publicitaire."
+}

@@ -1,0 +1,71 @@
+# Proxy preview: the editor's real low-resolution preview video must become ready and play.
+# Home's "Örnekle dene" starts the final render by itself; cancel it so the proxy is the only
+# work, then wait for the transport row (preview-play exists only when the preview is ready).
+# Readiness is preview-play with a 15 min timeout, never a fixed sleep. Env: OUT.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-create"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "sample-try"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "tool-template|render-cancel|save-photos|preview-play"
+    timeout: 90000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "sample-try"
+    commands:
+      - tapOn:
+          id: "sample-try"
+          retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "render-cancel|preview-play"
+    timeout: 600000
+- takeScreenshot: ${OUT}-1-before-cancel
+- runFlow:
+    when:
+      visible:
+        id: "render-cancel"
+    commands:
+      - tapOn:
+          id: "render-cancel"
+          retryTapIfNoChange: false
+      - extendedWaitUntil:
+          notVisible:
+            id: "render-cancel"
+          timeout: 180000
+- extendedWaitUntil:
+    visible:
+      id: "preview-play"
+    timeout: 900000
+- assertVisible: "Video önizlemesi|Video preview"
+- takeScreenshot: ${OUT}-2-proxy-ready
+- assertVisible: "Durdur|Pause"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${OUT}-3-playing
+- tapOn:
+    id: "preview-play"
+    retryTapIfNoChange: false
+- assertVisible: "Oynat|Play"
+- takeScreenshot: ${OUT}-4-paused
+- tapOn:
+    id: "tool-template"
+- extendedWaitUntil:
+    visible:
+      id: "editorial-cuts"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${OUT}-5-cut-row

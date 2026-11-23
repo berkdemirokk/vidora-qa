@@ -1,0 +1,50 @@
+# QA flow "first-run": the fast path. A new user taps "Örnekle dene" on Home
+# and lands in the editorial editor (signature cut) on the bundled sample, no system photo picker.
+#   maestro test -e OUT=qa apps/mobile/.maestro/qa-first-run.yaml
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "sample-try"
+    timeout: 60000
+- takeScreenshot: ${OUT}/40-first-run-home
+- tapOn:
+    id: "sample-try"
+    retryTapIfNoChange: false
+# Editor ready: render-button; with Pro (screenshot build) the first video starts by itself and
+# render-cancel replaces it (qa-all-tail.yaml).
+- extendedWaitUntil:
+    visible:
+      id: "render-button|render-cancel"
+    timeout: 120000
+- takeScreenshot: ${OUT}/41-first-run-editor
+# The tool tabs are disabled while a render runs: cancel the first video (same steps as qa-editorial.yaml).
+- extendedWaitUntil:
+    visible:
+      id: "render-cancel"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "render-cancel"
+    commands:
+      - tapOn:
+          id: "render-cancel"
+          retryTapIfNoChange: false
+      - extendedWaitUntil:
+          notVisible:
+            id: "render-cancel"
+          timeout: 60000
+# The editorial editor, not the classic one: its Şablon panel is the cut row (editorial-panel.tsx).
+- tapOn:
+    id: "tool-template"
+- extendedWaitUntil:
+    visible:
+      id: "editorial-panel"
+    timeout: 30000
+- assertVisible:
+    id: "editorial-cuts"
+- takeScreenshot: ${OUT}/42-first-run-cuts

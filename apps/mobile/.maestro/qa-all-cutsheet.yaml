@@ -1,0 +1,38 @@
+# Cut sheet: a gallery card on Home opens that cut's preview sheet; "Örnekle dene" starts the
+# sample in the editor (checked up to the first render signal, then the next flow restarts the app).
+# Env: OUT.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-create"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: "gallery-editorial"
+    direction: DOWN
+    timeout: 40000
+- tapOn:
+    id: "gallery-editorial"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "cut-sheet"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: "cut-sheet-use"
+- takeScreenshot: ${OUT}-1-sheet
+- tapOn:
+    id: "gallery-sample-editorial"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "tool-template|render-cancel|save-photos"
+    timeout: 120000
+- takeScreenshot: ${OUT}-2-editor

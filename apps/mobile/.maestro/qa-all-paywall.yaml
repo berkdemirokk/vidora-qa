@@ -1,0 +1,43 @@
+# Paywall layout (sprint 4): 2 plan rows (year, month); "Diğer planlar" reveals Haftalık.
+# Screenshots + presence asserts only; prices are never touched. Env: OUT.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-create"
+    timeout: 90000
+- openLink: "vidora://paywall"
+- runFlow:
+    file: qa-all-alert.yaml
+- extendedWaitUntil:
+    visible:
+      id: "paywall-close"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${OUT}-1-top
+- assertVisible:
+    id: "paywall-plan-year"
+- assertVisible:
+    id: "paywall-plan-month"
+- assertNotVisible:
+    id: "paywall-plan-week"
+- assertVisible:
+    id: "paywall-more-plans"
+- takeScreenshot: ${OUT}-2-two-rows
+- tapOn:
+    id: "paywall-more-plans"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "paywall-plan-week"
+    timeout: 10000
+- takeScreenshot: ${OUT}-3-weekly
+- scroll
+- assertVisible:
+    id: "paywall-restore"
+- takeScreenshot: ${OUT}-4-end
+- tapOn:
+    id: "paywall-close"

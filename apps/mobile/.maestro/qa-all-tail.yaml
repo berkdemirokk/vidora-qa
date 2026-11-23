@@ -1,0 +1,34 @@
+# Shared (runFlow): the editor is open on the editorial sample (opened by link or by Home's
+# "Örnekle dene"); with a Pro/screenshot build the first video starts by itself once the preview
+# frames exist, so the readiness signal is render-cancel (render running) or save-photos (done),
+# NOT render-button (it disappears when the auto render starts: runs 42/43) and NOT the
+# "Video önizlemesi" label (it is on the frozen flipbook too). Env: OUT.
+appId: com.berkdemirok.vidora
+---
+- extendedWaitUntil:
+    visible:
+      id: "render-cancel|save-photos|preview-retry"
+    timeout: 600000
+- takeScreenshot: ${OUT}-1-editor
+- runFlow:
+    when:
+      visible:
+        id: "preview-retry"
+    commands:
+      - takeScreenshot: ${OUT}-preview-retry-seen
+# Up to 25 min on a slow simulator; save-photos is only on the result screen.
+- extendedWaitUntil:
+    visible:
+      id: "save-photos"
+    timeout: 1500000
+# No waitForAnimationToEnd here: the result video loops, so it never settles and cost 60 s per flow (run 45).
+- takeScreenshot: ${OUT}-2-result
+- tapOn:
+    id: "save-photos"
+- tapOn:
+    text: "İzin Ver|Allow|Tam Erişime İzin Ver|Allow Full Access|Fotoğraf Ekle|Add Photos Only"
+    optional: true
+- extendedWaitUntil:
+    visible: "Kaydedildi|Saved|Fotoğraflar'a kaydedildi|Saved to Photos"
+    timeout: 180000
+- takeScreenshot: ${OUT}-3-saved

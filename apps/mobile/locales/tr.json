@@ -1,0 +1,6 @@
+{
+  "NSPhotoLibraryUsageDescription": "Vidora, seçtiğin ürün fotoğraflarını reklam videonu yapmak için kullanır. Fotoğrafın yalnızca isteğe bağlı yapay zekâ özelliklerini açıp onay verirsen buluta gönderilir.",
+  "NSPhotoLibraryAddUsageDescription": "Vidora, oluşturduğun videoları fotoğraf arşivine kaydeder.",
+  "NSSpeechRecognitionUsageDescription": "Vidora, videolarındaki konuşmayı altyazıya dönüştürmek için konuşma tanımayı kullanır. Cihaz içi tanıma yoksa ses Apple tarafından işlenebilir.",
+  "NSCameraUsageDescription": "Vidora, ürününün reklam videosu için fotoğrafını çekebilmen amacıyla kamerayı kullanır."
+}

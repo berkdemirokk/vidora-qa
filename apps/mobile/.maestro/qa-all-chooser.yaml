@@ -1,0 +1,58 @@
+# "Senin için 3 kurgu": Home's "Fotoğraf seç" opens the system picker; pick 3 photos
+# (run-all.sh added them to Photos first), then the chooser sheet shows three cuts.
+# The system picker can hang on hosted simulators (DERSLER, runs 21/26): generous timeouts,
+# the result is recorded either way. Env: OUT.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-create"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "home-create"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(Fotoğraf|Photo), .*"
+    timeout: 120000
+- takeScreenshot: ${OUT}-1-picker
+- tapOn:
+    text: "(Fotoğraf|Photo), .*"
+    index: 0
+- tapOn:
+    text: "(Fotoğraf|Photo), .*"
+    index: 1
+    optional: true
+- tapOn:
+    text: "(Fotoğraf|Photo), .*"
+    index: 2
+    optional: true
+- takeScreenshot: ${OUT}-2-picked
+- tapOn:
+    text: "Ekle|Add|Bitti|Done"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "chooser"
+    timeout: 120000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible: "Senin için 3 kurgu|3 cuts for you"
+- assertVisible:
+    id: "chooser-signature"
+- assertVisible:
+    id: "chooser-ritim"
+- assertVisible:
+    id: "chooser-sakin-luks"
+- takeScreenshot: ${OUT}-3-chooser
+- tapOn:
+    id: "chooser-ritim"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "tool-template|render-cancel|save-photos|render-button"
+    timeout: 300000
+- takeScreenshot: ${OUT}-4-editor

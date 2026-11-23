@@ -1,0 +1,27 @@
+# Shared (runFlow): the iOS "Vidora ile açılsın mı?" alert that a custom-scheme link raises.
+# Run 41: a plain tapOn "Aç|Open" did not dismiss it. run-all.sh first pre-approves the scheme
+# (launchservices schemeapproval), so normally there is no alert; this is the safety net:
+# tap the button by text, and if the alert text is still there, a coordinate tap on its right button.
+appId: com.berkdemirok.vidora
+---
+- extendedWaitUntil:
+    visible: "Aç|Open"
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      visible: "Aç|Open"
+    commands:
+      - tapOn:
+          text: "Aç|Open"
+          retryTapIfNoChange: false
+      - waitForAnimationToEnd:
+          timeout: 2000
+- runFlow:
+    when:
+      visible: ".*(açılsın mı|Open in).*"
+    commands:
+      - tapOn:
+          point: "72%,56%"
+      - waitForAnimationToEnd:
+          timeout: 2000

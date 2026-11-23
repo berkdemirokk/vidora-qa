@@ -1,0 +1,48 @@
+# Home: hero, the Sezon shelf, the cover card and the tab bar (screenshots + asserts). Env: OUT.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-create"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: "poster:[a-z]+:(ready.*|failed:.*)"
+    timeout: 30000
+    optional: true
+- takeScreenshot: ${OUT}-1-top
+# Örnek ürünler: the six sample products sit right under the hero (one "Örnekle dene" stays in the hero).
+- assertVisible:
+    id: "sample-products"
+- assertVisible:
+    id: "sample-product-canta"
+# Swipe the sample row sideways (started on its first tile).
+- swipe:
+    from:
+      id: "sample-product-canta"
+    direction: LEFT
+    duration: 600
+    optional: true
+- takeScreenshot: ${OUT}-1b-sample-products
+- scrollUntilVisible:
+    element:
+      id: "shelf-season"
+    direction: DOWN
+    timeout: 40000
+- assertVisible: "Sezon|Seasons"
+- takeScreenshot: ${OUT}-2-season-shelf
+# The cover shelf sits above the Sezon shelf: scroll back UP to it.
+- scrollUntilVisible:
+    element:
+      id: "gallery-cover"
+    direction: UP
+    timeout: 40000
+- takeScreenshot: ${OUT}-3-cover-card
+- scroll
+- scroll
+- takeScreenshot: ${OUT}-4-bottom
+- assertVisible:
+    id: "tab-settings"

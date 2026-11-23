@@ -1,0 +1,49 @@
+# Minimal flow: Dergi kapağı on a bundled sample photo (no picker, no network): save the 4:5 cover
+# to Photos, then render the 8 s Reel. Build needs EXPO_PUBLIC_QA_COVER=1|2|3 (workflow input
+# qa_cover); optional EXPO_PUBLIC_QA_MASK (force a mask method) and EXPO_PUBLIC_QA_COVER_CONTROL=1
+# (also saves a control still with the title in front). The paywall is bypassed by the build
+# (EXPO_PUBLIC_SCREENSHOT_MODE=1), exactly as in qa-flow.yaml. Screenshot names are fixed.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-create"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: "gallery-cover"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "gallery-cover"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "cover-save"
+    timeout: 120000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: qa-cover-editor
+- tapOn:
+    id: "cover-save"
+- tapOn:
+    text: "İzin Ver|Allow|Tam Erişime İzin Ver|Allow Full Access|Fotoğraf Ekle|Add Photos Only"
+    optional: true
+- extendedWaitUntil:
+    visible: "Kapak Fotoğraflar'a kaydedildi|Cover saved to Photos"
+    timeout: 120000
+- takeScreenshot: qa-cover-saved
+- tapOn:
+    id: "cover-reel"
+# Up to 15 min on a slow simulator: the Reel opens the video screen when done.
+- extendedWaitUntil:
+    visible:
+      id: "video-delete"
+    timeout: 900000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: qa-cover-reel

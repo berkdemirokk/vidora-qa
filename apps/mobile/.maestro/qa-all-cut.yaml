@@ -1,0 +1,20 @@
+# ONE editorial cut on the bundled sample (3 photos + 3 AI shots, no network), opened by
+# run-all.sh with `simctl openurl vidora://create?sample=1&editorial=1&cut=<id>[&season=<id>]`
+# on a cold start (the link never reaches an already-open editor: run 39). Renders and saves.
+# Env: OUT, CAPTION (1 = also open the caption sheet).
+appId: com.berkdemirok.vidora
+---
+- runFlow:
+    file: qa-all-alert.yaml
+- runFlow:
+    file: qa-all-tail.yaml
+    env:
+      OUT: ${OUT}
+- runFlow:
+    when:
+      true: ${typeof CAPTION !== 'undefined' && CAPTION == '1'}
+    commands:
+      - runFlow:
+          file: qa-all-caption.yaml
+          env:
+            OUT: ${OUT}
