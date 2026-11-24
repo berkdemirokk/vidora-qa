@@ -105,9 +105,13 @@ on:
         type: choice
         options:
           - all
+          - proof
           - a
           - b
           - c
+          - p
+          - q
+          - r
         default: all
       runner:
         description: "Mac image. macos-26 is the default; pick macos-15 when macos-26 runners are not acquired (GitHub capacity). The native cache is per Xcode, so the first run on another image builds once."
@@ -722,7 +726,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(inputs.groups == 'all' && '["a","b","c"]' || format('["{0}"]', inputs.groups)) }}
+        group: ${{ fromJSON(inputs.groups == 'all' && '["a","b","c"]' || inputs.groups == 'proof' && '["p","q","r"]' || format('["{0}"]', inputs.groups)) }}
     env:
       EXPO_PUBLIC_SCREENSHOT_MODE: "1"
       EXPO_PUBLIC_QA_DIAG: "1"

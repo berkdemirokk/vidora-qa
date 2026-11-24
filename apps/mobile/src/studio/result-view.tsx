@@ -235,13 +235,16 @@ export function ResultView({
   if (SINGLE_FLOW) {
     const chip =
       upper(t("Hazır", "Ready")) + " · " + clockLabel(duration ?? length);
-    // The video runs down behind the bar's rounded corners: its box is the
-    // space above the bar's top edge plus the corner radius. It shows whole
-    // (contain), sits directly on the bar, and is as wide as its shape and
-    // that height allow.
-    const space = barHeight > 0 ? frame.height - barHeight : 0;
+    // The video is a rounded card on the ink stage, between the status bar and
+    // the action bar (never under the clock; QA run 46). It shows whole
+    // (contain), centred, as wide as its shape and that height allow.
+    const top = insets.top + Space.xs;
+    const space =
+      barHeight > 0 ? Math.max(0, frame.height - barHeight - top - Space.s) : 0;
     const videoHeight = Math.min(space, frame.width / aspect);
     const videoWidth = Math.min(frame.width, videoHeight * aspect);
+    const videoTop = top + (space - videoHeight) / 2;
+    const videoLeft = (frame.width - videoWidth) / 2;
     return (
       <View
         style={styles.root}
@@ -263,8 +266,8 @@ export function ResultView({
             {
               width: videoWidth,
               height: videoHeight,
-              top: Math.max(0, space - videoHeight),
-              left: (frame.width - videoWidth) / 2,
+              top: videoTop,
+              left: videoLeft,
             },
           ]}
         >
@@ -277,19 +280,79 @@ export function ResultView({
         </Pressable>
         <View
           pointerEvents="none"
-          style={[styles.track, { top: insets.top + 4 }]}
+          style={[
+            styles.track,
+            {
+              top: videoTop + Space.s,
+              left: videoLeft + Space.l,
+              width: Math.max(0, videoWidth - 2 * Space.l),
+            },
+          ]}
         >
           <View
             style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]}
           />
         </View>
+        {videoHeight > 0 && (
+          <View
+            style={[
+              styles.chip,
+              {
+                bottom: frame.height - videoTop - videoHeight + Space.m,
+                left: videoLeft + Space.m,
+              },
+            ]}
+            pointerEvents="none"
+          >
+            <Text style={styles.chipText} maxFontSizeMultiplier={1.2}>
+              {chip}
+            </Text>
+          </View>
+        )}
+        {/* Navigation sits over the stage (back to the editor, leave); tools stay in the bar. */}
         <View
-          style={[styles.chip, { top: insets.top + Space.l }]}
-          pointerEvents="none"
+          pointerEvents="box-none"
+          style={[styles.topRow, { top: videoTop + Space.xl }]}
         >
-          <Text style={styles.chipText} maxFontSizeMultiplier={1.2}>
-            {chip}
-          </Text>
+          {onEdit ? (
+            <Pressable
+              accessibilityRole="button"
+              testID="result-edit"
+              onPress={onEdit}
+              hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+              style={({ pressed }) => [styles.overPill, pressed && Press.text]}
+            >
+              <Icon name="chevron.left" size={14} color={Theme.onMedia} />
+              <Text
+                style={styles.overText}
+                numberOfLines={1}
+                maxFontSizeMultiplier={MaxScale.chrome}
+              >
+                {t("Düzenle", "Edit")}
+              </Text>
+            </Pressable>
+          ) : (
+            <View />
+          )}
+          {onDone ? (
+            <Pressable
+              accessibilityRole="button"
+              testID="result-bar-done"
+              onPress={onDone}
+              hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+              style={({ pressed }) => [styles.overPill, pressed && Press.text]}
+            >
+              <Text
+                style={styles.overText}
+                numberOfLines={1}
+                maxFontSizeMultiplier={MaxScale.chrome}
+              >
+                {t("Bitti", "Done")}
+              </Text>
+            </Pressable>
+          ) : (
+            <View />
+          )}
         </View>
         <Animated.View
           onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
@@ -308,80 +371,65 @@ export function ResultView({
             },
           ]}
         >
-          {saved ? (
-            <Button
-              onInk
-              done
-              large
-              icon="checkmark"
-              label={t("Kaydedildi", "Saved")}
-              accessibilityLabel={t(
-                "Fotoğraflar'a kaydedildi",
-                "Saved to Photos",
-              )}
-              testID="save-photos"
-              onPress={() => {}}
-            />
-          ) : (
-            <Button
-              onInk
-              primary
-              large
-              busy={busy}
-              label={t("Fotoğraflar'a kaydet", "Save to Photos")}
-              testID="save-photos"
-              maxFontSizeMultiplier={MaxScale.chrome}
-              onPress={onSave}
-            />
-          )}
-          <Button
-            onInk
-            large
-            primary={saved}
-            disabled={busy}
-            label={t("Paylaş", "Share")}
-            testID="share"
-            maxFontSizeMultiplier={MaxScale.chrome}
-            onPress={onShare}
-          />
-          {(onDone || onEdit || showListing || showCaption) && (
-            <View style={styles.lastRow}>
-              {onEdit ? (
-                <Pressable
-                  accessibilityRole="button"
-                  testID="result-edit"
-                  onPress={onEdit}
-                  hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
-                  style={styles.textButton}
-                >
-                  <Text
-                    style={styles.doneText}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}
-                    maxFontSizeMultiplier={MaxScale.chrome}
-                  >
-                    {t("Düzenle", "Edit")}
-                  </Text>
-                </Pressable>
+          <View style={styles.saveRow}>
+            <View style={styles.saveGrow}>
+              {saved ? (
+                <Button
+                  onInk
+                  done
+                  large
+                  icon="checkmark"
+                  label={t("Kaydedildi", "Saved")}
+                  accessibilityLabel={t(
+                    "Fotoğraflar'a kaydedildi",
+                    "Saved to Photos",
+                  )}
+                  testID="save-photos"
+                  onPress={() => {}}
+                />
               ) : (
-                <View />
+                <Button
+                  onInk
+                  primary
+                  large
+                  busy={busy}
+                  label={t("Fotoğraflar'a kaydet", "Save to Photos")}
+                  testID="save-photos"
+                  maxFontSizeMultiplier={MaxScale.chrome}
+                  onPress={onSave}
+                />
               )}
+            </View>
+            <View>
+              <Button
+                onInk
+                large
+                primary={saved}
+                disabled={busy}
+                label={t("Paylaş", "Share")}
+                testID="share"
+                maxFontSizeMultiplier={MaxScale.chrome}
+                onPress={onShare}
+              />
+            </View>
+          </View>
+          {(showListing || showCaption) && (
+            <View style={styles.toolRow}>
               {showCaption && (
                 <Pressable
                   accessibilityRole="button"
                   testID="caption-open"
                   disabled={busy}
                   onPress={() => setCaptionOpen(true)}
-                  hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
                   style={({ pressed }) => [
-                    styles.textButton,
+                    styles.tool,
                     pressed && Press.text,
                     busy && { opacity: 0.4 },
                   ]}
                 >
+                  <Icon name="text.alignleft" size={15} color={Theme.raised} />
                   <Text
-                    style={styles.doneText}
+                    style={styles.toolText}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.75}
@@ -397,15 +445,15 @@ export function ResultView({
                   testID="result-listing"
                   disabled={busy}
                   onPress={() => setListingOpen(true)}
-                  hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
                   style={({ pressed }) => [
-                    styles.textButton,
+                    styles.tool,
                     pressed && Press.text,
                     busy && { opacity: 0.4 },
                   ]}
                 >
+                  <Icon name="tag" size={15} color={Theme.raised} />
                   <Text
-                    style={styles.doneText}
+                    style={styles.toolText}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.75}
@@ -414,27 +462,6 @@ export function ResultView({
                     {t("İlan metni", "Listing text")}
                   </Text>
                 </Pressable>
-              )}
-              {onDone ? (
-                <Pressable
-                  accessibilityRole="button"
-                  testID="result-bar-done"
-                  onPress={onDone}
-                  hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
-                  style={styles.textButton}
-                >
-                  <Text
-                    style={styles.doneText}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}
-                    maxFontSizeMultiplier={MaxScale.chrome}
-                  >
-                    {t("Bitti", "Done")}
-                  </Text>
-                </Pressable>
-              ) : (
-                <View />
               )}
             </View>
           )}
@@ -607,25 +634,48 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: Theme.bg,
+    // Single flow: ink, so the gutters beside the video merge with the bar.
+    backgroundColor: SINGLE_FLOW ? Theme.text : Theme.bg,
   },
   heroVideo: {
     position: "absolute",
     overflow: "hidden",
+    borderRadius: Radius.xl,
   },
+  // Scrim track with a paper fill: readable on light and on dark videos.
   track: {
+    position: "absolute",
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: Theme.scrim,
+    overflow: "hidden",
+  },
+  fill: { height: 3, borderRadius: 2, backgroundColor: Theme.bg },
+  topRow: {
     position: "absolute",
     left: Space.l,
     right: Space.l,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: Theme.scrimSoft,
-    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  fill: { height: 3, borderRadius: 2, backgroundColor: Theme.text },
+  overPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Space.xs,
+    minHeight: 36,
+    paddingHorizontal: Space.m,
+    borderRadius: 18,
+    backgroundColor: Theme.scrim,
+  },
+  overText: {
+    fontFamily: Face.bold,
+    fontWeight: "700",
+    fontSize: 15,
+    color: Theme.onMedia,
+  },
   chip: {
     position: "absolute",
-    right: Space.l,
     backgroundColor: Theme.text,
     borderRadius: 20,
     paddingVertical: 7,
@@ -650,25 +700,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.l,
     gap: 10,
   },
-  lastRow: {
+  saveRow: { flexDirection: "row", gap: Space.s },
+  saveGrow: { flex: 1 },
+  toolRow: { flexDirection: "row", gap: Space.s },
+  // Outlined on ink: a tool, not navigation (those sit over the stage).
+  tool: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-  },
-  // Four labels share the row in the longer languages: they shrink, then scale down, never leave the bar.
-  textButton: {
-    flexShrink: 1,
-    minHeight: 48,
-    minWidth: 64,
-    paddingHorizontal: Space.s,
     justifyContent: "center",
+    gap: Space.s,
+    minHeight: 44,
+    paddingHorizontal: Space.m,
+    borderRadius: Radius.button,
+    borderWidth: 1.5,
+    borderColor: Theme.muted,
   },
-  doneText: {
-    fontFamily: Face.extra,
-    fontWeight: "800",
-    fontSize: 16,
-    color: Theme.accent,
-    textAlign: "center",
+  toolText: {
+    flexShrink: 1,
+    fontFamily: Face.bold,
+    fontWeight: "700",
+    fontSize: 15,
+    color: Theme.raised,
   },
   statusOnInk: {
     flexShrink: 1,

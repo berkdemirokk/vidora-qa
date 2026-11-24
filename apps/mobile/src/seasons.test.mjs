@@ -10,7 +10,11 @@ import {
   seasonMusic,
   seasonShelf,
 } from "./seasons.ts";
-import { buildEditorialSpec, cutById } from "./recipes/editorial.ts";
+import { buildEditorialSpec as buildRawSpec, cutById } from "./recipes/editorial.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
 import { specProblems } from "./product-templates.ts";
 import { MOOD_IDS } from "./music/moods.ts";
 import { setSprint4Native } from "./native-gate.ts";

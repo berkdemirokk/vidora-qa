@@ -214,7 +214,8 @@ export function ProofPair({
 
 const styles = StyleSheet.create({
   block: { gap: Space.s },
-  row: { flexDirection: "row", alignItems: "flex-start" },
+  // Centred: a pair capped by maxHeight never leaves half the row blank (QA run 46).
+  row: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center" },
   column: { gap: Space.s },
   tile: {
     borderRadius: Radius.l,

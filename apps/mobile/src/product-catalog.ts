@@ -380,6 +380,9 @@ export const CATEGORIES: readonly Category[] = [
   },
 ];
 
+/** Products of these categories stand upright (a jar, a bottle, a bag of coffee, a candle): the videos do not tilt them. */
+export const standsUpright = (id: CategoryId): boolean => id === "cosmetics" || id === "food" || id === "home";
+
 export function categoryById(id: CategoryId): Category {
   return CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[0];
 }

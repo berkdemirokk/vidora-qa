@@ -14,12 +14,17 @@ export const MOOD_WORDS: Readonly<Record<MoodId, { tr: string; en: string }>> = 
   energetic: { tr: "Hareketli", en: "Lively" },
 };
 
-/** The words of the cuts' labelled notes (CutNote.label), in the language of `t`. */
+/**
+ * The words the editorial builder sets itself, in the language of `t`: the cuts' labelled notes
+ * (CutNote.label), the saving pattern ("{0}" = the per cent) and the proof card's label.
+ */
 export const cutLabels = (t: (tr: string, en: string) => string) => ({
   before: t("ÖNCE", "BEFORE"),
   after: t("SONRA", "AFTER"),
   stock: t("SON ÜRÜNLER", "LAST PIECES"),
   ship: t("KARGOYA HAZIR", "READY TO SHIP"),
+  discount: t("%{0} indirim", "{0}% off"),
+  real: t("Gerçek foto", "Real photo"),
   caution: t(
     "Görseller temsilidir; sonuçlar kişiden kişiye değişebilir.",
     "Images are illustrative; results vary from person to person.",

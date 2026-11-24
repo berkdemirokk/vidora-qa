@@ -7,7 +7,12 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Image, StyleSheet } from "react-native";
 import { LOOP_FPS, createSlots, loopFrame } from "../cut-ux";
-import { cutLoopFrames, useEditorialPoster } from "../gallery-posters";
+import {
+  cutLoopFrames,
+  useEditorialPoster,
+  useOwnCutPoster,
+  type CutMaterial,
+} from "../gallery-posters";
 import type { EditorialCut } from "../recipes/editorial";
 import { Language } from "../ui";
 import { useReduceMotion } from "./controls";
@@ -49,20 +54,8 @@ export function useCutLoop(cut: EditorialCut, playing: boolean): string | null {
   return frame;
 }
 
-/** Fills its parent: the poster (drawn when `draw`), replaced by the loop while `playing`. */
-export function CutPicture({
-  cut,
-  draw = true,
-  playing = false,
-}: {
-  cut: EditorialCut;
-  draw?: boolean;
-  playing?: boolean;
-}) {
-  const poster = useEditorialPoster(cut, draw);
-  const frame = useCutLoop(cut, playing);
-  const uri = frame ?? poster;
-  return uri ? (
+const picture = (uri: string | null) =>
+  uri ? (
     <Image
       accessible={false}
       accessibilityIgnoresInvertColors
@@ -71,4 +64,60 @@ export function CutPicture({
       style={StyleSheet.absoluteFill}
     />
   ) : null;
+
+/** The bundled sample's poster, replaced by its loop while `playing` (Home). */
+function SampleCutPicture({
+  cut,
+  draw,
+  playing,
+}: {
+  cut: EditorialCut;
+  draw: boolean;
+  playing: boolean;
+}) {
+  const poster = useEditorialPoster(cut, draw);
+  const frame = useCutLoop(cut, playing);
+  return picture(frame ?? poster);
+}
+
+/**
+ * The cut drawn from the seller's own photos (editor, chooser). Until that
+ * poster is there, and when it cannot be drawn, the seller's first photo
+ * centre-cropped: never another product. No loop: the editor's preview above
+ * the tiles is the moving picture.
+ */
+function OwnCutPicture({
+  cut,
+  draw,
+  own,
+}: {
+  cut: EditorialCut;
+  draw: boolean;
+  own: CutMaterial;
+}) {
+  const poster = useOwnCutPoster(cut, own, draw);
+  return picture(poster ?? own.input.photos[0] ?? null);
+}
+
+/**
+ * Fills its parent: the poster (drawn when `draw`), replaced by the loop while
+ * `playing`. With `own` the picture comes from the seller's material instead of
+ * the bundled sample products.
+ */
+export function CutPicture({
+  cut,
+  draw = true,
+  playing = false,
+  own,
+}: {
+  cut: EditorialCut;
+  draw?: boolean;
+  playing?: boolean;
+  own?: CutMaterial | null;
+}) {
+  return own ? (
+    <OwnCutPicture cut={cut} draw={draw} own={own} />
+  ) : (
+    <SampleCutPicture cut={cut} draw={draw} playing={playing} />
+  );
 }

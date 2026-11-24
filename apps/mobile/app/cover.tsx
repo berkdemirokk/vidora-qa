@@ -43,6 +43,7 @@ import {
   COVER_STILL_TIME,
   PLAIN_EDGE_MIN,
   buildCoverSpec,
+  coverTitle,
   type CoverInput,
   type CoverMode,
   type CoverWarning,
@@ -59,6 +60,7 @@ import {
   Space,
   Theme,
   Txt,
+  useBottomInset,
   useT,
 } from "../src/ui";
 
@@ -87,7 +89,8 @@ export default function CoverScreen() {
     router = useRouter(),
     t = useT(),
     { isPro } = usePro(),
-    { width } = useWindowDimensions();
+    { width, height } = useWindowDimensions(),
+    bottomInset = useBottomInset();
   const supported = hasSubjectMask();
   const photo = coverPhoto(params.photo);
   const [stage, setStage] = useState<"mask" | "ready" | "failed">("mask"),
@@ -401,7 +404,8 @@ export default function CoverScreen() {
     openPaywall(router, kind, { frame: preview, ratio: "4:5" });
   }
 
-  const frameWidth = Math.max(160, Math.min(width - 2 * Space.gutter, 420));
+  // At most 40 % of the window height (0.8 = 4:5), so the fields start on the first screen (QA run 46).
+  const frameWidth = Math.max(160, Math.min(width - 2 * Space.gutter, 420, height * 0.4 * 0.8));
 
   if (!supported || !photo)
     return (
@@ -420,8 +424,57 @@ export default function CoverScreen() {
     );
 
   const warnings = still ? coverNotes(still.warnings, t) : [];
+  // Pinned under the form: on every iPhone the preview and the four fields fill more than one
+  // screen, so the two actions (and what they report) must not sit below the fold.
+  const actions =
+    stage === "ready" ? (
+      <View style={[styles.actions, { paddingBottom: bottomInset + Space.s }]}>
+        {!!message && <Notice text={message} icon="checkmark.circle" />}
+        {!!error && <Notice text={error} />}
+        {busy === "reel" ? (
+          <View style={{ gap: Space.s }}>
+            <ProgressBar progress={progress} label={t("Video hazırlanıyor…", "Rendering the video…")} />
+            <Txt muted small>
+              {t(
+                "%" + Math.round(progress * 100) + " · Bitene kadar açık kalsın",
+                Math.round(progress * 100) + "% · Keep Vidora open",
+              )}
+            </Txt>
+            <Button
+              plain
+              testID="cover-cancel"
+              label={t("İptal", "Cancel")}
+              disabled={cancelling}
+              onPress={() => {
+                cancelledRef.current = true;
+                watchdog.cancelPressed();
+                setCancelling(true);
+                cancelProductRender();
+              }}
+            />
+          </View>
+        ) : (
+          <View style={{ gap: Space.s }}>
+            <Button
+              primary
+              testID="cover-save"
+              label={t("Kapağı kaydet (4:5)", "Save the cover (4:5)")}
+              busy={busy === "still"}
+              disabled={!!busy}
+              onPress={() => gated("image")}
+            />
+            <Button
+              testID="cover-reel"
+              label={t("Reels videosu yap (8 sn)", "Make a Reels video (8 s)")}
+              disabled={!!busy}
+              onPress={() => gated("video")}
+            />
+          </View>
+        )}
+      </View>
+    ) : null;
   return (
-    <Screen back title={t("Dergi kapağı", "Magazine cover")}>
+    <Screen back title={t("Dergi kapağı", "Magazine cover")} footer={actions}>
       <Txt muted>
         {t(
           "Dev başlık, kişinin ya da ürünün arkasına geçer. 4:5 fotoğraf ve 8 sn Reels.",
@@ -468,7 +521,8 @@ export default function CoverScreen() {
             label={t("Başlık", "Title")}
             value={title}
             maxLength={24}
-            placeholder={t("ELBİSE", "DRESS")}
+            // What the renderer draws while the field is empty, not another word.
+            placeholder={coverTitle({ title: "" })}
             autoCapitalize="characters"
             onChangeText={setTitle}
           />
@@ -507,48 +561,6 @@ export default function CoverScreen() {
             ]}
             onChange={setReelRatio}
           />
-          {!!message && <Notice text={message} icon="checkmark.circle" />}
-          {!!error && <Notice text={error} />}
-          {busy === "reel" ? (
-            <View style={{ gap: Space.s }}>
-              <ProgressBar progress={progress} label={t("Video hazırlanıyor…", "Rendering the video…")} />
-              <Txt muted small>
-                {t(
-                  "%" + Math.round(progress * 100) + " · Bitene kadar açık kalsın",
-                  Math.round(progress * 100) + "% · Keep Vidora open",
-                )}
-              </Txt>
-              <Button
-                plain
-                testID="cover-cancel"
-                label={t("İptal", "Cancel")}
-                disabled={cancelling}
-                onPress={() => {
-                  cancelledRef.current = true;
-                  watchdog.cancelPressed();
-                  setCancelling(true);
-                  cancelProductRender();
-                }}
-              />
-            </View>
-          ) : (
-            <View style={{ gap: Space.s }}>
-              <Button
-                primary
-                testID="cover-save"
-                label={t("Kapağı kaydet (4:5)", "Save the cover (4:5)")}
-                busy={busy === "still"}
-                disabled={!!busy}
-                onPress={() => gated("image")}
-              />
-              <Button
-                testID="cover-reel"
-                label={t("Reels videosu yap (8 sn)", "Make a Reels video (8 s)")}
-                disabled={!!busy}
-                onPress={() => gated("video")}
-              />
-            </View>
-          )}
         </>
       )}
     </Screen>
@@ -604,5 +616,13 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
+  },
+  actions: {
+    gap: Space.s,
+    paddingHorizontal: Space.gutter,
+    paddingTop: Space.s,
+    backgroundColor: Theme.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.line,
   },
 });

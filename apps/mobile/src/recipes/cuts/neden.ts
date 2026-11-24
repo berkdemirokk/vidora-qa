@@ -8,8 +8,9 @@ const PUSH: SceneTransition = { kind: "push", duration: 0.3 };
 /**
  * Three reasons: 100 bpm, 12.3 s in three acts. Each act opens on a wide glide
  * (1.5 s), then two quick hard-cut details (1.2 s, 0.9 s); the acts join with a
- * zoom and a push, so the video counts to three. The name stays on the left in
- * a slim elegant face while the product shows its first reason.
+ * zoom and a push, so the video counts to three. With three seller lines (EditorialInput.lines)
+ * on the next native build the cut plays its reasons film instead: a numeral with its reason on
+ * alternating dark grounds (stage.ts REASONS_FILM). No bare "1 2 3" without the lines (LOOK-V2 13).
  */
 export const NEDEN_CUT: EditorialCut = {
   id: "neden",
@@ -62,11 +63,5 @@ export const NEDEN_CUT: EditorialCut = {
     animation: "rise",
     exit: "fade",
   },
-  // The count itself: one numeral per act on the left, under the top band (a Sezon hook's), until the lockup.
-  notes: [
-    { text: "1", start: 0, end: 3.6, x: 0.14, y: 0.3, size: 0.16, font: "elegant", weight: "regular", animation: "fade", exit: "fade" },
-    { text: "2", start: 3.6, end: 7.2, x: 0.14, y: 0.3, size: 0.16, font: "elegant", weight: "regular", animation: "fade", exit: "fade" },
-    { text: "3", start: 7.2, end: 10.8, x: 0.14, y: 0.3, size: 0.16, font: "elegant", weight: "regular", animation: "fade", exit: "fade" },
-  ],
   poster: 4.2,
 };

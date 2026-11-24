@@ -35,13 +35,13 @@ const withScenes = (scenes, extra = {}) => ({ ...buildSpec(base), duration: 9, s
 const u = (n) => Array.from({ length: n }, (_, i) => "file:///tmp/g" + i + ".png");
 const at = (over) => specProblems(withScenes([scene(0), scene(4, over)]));
 
-test("caps: 12 texts and 4 insets", () => {
-  assert.equal(LIMITS.maxTexts, 12);
+test("caps: 24 texts (LOOK V2 build; a builder stops at textCap) and 4 insets", () => {
+  assert.equal(LIMITS.maxTexts, 24);
   assert.equal(MAX_INSETS, 4);
   const text = (i) => ({ text: "T" + i, start: 0, end: 5, y: 0.5, size: 0.05, weight: "bold", color: "#FFFFFF", fill: "", animation: "fade" });
   const many = (n) => specProblems({ ...withScenes([scene(0), scene(4)]), texts: Array.from({ length: n }, (_, i) => text(i)) });
-  assert.deepEqual(many(12), []);
-  assert.deepEqual(many(13), ["texts"]);
+  assert.deepEqual(many(24), []);
+  assert.deepEqual(many(25), ["texts"]);
   const card = (i) => ({ uri: "file:///tmp/i" + i + ".png", start: 0, end: 9, x: 0.2, y: 0.8, width: 0.2 });
   const ins = (n) => specProblems({ ...withScenes([scene(0), scene(4)]), insets: Array.from({ length: n }, (_, i) => card(i)) });
   assert.deepEqual(ins(4), []);
@@ -119,7 +119,7 @@ test("particles: multi-scene only, kind, integer count 1-120, hex colour, speed 
 });
 
 test("Swift mirror: same limits and the new draw paths exist", () => {
-  assert.match(swift, /spec\.texts\.count <= 12/);
+  assert.match(swift, /spec\.texts\.count <= 24/);
   assert.match(swift, /spec\.insets\.count <= 4/);
   assert.match(swift, /scene\.mode == "split" \|\| scene\.mode == "grid"/);
   assert.match(swift, /scene\.images\.count == 2/);

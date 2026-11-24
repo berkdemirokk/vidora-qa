@@ -1,68 +1,45 @@
-import type { EditorialCut } from "../editorial.ts";
+import type { CutCrop, EditorialCut } from "../editorial.ts";
 
-/** The Reklam Kurulu caution under every before/after (the pictures stand for the result). */
+const c = (scale: number): CutCrop => ({ x: 0.5, y: 0.5, scale });
+
+/**
+ * The Reklam Kurulu caution of a before / after claim. This cut makes no such claim any more
+ * (LOOK-V2 13); the classic "Önce / Sonra" recipe still carries the line.
+ */
 export const REKLAM_KURULU_NOTE = "Görseller temsilidir; sonuçlar kişiden kişiye değişebilir.";
 
 /**
- * "Önce / Sonra": a divider sweeps over the seller's first photo (ÖNCE, right) and the
- * next image (SONRA, left) and stops in the middle. 100 bpm (half beat 0.3 s), 10.2 s.
- * The revealed left side is images[1], so SONRA is the left label. Needs the Sprint 4
- * native build (split scene); without it the cut is hidden and falls back to signature.
+ * "İki kare" (LOOK-V2 13): two looks of one product, no claim. 100 bpm (half beat 0.3 s), 10.2 s.
+ * The hook (0-1.8), a divider that crosses the whole frame from the first photo to the second
+ * (1.8-3.6; "01" on the right until the line reaches it, "02" on the left once it has passed),
+ * the second photo full frame (3.6-4.8: the split ends on exactly this picture, so the cut is
+ * invisible), the price scene (4.8-7.5), the end card. Needs the Sprint 4 native build (split
+ * scene); without it the cut is hidden and falls back to signature.
  */
 export const KAYDIRMA_CUT: EditorialCut = {
   id: "kaydirma",
-  tr: "Önce / Sonra çizgisi",
-  en: "Before / After slider",
+  tr: "İki kare",
+  en: "Two looks",
   about: {
-    tr: "Bir çizgi fotoğrafın üstünden kayar: sağda önce, solda sonra.",
-    en: "A divider sweeps across: before on the right, after on the left.",
+    tr: "Bir çizgi karenin üstünden geçer: önce biri, sonra öbürü.",
+    en: "A divider crosses the frame: one look, then the other.",
   },
   bpm: 100,
   needs: "sprint4",
+  priceAt: [4.8, 7.5],
+  // prettier-ignore
   shots: [
-    {
-      start: 0,
-      end: 10.2,
-      source: "photo",
-      layout: "split",
-      split: { at: 1.2, duration: 6, to: 0.5, line: true },
-      shade: 0.12,
-      crop: { scale: 1, x: 0.5, y: 0.5 },
-      motion: { to: { scale: 1, x: 0.5, y: 0.5 } },
-    },
+    // The hook's slot: the stage (with no cut-out, the first photo under the name plate).
+    { start: 0, end: 1.8, source: "photo", pick: 0, crop: c(1), motion: { to: c(1.06), style: "glide" } },
+    { start: 1.8, end: 3.6, source: "photo", layout: "split", split: { at: 0.3, duration: 1.2, to: 1, line: true }, crop: c(1), motion: { to: c(1) } },
+    { start: 3.6, end: 4.8, source: "photo", pick: 1, crop: c(1), motion: { to: c(1.06), style: "glide" } },
+    // The price scene's and the end card's slots.
+    { start: 4.8, end: 7.5, source: "photo", pick: 0, crop: c(1.06), motion: { to: c(1), style: "glide" } },
+    { start: 7.5, end: 10.2, source: "photo", pick: 1, crop: c(1), motion: { to: c(1.04), style: "glide" } },
   ],
   handheld: { drift: 0, roll: 0 },
   grade: { warmth: 0.02, saturation: 0, contrast: 0.04, fade: 0 },
-  look: { grain: 0.1, vignette: 0.12 },
-  title: {
-    start: 0.3,
-    end: 10.2,
-    y: 0.2,
-    font: "editorial",
-    weight: "regular",
-    tracking: 0.04,
-    width: 0.7,
-    max: 0.1,
-    min: 0.06,
-    animation: "fade",
-    exit: "fade",
-  },
-  sub: {
-    start: 0.3,
-    end: 10.2,
-    size: 0.04,
-    font: "modern",
-    weight: "bold",
-    tracking: 0.04,
-    animation: "fade",
-    exit: "fade",
-  },
-  notes: [
-    // Before stays whole on the right; after shows on the left once the divider passes it (4.7 s).
-    { text: "ÖNCE", label: "before", start: 0.3, end: 10.2, x: 0.76, y: 0.56, size: 0.052, font: "modern", weight: "heavy", tracking: 0.12, animation: "fade", exit: "fade", shadow: 0.8 },
-    { text: "SONRA", label: "after", start: 4.7, end: 10.2, x: 0.24, y: 0.56, size: 0.052, font: "modern", weight: "heavy", tracking: 0.12, animation: "fade", exit: "fade", shadow: 0.8 },
-    { text: REKLAM_KURULU_NOTE, label: "caution", start: 0, end: 10.2, x: 0.5, y: 0.9, size: 0.026, font: "modern", weight: "regular", tracking: 0.02, animation: "cut", exit: "cut", shadow: 0.9 },
-  ],
-  // Divider about half way, both labels on screen.
-  poster: 6.9,
+  look: { grain: 0.1, vignette: 0 },
+  // The divider half way, both numbers on screen.
+  poster: 2.7,
 };

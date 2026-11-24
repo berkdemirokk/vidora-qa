@@ -73,10 +73,13 @@ import { productPlacement } from "../src/cloud-rules";
 import type { SceneInput } from "../src/product-templates";
 import { samplePhotoUri } from "../src/sample-photo";
 import {
+  EDITORIAL_PHOTO,
+  LAVENDER_LOOK,
   sampleProductById,
   sampleProductName,
   sampleProductPrices,
 } from "../src/sample-products";
+import type { Px, RawBands } from "../src/recipes/look";
 import { sampleProductCutout, sampleProductPhotos } from "../src/sample-product-files";
 import { Paths } from "expo-file-system";
 import { buildRecipeSpec } from "../src/recipes/build";
@@ -86,6 +89,7 @@ import {
   parsePhotosParam,
   recipeChoice,
 } from "../src/gallery";
+import { materialKey, type CutMaterial } from "../src/gallery-posters";
 import {
   RecipeReturn,
   VARIANT_SWITCH_HEIGHT,
@@ -105,7 +109,7 @@ import {
   type MusicChoice,
 } from "../src/editor-media";
 import { musicFile, musicOptionsForCut } from "../src/music";
-import { dressSpec, seasonById, seasonMusic } from "../src/seasons";
+import { dressSpec, seasonById, seasonKicker, seasonMusic } from "../src/seasons";
 import { BeatChips, PhotoStrip, photoStripHeight } from "../src/studio/photo-strip";
 import {
   Button,
@@ -222,7 +226,7 @@ import {
 } from "../src/editor-export";
 import { CampaignStrip } from "../src/campaign-strip";
 import { brandAccent, brandLogoUri, loadBrandKit, type BrandKit } from "../src/brand-kit";
-import { withLogo } from "../src/native-gate";
+import { sprint4Native, withLogo } from "../src/native-gate";
 import { withKitFont } from "../src/batch-cuts";
 import { cutLabels } from "../src/cut-ux";
 import type { PriceTagId } from "../src/price-tags";
@@ -253,6 +257,7 @@ import {
   imageInfo,
   pickProductPhoto,
   pickProductPhotos,
+  productPalette,
   renderProductVideo,
   type Cutout,
 } from "../src/product";
@@ -295,6 +300,7 @@ import {
   CATEGORIES,
   bankSuggestions,
   categoryById,
+  standsUpright,
   type CategoryId,
   type CopySuggestions,
   type ExportPreset,
@@ -324,6 +330,7 @@ import {
 } from "../src/studio/panels";
 import {
   PreviewPlayer,
+  RenderWait,
   TRANSPORT_HEIGHT,
   TransportButton,
   type TransportStatus,
@@ -612,6 +619,12 @@ export default function CreateProductVideo() {
     [brandKit, setBrandKit] = useState<BrandKit | null>(null),
     // The kit's logo file, drawn over single and batch videos (Sprint 4 native; withLogo gates it).
     [logoUri, setLogoUri] = useState<string | null>(null),
+    // A sample's own six colours (LOOK V2 grounds), for as long as its cut-out is the first photo.
+    [sampleLook, setSampleLook] = useState<{ uri: string; look: RawBands } | null>(null),
+    // LOOK V2 sharpness caps: the first photo's pixel size, and the files that are crops of it
+    // (a sample product's second and third frame), which are no pictures of their own.
+    [sourceSize, setSourceSize] = useState<({ uri: string } & Px) | null>(null),
+    [derived, setDerived] = useState<string[]>([]),
     [store, setStore] = useState(""),
     [preset, setPreset] = useState<ExportPreset>("trendyol"),
     [aiCopy, setAiCopy] = useState<CopySuggestions | null>(null),
@@ -620,6 +633,8 @@ export default function CreateProductVideo() {
     [price, setPrice] = useState(""),
     [badge, setBadge] = useState(""),
     [cta, setCta] = useState(t("Hemen sipariş ver", "Order now")),
+    // "Öne çıkan özellikler": three short lines of an editorial video (kept in the draft).
+    [lines, setLines] = useState<string[]>(["", "", ""]),
     [quality, setQuality] = useState<ProductQuality>("720p"),
     [busy, setBusy] = useState<string | null>(null),
     [progress, setProgress] = useState<number | null>(null),
@@ -721,6 +736,9 @@ export default function CreateProductVideo() {
     setAiShots([0, 1, 2].map((i) => state.aiShots?.[i] ?? null));
     setCutId(renderableCutId(state.editorialCut));
     setSeasonId(seasonById(state.season)?.id ?? null);
+    setLines([0, 1, 2].map((i) => state.lines?.[i] ?? ""));
+    // The product's own colours, measured when the cut-out was made (LOOK V2 grounds).
+    if (state.look?.length === 6) setSampleLook({ uri: cutoutUri, look: state.look as unknown as RawBands });
     // A variant this build does not know opens with the classic templates.
     setVariantId(
       state.variant && variantById(state.variant) ? state.variant : null,
@@ -1147,6 +1165,20 @@ export default function CreateProductVideo() {
    * when known, else its cut-out), then the added ones. Old templates use
    * photo 0 only; recipes use them all.
    */
+  // LOOK V2 (December build): the product's own six colours for the grounds, measured once per
+  // cut-out and kept with the draft. Older binaries answer null at once: the picked palette stays.
+  const cutoutUri = cutout?.uri;
+  const lookUri = sampleLook?.uri;
+  useEffect(() => {
+    if (!cutoutUri || lookUri === cutoutUri) return;
+    let stale = false;
+    void productPalette(cutoutUri).then((look) => {
+      if (look && !stale) setSampleLook({ uri: cutoutUri, look: look as unknown as RawBands });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [cutoutUri, lookUri]);
   const photos = useMemo(
     () =>
       cutout
@@ -1209,6 +1241,30 @@ export default function CreateProductVideo() {
       live = false;
     };
   }, [brandKit]);
+  // LOOK V2 (10.1, 10.2): how many photos are pictures of their own, and the pixel sizes that cap
+  // each source at its own sharpness. Preview and export share this spec, so both frame alike.
+  const editorialSources = useMemo(
+    () => ({
+      independent: Math.max(1, photos.filter((p, i) => i === 0 || !derived.includes(p.source)).length),
+      // A product that stands (a jar, a bottle) is not tilted (look-v2 fix).
+      stands: standsUpright(category),
+      // A sample whose cut-out cannot stand on a ground plays as a photo card (its tight crop).
+      ...(sampleProduct?.card ? { card: true } : {}),
+      sizes: {
+        photos: photos.map((p, i) =>
+          i === 0 && sourceSize && sourceSize.uri === p.source
+            ? { width: sourceSize.width, height: sourceSize.height }
+            : i === 1 && sampleProduct?.card && derived.includes(p.source)
+              ? sampleProduct.card
+              : null,
+        ),
+        cutout: photos[0]?.cutout ? { width: photos[0].cutout.width, height: photos[0].cutout.height } : null,
+      },
+    }),
+    [photos, derived, sourceSize, category, sampleProduct],
+  );
+  // One or two sources: the cut plays as its one-photo film (editorialRoute), not as the signature cut.
+  const onePhotoFilm = editorialSources.independent + aiShots.filter(Boolean).length < 3;
   /**
    * The spec as it would be rendered now; drives both preview and render.
    * It carries only the seller's own music file: the beat is added when a
@@ -1235,9 +1291,13 @@ export default function CreateProductVideo() {
     aiShots,
     cutId,
     seasonId,
+    lines,
     fontStyle,
     logoUri,
     brandKit,
+    sampleLook,
+    editorialSources,
+    wholePhotoUri,
     photos,
     recipePhotos,
     recipeUsed,
@@ -1271,7 +1331,9 @@ export default function CreateProductVideo() {
           {
             ai: aiShots,
             photos: photos.map((p) => p.source),
-            cutouts: photos.map((p) => p.cutout?.uri ?? null),
+            // A cut-out that is the whole photo is no product layer: the frame kit plays instead.
+            cutouts: photos.map((p) => (p.cutout && p.cutout.uri !== wholePhotoUri ? p.cutout.uri : null)),
+            ...editorialSources,
             name: headline,
             price,
             oldPrice,
@@ -1281,8 +1343,17 @@ export default function CreateProductVideo() {
             quality,
             ratio: shape,
             labels: cutLabels(t),
-            // The pack's hook line keeps its place on the old binary's 6 texts.
-            ...(pack ? { reserve: 1 } : {}),
+            // LOOK V2: the end card's call line, the kit's accent as the price colour, upper case in
+            // the app's language, and a sample's own colours as the grounds.
+            cta,
+            lang,
+            brandAccent: brandKit?.accent ?? null,
+            logo: !!logoUri,
+            ...(sampleLook && sampleLook.uri === photos[0]?.cutout?.uri ? { look: sampleLook.look } : {}),
+            // The pack's hook line is the kicker pill above the name (LOOK V2 14).
+            ...seasonKicker(pack, pack ? t(pack.hook.tr, pack.hook.en) : undefined),
+            // "Öne çıkan özellikler": neden's reasons, caption plates (next native build).
+            lines,
           },
           // The brand kit's type family (kept in the draft as fontStyle); none = the cut's own.
           withKitFont(cutById(cutId), fontStyle ? { font: fontStyle } : null),
@@ -1353,7 +1424,6 @@ export default function CreateProductVideo() {
   const textFields = usedTextFields(
     isRecipe ? recipeUsed?.recipe : null,
     editorial,
-    editorial && !!cutById(cutId).strike,
   );
   // Texts the user typed that the engine left out to keep the product large
   // (recipes: over the text limit or no room left).
@@ -1456,6 +1526,8 @@ export default function CreateProductVideo() {
                   aiShots,
                   editorialCut: cutId,
                   ...(seasonId ? { season: seasonId } : {}),
+                  ...(lines.some((l) => l.trim()) ? { lines } : {}),
+                  ...(sampleLook && sampleLook.uri === cutout?.uri ? { look: [...sampleLook.look] } : {}),
                 }
               : {}),
           }
@@ -1465,6 +1537,8 @@ export default function CreateProductVideo() {
       aiShots,
       cutId,
       seasonId,
+      lines,
+      sampleLook,
       extras,
       musicChoice,
       variantId,
@@ -1877,10 +1951,17 @@ export default function CreateProductVideo() {
           : await sampleEditorCutout();
         if (!sampleProduct)
           rememberSampleCutout(sampleCutout.width, sampleCutout.height);
+        // The sample's own colours for the editorial grounds, while this cut-out is the first photo.
+        setSampleLook({
+          uri: sampleCutout.uri,
+          look: sampleProduct ? sampleProduct.look : LAVENDER_LOOK,
+        });
         openEditor(sampleCutout);
         if (sampleProduct) {
           const files = await sampleProductPhotos(sampleProduct.id);
           setSourcePhoto({ cutout: sampleCutout.uri, photo: files[0] });
+          setSourceSize({ uri: files[0], ...sampleProduct.photo });
+          setDerived(files.slice(1));
           setExtras(
             files
               .slice(1)
@@ -1893,6 +1974,7 @@ export default function CreateProductVideo() {
           // no network (the cut-out only keeps the editor's usual gates).
           const sample = await editorialSample();
           setSourcePhoto({ cutout: sampleCutout.uri, photo: sample.photos[0] });
+          setSourceSize({ uri: sample.photos[0], ...EDITORIAL_PHOTO });
           setExtras(
             sample.photos
               .slice(1)
@@ -2017,6 +2099,7 @@ export default function CreateProductVideo() {
     openEditor(next, true);
     // Photo 1 of a recipe is the picked photo itself (photo-mode scenes).
     setSourcePhoto({ cutout: next.uri, photo });
+    setSourceSize(size ? { uri: photo, ...size } : null);
     setWholePhotoUri(isWholePhotoCutout(next, size) ? next.uri : null);
   };
 
@@ -2544,9 +2627,10 @@ export default function CreateProductVideo() {
     const short = cutShortfall(cutById(cutId), {
       photos: photos.map((p) => p.source),
       ai: aiShots,
+      independent: editorialSources.independent,
     });
-    if (short) setMessage(cutShortNote(t, short));
-  }, [startMode.shots, editorial, cutout, busy, proLoading, isPro, cutId, photos, aiShots, t]);
+    if (short) setMessage(cutShortNote(t, { ...short, plain: onePhotoFilm }));
+  }, [startMode.shots, editorial, cutout, busy, proLoading, isPro, cutId, photos, aiShots, editorialSources, onePhotoFilm, t]);
 
   const colors = paletteById(palette),
     bank = bankSuggestions(category, baseLang(lang)),
@@ -3351,7 +3435,15 @@ export default function CreateProductVideo() {
       area > 0
         ? kbMode
           ? Math.max(112, area - keyboard - thumbH - 2 * Space.m - Space.s)
-          : Math.max(120, area * 0.6 - 150 - (!isPro && !proLoading ? 20 : 0))
+          : // The preview keeps half the screen; never under 216 pt (the four stacked
+            // fields) where the old 60 % share gave that much (QA run 46: the Şablon
+            // panel shrank the preview from 64 % to 34 % of the width).
+            Math.max(
+              120,
+              Math.min(area * 0.6, Math.max(area * 0.5, 216 + 150)) -
+                150 -
+                (!isPro && !proLoading ? 20 : 0),
+            )
         : undefined;
 
   const proNote =
@@ -3379,6 +3471,8 @@ export default function CreateProductVideo() {
           cancelSlow,
           // True only on a native build that keeps rendering in the background (none yet).
           background: hasBackgroundRender(),
+          // Single flow: the sheet shows the wait card (RenderWait) instead of a line in the row.
+          inSheet: SINGLE_FLOW,
           // From the last proxy's speed; absent until there is one.
           etaSeconds: spec
             ? renderEta(
@@ -3404,6 +3498,42 @@ export default function CreateProductVideo() {
         : flash
           ? { kind: "done", text: flash }
           : null;
+  // Single flow, rendering: the sheet holds only the wait card (no tabs, fields or render button).
+  const waiting = SINGLE_FLOW && progress !== null;
+  // The Şablon panel's cut tiles show each cut on the seller's own photos and texts
+  // (QA run 46: they showed a sample bag and shoe). The key names what the posters show.
+  const ownSources = photos.map((p) => p.source),
+    ownCutouts = photos.map((p) => p.cutout?.uri ?? null);
+  const ownCuts: CutMaterial | null =
+    editorial && ownSources.length > 0
+      ? {
+          key: materialKey(
+            draftMeta.current.id,
+            ...ownSources,
+            ...ownCutouts,
+            ...aiShots,
+            headline,
+            price,
+            oldPrice,
+            palette,
+            lang,
+          ),
+          input: {
+            ai: aiShots,
+            photos: ownSources,
+            cutouts: ownCutouts,
+            ...editorialSources,
+            name: headline,
+            price,
+            oldPrice,
+            palette,
+            music: null,
+            watermark: false,
+            quality: "720p",
+            labels: cutLabels(t),
+          },
+        }
+      : null;
 
   // The posters show the seller's texts as they are when the panel opens.
   const posterCopy = {
@@ -3562,19 +3692,7 @@ export default function CreateProductVideo() {
                 label={t("Bitti", "Done")}
                 onPress={leaveEditor}
               />
-            ) : SINGLE_FLOW ? (
-              <Text
-                maxFontSizeMultiplier={1.2}
-                style={{
-                  fontFamily: Face.extra,
-                  fontWeight: "800",
-                  fontSize: 15,
-                  color: Theme.text,
-                }}
-              >
-                {t("Düzenleyici", "Editor")}
-              </Text>
-            ) : progress === null ? (
+            ) : SINGLE_FLOW ? null : progress === null ? ( // no label: iOS drew it as a dead glass button (QA run 46)
               <HeaderAction
                 testID="render-button"
                 label={t("Videoyu oluştur", "Create video")}
@@ -3793,8 +3911,9 @@ export default function CreateProductVideo() {
                   space: sheetSpace,
                   flex: kbMode,
                   keyboard: kbMode,
-                  collapsed: sheetShut,
-                  head: kbMode ? undefined : (
+                  // The wait card is the sheet's body: never folded away during a render.
+                  collapsed: sheetShut && !waiting,
+                  head: kbMode || waiting ? undefined : (
                     <EditorTabs
                       tabs={tools}
                       active={tool}
@@ -3804,7 +3923,7 @@ export default function CreateProductVideo() {
                       disabled={progress !== null || exportAllLine !== null}
                     />
                   ),
-                  footer: kbMode ? undefined : (
+                  footer: kbMode || waiting ? undefined : (
                     <>
                       {!isPro && !proLoading && (
                         <Text
@@ -3837,9 +3956,14 @@ export default function CreateProductVideo() {
                   maxHeight: panelMax,
                 })}
           >
+            {waiting && transportStatus?.kind === "rendering" ? (
+              <RenderWait status={transportStatus} />
+            ) : (
+              <>
             {tool === "template" && editorial && (
               <EditorialPanel
                 shots={aiShots}
+                own={ownCuts}
                 cut={cutId}
                 onCut={setCutId}
                 onReshoot={cloudAvailable() ? shoot : undefined}
@@ -3848,7 +3972,17 @@ export default function CreateProductVideo() {
                 short={cutShortfall(cutById(cutId), {
                   photos: photos.map((p) => p.source),
                   ai: aiShots,
+                  independent: editorialSources.independent,
                 })}
+                shortPlain={onePhotoFilm}
+                // neden counts the seller's own three points (next native build): say so until they are written.
+                hint={
+                  cutId === "neden" &&
+                  sprint4Native() &&
+                  lines.filter((l) => l.trim()).length < 3
+                    ? t("Bu kurgu 3 kısa özellik ister", "This cut wants 3 short points")
+                    : undefined
+                }
               />
             )}
             {tool === "template" && SINGLE_FLOW && !editorial && recipeUsed?.variant && (
@@ -4037,7 +4171,21 @@ export default function CreateProductVideo() {
                   lookTouched.current = true;
                   setCta(value);
                 }}
-                ctaIdeas={unique([...(aiCopy?.ctas ?? []), ...bank.ctas], 5)}
+                // Editorial: the end card's call line; three social ways to order come first.
+                ctaIdeas={unique(
+                  [
+                    ...(editorial
+                      ? [
+                          t("DM'den sipariş ver", "DM to order"),
+                          t("Link profilde", "Link in bio"),
+                          t("WhatsApp'tan yaz", "Message us on WhatsApp"),
+                        ]
+                      : []),
+                    ...(aiCopy?.ctas ?? []),
+                    ...bank.ctas,
+                  ],
+                  5,
+                )}
                 store={store}
                 onStore={setStore}
                 showStore={template === "store"}
@@ -4049,6 +4197,16 @@ export default function CreateProductVideo() {
                 allFields={SINGLE_FLOW}
                 stacked={kbMode}
                 onFocusChange={setFocusedField}
+                // Three key points: drawn by the next native build only (12 texts), so shown there only.
+                lines={
+                  editorial && sprint4Native()
+                    ? {
+                        values: lines,
+                        onChange: (index, value) =>
+                          setLines((now) => now.map((line, i) => (i === index ? value : line))),
+                      }
+                    : undefined
+                }
               />
             )}
             {tool === "music" && (
@@ -4119,6 +4277,8 @@ export default function CreateProductVideo() {
                 proNote={proNote}
                 disabled={locked}
               />
+            )}
+              </>
             )}
           </PanelShell>
         )}

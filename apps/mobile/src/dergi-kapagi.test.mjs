@@ -20,7 +20,11 @@ import {
   pickInk,
 } from "./recipes/dergi-kapagi.ts";
 import { RECIPES } from "./recipes/index.ts";
-import { EDITORIAL_CUTS, buildEditorialSpec } from "./recipes/editorial.ts";
+import { EDITORIAL_CUTS, buildEditorialSpec as buildRawSpec } from "./recipes/editorial.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
 import { buildRecipeSpec } from "./recipes/build.ts";
 import {
   FONT_SAMPLE_FAMILY,
@@ -432,6 +436,9 @@ test("cover screen: Pro gate, cancel clean-up and the QA path", () => {
   assert.match(cover, /removeClip\(clip\)/);
   assert.match(cover, /Video iptal edildi\./);
   assert.match(cover, /createRenderWatchdog\(/);
+  // Both actions and their notices are pinned under the form (run 46: below the fold, never seen).
+  assert.match(cover, /footer=\{actions\}/);
+  assert.ok(cover.indexOf('testID="cover-save"') < cover.indexOf("footer={actions}"));
   // QA: forced mask method, control still, the flow and the CI input.
   assert.match(cover, /makeSubjectMask\(photo, QA_MASK \?\? "auto"\)/);
   assert.match(readFileSync(new URL("./config.ts", import.meta.url), "utf8"), /EXPO_PUBLIC_QA_COVER_CONTROL/);

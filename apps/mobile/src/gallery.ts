@@ -158,6 +158,27 @@ export function tonedPosterTime(
   return Math.round((pick.from + (pick.to - pick.from) * 0.6) * 100) / 100;
 }
 
+/**
+ * A Home card's moment: the payoff beat, where `price` is on screen before the
+ * shared end card (İndirim: the old price struck through and the new one), 60 %
+ * into that stretch. Recipes that show the price only on the end card keep
+ * tonedPosterTime.
+ */
+export function payoffPosterTime(
+  recipe: TemplateRecipe,
+  spec: ProductVideoSpec,
+  price: string,
+): number {
+  const scenes = spec.scenes ?? [];
+  const endCard = scenes[scenes.length - 1]?.start ?? spec.duration;
+  const hit = price
+    ? spec.texts.find((t) => t.text === price && t.start < endCard)
+    : undefined;
+  if (!hit) return tonedPosterTime(recipe, spec);
+  const to = Math.min(hit.end, endCard);
+  return Math.round((hit.start + (to - hit.start) * 0.6) * 100) / 100;
+}
+
 /** What the editor builds: a recipe (with its palette, null = the editor's) or none. */
 export type RecipeChoice = {
   recipe: TemplateRecipe;

@@ -31,16 +31,21 @@ import { specProblems, type ProductVideoSpec } from "./product-templates";
 import { buildRecipeSpec } from "./recipes/build";
 import {
   buildEditorialSpec,
+  cutById,
   cutDuration,
   EDITORIAL_CUTS,
+  onePhotoPosterTime,
+  posterTime,
   type EditorialCut,
+  type EditorialInput,
 } from "./recipes/editorial";
-import { sampleProductById, sampleProductName, type SampleProduct } from "./sample-products";
+import { dressSpec, seasonKicker, type SeasonPack } from "./seasons";
+import { LAVENDER_LOOK, sampleProductById, sampleProductName, sampleSources, type SampleProduct } from "./sample-products";
 import { sampleProductCutout, sampleProductPhotos } from "./sample-product-files";
 import { LOOP_WIDTH, cutLabels, loopTimes } from "./cut-ux";
 import { editorialSample } from "./editorial-sample";
 import type { RecipeVariant } from "./recipes";
-import { tonedPosterTime } from "./gallery";
+import { payoffPosterTime, tonedPosterTime } from "./gallery";
 import { isStaleError, nativePreviewQueue } from "./native-queue";
 import { diag } from "./diag";
 import { SAMPLE_COPY, getSampleCutout } from "./sample-frames";
@@ -68,7 +73,15 @@ const native = requireOptionalNativeModule<NativeFrames>("KareviaProduct");
 // 8: stok, kargo and neden carry their message (notes).
 // 9: the cut posters and loops follow the app language (name, labels, caution line).
 //    Also the krem jar without a wordmark.
-const GALLERY_REVISION = 9;
+// 10: Home's recipe cards at their payoff beat (the price on screen) and on the
+//     product round; Sezon posters; the editor's cut tiles from the seller's own photos.
+// 11: LOOK V2 one-photo films: a sample product's cut poster is its stage film (the cut-out on
+//     grounds of its own colours), not crops of the photo.
+// 12: LOOK V2 per-cut corrections: re-authored vitrin, kaydirma, karusel, yorum, kanit, renk, pop;
+//     posters moved off the end card; the Sezon hook as a pill.
+// 13: LOOK V2 fixes: re-blocked one-photo films, the side-by-side end card, canta opens with stok and
+//     krem with sakin-luks, taki and mum play as photo cards.
+const GALLERY_REVISION = 13;
 /** Pixel width of a poster: cards are 132 pt wide (about 400 px at 3x). */
 const POSTER_WIDTH = 360;
 /**
@@ -109,13 +122,17 @@ export function pruneGalleryPosters(): void {
   try {
     const dir = galleryDir();
     if (!dir.exists) return;
+    // Posters of a seller's own photos (OWN) are redrawn each session: their drafts come and go.
     for (const entry of dir.list())
-      if (!entry.name.includes(`-${VERSION}`))
+      if (!entry.name.includes(`-${VERSION}`) || entry.name.startsWith(OWN))
         entry.delete();
   } catch {
     // Cache trouble only means posters are drawn again later.
   }
 }
+
+/** File-name prefix of the posters drawn from a seller's own photos (useOwnCutPoster). */
+const OWN = "own-";
 
 /** `id` is a variant id, or an Editoryal card's (editorialPosterId). */
 function posterFile(id: string, lang: Lang): File {
@@ -237,6 +254,9 @@ function roundRobin(index: number): SampleProduct | null {
   const id = POSTER_ROUND[Math.max(0, index) % POSTER_ROUND.length];
   return id ? sampleProductById(id) : null;
 }
+/** The product of the `index`-th card of a recipe shelf (null = the lavender set). */
+export const posterProductAt = (index: number): SampleProduct | null =>
+  roundRobin(index);
 export function posterProductForCut(cut: EditorialCut): SampleProduct | null {
   if (cut.inset) return null;
   return roundRobin(
@@ -267,33 +287,59 @@ function productMaterial(product: SampleProduct) {
   return made;
 }
 
-/** Draw (or reuse) a variant's poster; null when it cannot be drawn. */
+/**
+ * Draw (or reuse) a variant's poster; null when it cannot be drawn. Without
+ * `product`: the lavender set at a toned scene (the editor's look tiles, one
+ * product in five palettes). With `product` (null = the lavender set too): a
+ * Home card, on that product at the recipe's payoff beat, so a shelf shows
+ * different products and İndirim shows the struck price, not "Yeni sezon".
+ */
 export function galleryPoster(
   variant: RecipeVariant,
   lang: "tr" | "en",
+  product?: SampleProduct | null,
 ): Promise<string | null> {
-  return drawnPoster(variant.id, lang, async () => {
-    // The lavender set: the card's Örnekle dene opens sample=1, so the poster shows the same product.
-    const [sampleCutout, photo] = await Promise.all([
-      getSampleCutout(),
-      samplePhoto(),
-    ]);
-    const cutout = sampleCutout.cutout;
+  const card = product !== undefined;
+  const id = card ? `${variant.id}-card-${product?.id ?? "lavanta"}` : variant.id;
+  return drawnPoster(id, lang, async () => {
     const copy = SAMPLE_COPY[lang];
+    const own = product
+      ? {
+          ...(await productMaterial(product).then((m) => ({
+            photos: m.photos,
+            cutouts: [m.cutout.uri],
+          }))),
+          name: sampleProductName(product, lang),
+          price: product.price[lang],
+          oldPrice: product.oldPrice[lang],
+        }
+      : // The lavender set: the card's Örnekle dene opens sample=1, so the poster shows the same product.
+        {
+          ...(await Promise.all([getSampleCutout(), samplePhoto()]).then(
+            ([sampleCutout, photo]) => ({
+              photos: [photo],
+              cutouts: [sampleCutout.cutout.uri],
+            }),
+          )),
+          name: copy.headline,
+          price: copy.price,
+          oldPrice: copy.oldPrice,
+        };
     const spec = buildRecipeSpec(variant.recipe, {
-      photos: [photo],
-      cutouts: [cutout.uri],
-      name: copy.headline,
-      price: copy.price,
-      oldPrice: copy.oldPrice,
+      ...own,
       badge: copy.badge,
       cta: copy.cta,
       palette: variant.palette,
       ratio: "9:16",
       quality: "720p",
     });
-    // A toned scene, so each variant shows its own palette.
-    return { spec, at: tonedPosterTime(variant.recipe, spec) };
+    return {
+      spec,
+      at: card
+        ? payoffPosterTime(variant.recipe, spec, own.price)
+        : // A toned scene, so each variant shows its own palette.
+          tonedPosterTime(variant.recipe, spec),
+    };
   });
 }
 
@@ -305,6 +351,8 @@ const editorialPosterId = (cut: EditorialCut) =>
 async function editorialSampleSpec(
   cut: EditorialCut,
   appLang: Lang,
+  /** Extra input (a Sezon poster keeps one text place for the hook). */
+  extra: Partial<EditorialInput> = {},
 ): Promise<ProductVideoSpec> {
   // The name and the labels follow the app language, as the tile and the editor do;
   // prices and the lavender copy exist in Turkish and English only.
@@ -327,6 +375,13 @@ async function editorialSampleSpec(
         watermark: false,
         quality: "720p",
         labels,
+        // LOOK V2: the end card's call line and the product's own colours as the grounds.
+        cta: translate(appLang, "Hemen sipariş ver", "Order now"),
+        lang: appLang,
+        look: product.look,
+        // One photo and two crops of it: the cut plays as its one-photo film, inside the sharpness caps.
+        ...sampleSources(product),
+        ...extra,
       },
       cut,
     );
@@ -340,11 +395,16 @@ async function editorialSampleSpec(
       cutouts: sample.photos.map((_, i) => (i === 0 ? cutout.uri : null)),
       name: copy.headline,
       price: copy.price,
+      oldPrice: copy.oldPrice,
       palette: "blush",
       music: null,
       watermark: false,
       quality: "720p",
       labels,
+      cta: translate(appLang, "Hemen sipariş ver", "Order now"),
+      lang: appLang,
+      look: LAVENDER_LOOK,
+      ...extra,
     },
     cut,
   );
@@ -357,8 +417,41 @@ function editorialPoster(
 ): Promise<string | null> {
   return drawnPoster(editorialPosterId(cut), lang, async () => ({
     spec: await editorialSampleSpec(cut, lang),
-    at: cut.poster,
+    // A sample product is one photo: its poster is the one-photo film's price frame.
+    at: posterProductForCut(cut) ? onePhotoPosterTime(cut) : cut.poster,
   }));
+}
+
+/** The hook line is a pill above the name from frame 0 to the end of the hook scene (LOOK V2 14). */
+const SEASON_POSTER_TIME = 0.9;
+
+/** Draw (or reuse) a Sezon card's poster: the pack's cut on its sample product, dressed, with the hook on screen. */
+function seasonPoster(pack: SeasonPack, lang: Lang): Promise<string | null> {
+  return drawnPoster("season-" + pack.id, lang, async () => {
+    const cut = cutById(pack.cut);
+    const hook = translate(lang, pack.hook.tr, pack.hook.en);
+    const spec = dressSpec(
+      await editorialSampleSpec(cut, lang, seasonKicker(pack, hook)),
+      pack,
+      baseLang(lang),
+      hook,
+    );
+    return { spec, at: Math.min(SEASON_POSTER_TIME, spec.duration - 0.1) };
+  });
+}
+
+/**
+ * A seller's own material for the cut tiles of the editor and the chooser, so a
+ * tile never shows another product (QA run 46: a bag and a shoe next to the
+ * seller's bottle). `key` names the material: a new key draws new posters.
+ */
+export type CutMaterial = { key: string; input: EditorialInput };
+
+/** A short stable name for `parts` (file-name safe), for CutMaterial.key. */
+export function materialKey(...parts: (string | null | undefined)[]): string {
+  let h = 5381;
+  for (const ch of parts.join("\u0001")) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  return h.toString(36);
 }
 
 const loopJobs = new Map<string, Promise<string[] | null>>();
@@ -481,8 +574,51 @@ function usePoster<L extends Lang>(
 export function useGalleryPoster(
   variant: RecipeVariant,
   enabled: boolean,
+  /** A Home card's product (null = the lavender set); left out for the editor's look tiles. */
+  product?: SampleProduct | null,
 ): string | null {
-  return usePoster(variant.id, enabled, (lang) => galleryPoster(variant, lang), baseLang);
+  return usePoster(
+    product === undefined
+      ? variant.id
+      : `${variant.id}-card-${product?.id ?? "lavanta"}`,
+    enabled,
+    (lang) => galleryPoster(variant, lang, product),
+    baseLang,
+  );
+}
+
+/** A Sezon card's poster (same rules as useGalleryPoster). */
+export function useSeasonPoster(pack: SeasonPack, enabled: boolean): string | null {
+  return usePoster(
+    "season-" + pack.id,
+    enabled,
+    (lang) => seasonPoster(pack, lang),
+    (app) => app,
+  );
+}
+
+/**
+ * A cut's poster drawn from the seller's own material; null while it is drawn,
+ * when it cannot be, or without material. Not kept between sessions.
+ */
+export function useOwnCutPoster(
+  cut: EditorialCut,
+  material: CutMaterial | null,
+  enabled: boolean,
+): string | null {
+  const id = `${OWN}${material?.key ?? "none"}-${cut.id}`;
+  return usePoster(
+    id,
+    enabled && material !== null,
+    (lang) =>
+      material
+        ? drawnPoster(id, lang, async () => ({
+            spec: buildEditorialSpec(material.input, cut),
+            at: posterTime(material.input, cut),
+          }))
+        : Promise.resolve(null),
+    (app) => app,
+  );
 }
 
 /** An Editoryal card's poster (same rules as useGalleryPoster). */

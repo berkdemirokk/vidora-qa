@@ -1,10 +1,17 @@
 /**
- * Two sheets for the editorial cuts (WP7): the preview a gallery card opens
- * ("Bu kurguyu kullan" starts the photo pick) and "Senin için 3 kurgu", the
- * chooser shown after the photos are picked from "Fotoğraf seç". Both play
- * the cut's own short loop (no AI); the chooser tiles play side by side.
+ * Three sheets of Home: the preview a gallery card opens (an Editoryal cut:
+ * "Bu kurguyu kullan" starts the photo pick; a recipe look: "Bu şablonu
+ * kullan"), and "Senin için 3 kurgu", the chooser shown after the photos are
+ * picked from "Fotoğraf seç". The cut preview plays the cut's own short loop
+ * (no AI); the chooser draws its three cuts from the seller's own photos.
+ *
+ * Layout (QA run 46: content in the top half, white below, the button
+ * mid-screen): the picture takes the free height, the actions are pinned to
+ * the bottom safe area.
  */
+import { useState, type ReactNode } from "react";
 import {
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -14,7 +21,13 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CHOOSER_CUTS, moodWords } from "../cut-ux";
+import { CHOOSER_CUTS, cutLabels, moodWords } from "../cut-ux";
+import type { GalleryCard } from "../gallery";
+import {
+  materialKey,
+  useGalleryPoster,
+  type CutMaterial,
+} from "../gallery-posters";
 import {
   SIGNATURE,
   cutById,
@@ -22,6 +35,7 @@ import {
   cutMinPhotos,
   type EditorialCut,
 } from "../recipes/editorial";
+import type { SampleProduct } from "../sample-products";
 import {
   Button,
   Face,
@@ -73,6 +87,82 @@ function Head({
   );
 }
 
+/** The height of a flexible box, measured; 0 before the first layout. */
+function useMeasuredHeight(): [number, (e: { nativeEvent: { layout: { height: number } } }) => void] {
+  const [height, setHeight] = useState(0);
+  return [height, (e) => setHeight(Math.round(e.nativeEvent.layout.height))];
+}
+
+/**
+ * A preview sheet: head, a 9:16 picture that takes the free height, the lines
+ * under it, and the actions pinned to the bottom safe area.
+ */
+function PreviewSheet({
+  visible,
+  testID,
+  title,
+  closeId,
+  onClose,
+  pictureLabel,
+  picture,
+  lines,
+  actions,
+}: {
+  visible: boolean;
+  testID: string;
+  title: string;
+  closeId: string;
+  onClose: () => void;
+  /** What VoiceOver says for the picture. */
+  pictureLabel: string;
+  picture: ReactNode;
+  lines: ReactNode;
+  actions: ReactNode;
+}) {
+  const insets = useSafeAreaInsets(),
+    { width } = useWindowDimensions();
+  const [room, onRoom] = useMeasuredHeight();
+  // As tall as the free room, as wide as the sheet allows.
+  const pictureHeight = Math.max(
+    0,
+    Math.min(room, Math.floor(((width - 2 * Space.gutter) * 16) / 9)),
+  );
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <View
+        testID={testID}
+        style={[styles.root, { paddingBottom: Math.max(insets.bottom, Space.l) }]}
+      >
+        <Head title={title} closeId={closeId} onClose={onClose} />
+        <View style={styles.stage} onLayout={onRoom}>
+          {pictureHeight > 0 && (
+            <View
+              accessible
+              accessibilityLabel={pictureLabel}
+              style={[
+                styles.picture,
+                {
+                  height: pictureHeight,
+                  width: Math.round((pictureHeight * 9) / 16),
+                },
+              ]}
+            >
+              {picture}
+            </View>
+          )}
+        </View>
+        <View style={styles.lines}>{lines}</View>
+        <View style={styles.buttons}>{actions}</View>
+      </View>
+    </Modal>
+  );
+}
+
 /** The preview of one cut: its loop, name, mood, length, and the two ways on. */
 export function CutSheet({
   cut,
@@ -86,9 +176,7 @@ export function CutSheet({
   onUse: (cut: string) => void;
   onSample: (cut: string) => void;
 }) {
-  const t = useT(),
-    insets = useSafeAreaInsets(),
-    { height } = useWindowDimensions();
+  const t = useT();
   // Keep the last cut while the sheet slides out.
   const shown = cut ?? SIGNATURE;
   const seconds = cutDuration(shown);
@@ -102,34 +190,21 @@ export function CutSheet({
       clockLabel(seconds) +
       " · " +
       t(mood.tr, mood.en);
-  const pictureHeight = Math.min(Math.round(height * 0.42), 420);
   return (
-    <Modal
+    <PreviewSheet
       visible={cut !== null}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <View
-        testID="cut-sheet"
-        style={[styles.root, { paddingBottom: Math.max(insets.bottom, Space.l) }]}
-      >
-        <Head title={name} closeId="cut-sheet-close" onClose={onClose} />
-        <ScrollView contentContainerStyle={styles.body}>
-          <View
-            accessible
-            accessibilityLabel={[
-              name,
-              spokenDuration(t, seconds),
-              t(mood.tr, mood.en),
-            ].join(", ")}
-            style={[
-              styles.picture,
-              { height: pictureHeight, width: Math.round((pictureHeight * 9) / 16) },
-            ]}
-          >
-            <CutPicture cut={shown} playing={cut !== null} />
-          </View>
+      testID="cut-sheet"
+      title={name}
+      closeId="cut-sheet-close"
+      onClose={onClose}
+      pictureLabel={[
+        name,
+        spokenDuration(t, seconds),
+        t(mood.tr, mood.en),
+      ].join(", ")}
+      picture={<CutPicture cut={shown} playing={cut !== null} />}
+      lines={
+        <>
           <Text style={styles.detail} maxFontSizeMultiplier={MaxScale.chrome}>
             {detail}
           </Text>
@@ -142,45 +217,190 @@ export function CutSheet({
               {t("Yapay zekâ çekimi gerekir.", "Needs AI shots.")}
             </Text>
           )}
-          <View style={styles.buttons}>
-            <Button
-              primary
-              testID="cut-sheet-use"
-              label={t("Bu kurguyu kullan", "Use this cut")}
-              onPress={() => onUse(shown.id)}
-            />
-            <Button
-              plain
-              testID={"gallery-sample-editorial" + cutSuffix(shown)}
-              label={t("Örnekle dene", "Try a sample")}
-              accessibilityLabel={t("Örnekle dene", "Try a sample") + ": " + name}
-              onPress={() => onSample(shown.id)}
-            />
-          </View>
-        </ScrollView>
-      </View>
-    </Modal>
+        </>
+      }
+      actions={
+        <>
+          <Button
+            primary
+            testID="cut-sheet-use"
+            label={t("Bu kurguyu kullan", "Use this cut")}
+            onPress={() => onUse(shown.id)}
+          />
+          <Button
+            plain
+            testID={"gallery-sample-editorial" + cutSuffix(shown)}
+            label={t("Örnekle dene", "Try a sample")}
+            accessibilityLabel={t("Örnekle dene", "Try a sample") + ": " + name}
+            onPress={() => onSample(shown.id)}
+          />
+        </>
+      }
+    />
   );
 }
 
-/** "Senin için 3 kurgu": three cuts side by side after the photos are picked. */
+/** A recipe card of Home and the sample product its poster shows (null = the lavender set). */
+export type VariantChoice = { card: GalleryCard; product: SampleProduct | null };
+
+/**
+ * The preview of one recipe look (Home's Yeni / İndirim / Tanıtım cards): its
+ * poster, what it needs, "Bu şablonu kullan" (the photo pick) and one "Örnekle
+ * dene" (the product on the poster), instead of a link under every card.
+ */
+export function VariantSheet({
+  choice,
+  onClose,
+  onUse,
+  onSample,
+}: {
+  /** The card shown; null keeps the sheet closed. */
+  choice: VariantChoice | null;
+  onClose: () => void;
+  onUse: (choice: VariantChoice) => void;
+  onSample: (choice: VariantChoice) => void;
+}) {
+  // Keep the last card while the sheet slides out.
+  const [last, setLast] = useState(choice);
+  if (choice && choice !== last) setLast(choice);
+  const shown = choice ?? last;
+  return shown ? (
+    <VariantSheetBody
+      shown={shown}
+      visible={choice !== null}
+      onClose={onClose}
+      onUse={onUse}
+      onSample={onSample}
+    />
+  ) : null;
+}
+
+function VariantSheetBody({
+  shown,
+  visible,
+  onClose,
+  onUse,
+  onSample,
+}: {
+  shown: VariantChoice;
+  visible: boolean;
+  onClose: () => void;
+  onUse: (choice: VariantChoice) => void;
+  onSample: (choice: VariantChoice) => void;
+}) {
+  const t = useT();
+  const { card, product } = shown;
+  const uri = useGalleryPoster(card.variant, visible, product);
+  const name = t(card.recipe.tr, card.recipe.en),
+    look = t(card.variant.tr, card.variant.en),
+    photos =
+      card.minPhotos === card.maxPhotos
+        ? t(`${card.minPhotos} fotoğraf`, `${card.minPhotos} photos`)
+        : t(
+            `${card.minPhotos}-${card.maxPhotos} fotoğraf`,
+            `${card.minPhotos}-${card.maxPhotos} photos`,
+          );
+  return (
+    <PreviewSheet
+      visible={visible}
+      testID="variant-sheet"
+      title={name}
+      closeId="variant-sheet-close"
+      onClose={onClose}
+      pictureLabel={[name, look, spokenDuration(t, card.seconds)].join(", ")}
+      picture={
+        uri ? (
+          <Image
+            accessible={false}
+            accessibilityIgnoresInvertColors
+            source={{ uri }}
+            resizeMode="cover"
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null
+      }
+      lines={
+        <Text style={styles.detail} maxFontSizeMultiplier={MaxScale.chrome}>
+          {look + " · " + photos + " · " + card.clock}
+        </Text>
+      }
+      actions={
+        <>
+          <Button
+            primary
+            testID="variant-sheet-use"
+            label={t("Bu şablonu kullan", "Use this template")}
+            onPress={() => onUse(shown)}
+          />
+          {/* A recipe that needs 2 photos (Önce/Sonra) never starts on the one sample photo. */}
+          {card.minPhotos <= 1 ? (
+            <Button
+              plain
+              testID={"gallery-sample-" + card.variant.id}
+              label={t("Örnekle dene", "Try a sample")}
+              accessibilityLabel={
+                t("Örnekle dene", "Try a sample") + ": " + name + ", " + look
+              }
+              onPress={() => onSample(shown)}
+            />
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+/** Height of the picked-photo strip's thumbnails (4:5), at most. */
+const STRIP_MAX = 260;
+
+/**
+ * "Senin için 3 kurgu": after the photos are picked. The seller's photos large
+ * on top (what the video is made from), the three cuts drawn from those photos
+ * at the bottom, in the thumb's reach.
+ */
 export function CutChooser({
   visible,
-  count,
+  photos: picked,
   onChoose,
   onClose,
 }: {
   visible: boolean;
-  /** How many photos were picked (shown in the note). */
-  count: number;
+  /** The picked photos (file URIs), in order. */
+  photos: readonly string[];
   onChoose: (cut: string) => void;
   onClose: () => void;
 }) {
+  // Keep the last photos while the sheet slides out (the tiles never fall back to a sample product).
+  const [kept, setKept] = useState(picked);
+  if (picked.length > 0 && picked !== kept) setKept(picked);
+  const photos = picked.length > 0 ? picked : kept;
   const t = useT(),
     insets = useSafeAreaInsets(),
     { width } = useWindowDimensions();
+  const [room, onRoom] = useMeasuredHeight();
   const gap = Space.s;
   const tile = Math.floor((width - 2 * Space.gutter - 2 * gap) / 3);
+  const count = photos.length;
+  const stripHeight = Math.max(0, Math.min(room, STRIP_MAX));
+  // The tiles show these photos in each cut, never a sample product (QA run 46).
+  const own: CutMaterial | null =
+    count > 0
+      ? {
+          key: materialKey("chooser", ...photos),
+          input: {
+            ai: [null, null, null],
+            photos: [...photos],
+            cutouts: photos.map(() => null),
+            name: "",
+            price: "",
+            palette: "blush",
+            music: null,
+            watermark: false,
+            quality: "720p",
+            labels: cutLabels(t),
+          },
+        }
+      : null;
   return (
     <Modal
       visible={visible}
@@ -203,6 +423,31 @@ export function CutChooser({
             `Photos picked: ${count}. Pick a cut; you can change it later.`,
           )}
         </Text>
+        <View style={styles.stage} onLayout={onRoom}>
+          {stripHeight >= 72 && (
+            <ScrollView
+              testID="chooser-photos"
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0, alignSelf: "stretch", height: stripHeight }}
+              contentContainerStyle={styles.strip}
+            >
+              {photos.map((uri) => (
+                <Image
+                  key={uri}
+                  accessible={false}
+                  accessibilityIgnoresInvertColors
+                  source={{ uri }}
+                  resizeMode="cover"
+                  style={[
+                    styles.stripPhoto,
+                    { height: stripHeight, width: Math.round(stripHeight * 0.8) },
+                  ]}
+                />
+              ))}
+            </ScrollView>
+          )}
+        </View>
         <View style={[styles.tiles, { gap }]}>
           {CHOOSER_CUTS.map((id) => {
             const cut = cutById(id);
@@ -231,7 +476,7 @@ export function CutChooser({
                     { width: tile, height: Math.round((tile * 16) / 9) },
                   ]}
                 >
-                  <CutPicture cut={cut} playing={visible} />
+                  <CutPicture cut={cut} draw={visible} playing={visible} own={own} />
                 </View>
                 <Text
                   numberOfLines={2}
@@ -278,8 +523,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  body: { alignItems: "center", gap: Space.m, paddingHorizontal: Space.gutter },
+  // The flexible middle: whatever the head, the lines and the actions leave.
+  stage: { flex: 1, minHeight: 0, alignItems: "center", justifyContent: "center" },
   picture: { borderRadius: Radius.m, overflow: "hidden", backgroundColor: Theme.surface },
+  lines: { alignItems: "center", gap: Space.xs, paddingHorizontal: Space.gutter },
   detail: {
     fontFamily: Face.bold,
     fontWeight: "700",
@@ -287,15 +534,18 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Theme.text,
     fontVariant: ["tabular-nums"],
+    textAlign: "center",
   },
   about: { fontSize: 14, lineHeight: 20, color: Theme.muted, textAlign: "center" },
-  buttons: { alignSelf: "stretch", gap: Space.s },
+  buttons: { alignSelf: "stretch", gap: Space.s, paddingHorizontal: Space.gutter },
   note: {
     fontSize: 13,
     lineHeight: 18,
     color: Theme.muted,
     paddingHorizontal: Space.gutter,
   },
+  strip: { gap: Space.s, paddingHorizontal: Space.gutter },
+  stripPhoto: { borderRadius: Radius.m, backgroundColor: Theme.surface },
   tiles: { flexDirection: "row", paddingHorizontal: Space.gutter },
   tilePicture: { borderRadius: Radius.m, overflow: "hidden", backgroundColor: Theme.surface },
   tileName: {

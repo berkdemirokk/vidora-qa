@@ -192,6 +192,8 @@ export default function Batch() {
           ai: [null, null, null],
           photos: [sample ? ((await samplePhotoUri()) ?? cut.uri) : item.photo],
           cutouts: [cut.uri],
+          // One photo: the cut's one-photo film, the cut-out no larger than its own pixels allow (LOOK V2 10.2).
+          sizes: { photos: [null], cutout: { width: cut.width, height: cut.height } },
           name: state.headline,
           price: state.price,
           palette: state.palette,
@@ -200,6 +202,10 @@ export default function Batch() {
           quality: "1080p",
           ratio: "9:16",
           labels: cutLabels(t),
+          cta: state.cta,
+          lang,
+          brandAccent: kit?.accent ?? null,
+          logo: !!logo,
         },
         cutUsed,
       ), logo, kit?.logoSize);

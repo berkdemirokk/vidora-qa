@@ -1099,7 +1099,13 @@ export function TextPanel({
   onFocusChange,
   extras,
   shown = null,
+  lines,
 }: {
+  /**
+   * Single flow, editorial videos on the next native build: "Öne çıkan özellikler", three short
+   * lines (LOOK-V2 13: neden's reasons, caption plates). Absent = the fields are not shown.
+   */
+  lines?: KeyPoints;
   /** Campaign chips shown above the fields in the single flow. */
   extras?: ReactNode;
   /** Single flow: only these fields (usedTextFields); null shows all. */
@@ -1253,6 +1259,7 @@ export function TextPanel({
         onFocusChange={onFocusChange}
         extras={extras}
         shown={shown}
+        lines={lines}
       />
     );
   }
@@ -1459,6 +1466,8 @@ type FieldSpec = {
   testID: string;
   tab: string;
 };
+/** The seller's key points: up to three short lines, and how one of them changes. */
+export type KeyPoints = { values: readonly string[]; onChange: (index: number, value: string) => void };
 
 /**
  * The single flow's Metin panel (Vitrin): the four texts at once in a 2x2
@@ -1487,7 +1496,9 @@ function TextFields({
   onFocusChange,
   extras,
   shown,
+  lines,
 }: {
+  lines?: KeyPoints;
   onFocusChange?: (name: string | null) => void;
   /** Campaign chips at the top of the grid (hidden while the keyboard stacks the fields). */
   extras?: ReactNode;
@@ -1533,6 +1544,17 @@ function TextFields({
     tab: t("Eski fiyat", "Old price"),
   };
   const on = (id: RecipeText["field"]) => !shown || shown.includes(id);
+  // "Öne çıkan özellikler": three short lines after the other fields (28 characters each).
+  const lineFields: FieldSpec[] = lines
+    ? [0, 1, 2].map((i) => ({
+        value: lines.values[i] ?? "",
+        onChange: (value: string) => lines.onChange(i, value),
+        placeholder: t("Kısa bir özellik yaz", "Write a short feature"),
+        maxLength: 28,
+        testID: "field-line-" + (i + 1),
+        tab: t("Öne çıkan özellikler", "Key points") + " " + (i + 1),
+      }))
+    : [];
   const fieldList = (
     [
       ["name", name],
@@ -1543,7 +1565,8 @@ function TextFields({
     ] as const
   )
     .filter(([id]) => on(id))
-    .map(([, f]) => f);
+    .map(([, f]): FieldSpec => f)
+    .concat(lineFields);
   const order = fieldList.map((f) => f.testID);
   const focusedName = fieldList.find((f) => f.testID === focused)?.tab;
   useEffect(() => {
@@ -1679,6 +1702,7 @@ function TextFields({
       {on("oldPrice") && cell(oldPriceField, true, splitPrice && on("price"))}
       {on("badge") && cell(badge, false, !stacked && on("cta"))}
       {on("cta") && cell(cta, false, !stacked && on("badge"))}
+      {lineFields.map((f) => cell(f, false, false))}
       {!!note && (
         <Text
           testID="dropped-note"

@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
+import { setSprint4Native } from "./native-gate.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EDITORIAL_GRADE, buildEditorialSpec } from "./recipes/editorial.ts";
-import {
-  FEED_BAND,
-  estimateLines,
-  ratioLayout,
-  textHalfHeight,
-} from "./recipes/build.ts";
+import { EDITORIAL_GRADE, SIGNATURE, buildEditorialSpec as buildRawSpec, cutShotScenes, cutWindows } from "./recipes/editorial.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
+import { boxOf } from "./recipes/look.ts";
+import { assertEndCard, assertLookTexts, ladderOf } from "./test-support/look-v2.mjs";
+import { FEED_BAND, ratioLayout } from "./recipes/build.ts";
 import { specProblems } from "./product-templates.ts";
 
 // docs/hedef/yeni-video-v2/shotlist.md
@@ -15,19 +17,33 @@ const STARTS = [0, 2, 3, 3.75, 4.75, 5.5, 6.5, 7.25, 8, 8.5, 9, 10, 11.25];
 const AI = ["ai-context.jpg", "ai-hand.jpg", "ai-macro.jpg"];
 const photos = (n) => Array.from({ length: n }, (_, i) => `photo-${i}.jpg`);
 
-const build = (over = {}) =>
-  buildEditorialSpec({
-    ai: AI,
-    photos: photos(2),
-    cutouts: [],
-    name: "Lavanta Yağı",
-    price: "349 TL",
-    palette: "ivory",
-    music: { uri: "song.m4a", volume: 0.8 },
-    watermark: true,
-    quality: "1080p",
-    ...over,
-  });
+const INPUT = {
+  ai: AI,
+  photos: photos(2),
+  cutouts: [],
+  name: "Lavanta Yağı",
+  price: "349 TL",
+  palette: "ivory",
+  music: { uri: "song.m4a", volume: 0.8 },
+  watermark: true,
+  quality: "1080p",
+};
+const build = (over = {}) => buildEditorialSpec({ ...INPUT, ...over });
+/** The spec as the renderer gets it (the hash pins): ends half a frame before a scene start stay as built. */
+const buildRaw = (over = {}) => buildRawSpec({ ...INPUT, ...over });
+/** The signature cut's own 13 shots as scenes, before LOOK V2 lays the hook, price scene and end card over them. */
+const shots = (over = {}) => cutShotScenes({ ...INPUT, ...over });
+/** A text's box inside the frame's text band (9:16: the centre; feed shapes: the whole box). */
+const inBand = (spec, ratio = "9:16") => {
+  const l = ratioLayout(ratio);
+  for (const t of spec.texts) {
+    const b = boxOf(t, l);
+    assert.ok(b.lines <= 2, `${ratio} ${t.text} lines`);
+    if (l.box)
+      assert.ok(t.y - b.h / 2 >= FEED_BAND.top - 2e-3 && t.y + b.h / 2 <= FEED_BAND.bottom + 2e-3, `${ratio} ${t.text} at ${t.y}`);
+    else assert.ok(t.y + b.h / 2 <= 0.8 + 2e-3 && t.y - b.h / 2 >= 0.08, `${t.text} at ${t.y}`);
+  }
+};
 
 const AI_CASES = [
   ["all 3", AI],
@@ -43,20 +59,26 @@ const CASES = AI_CASES.flatMap(([label, ai]) =>
   })),
 );
 
-test("13 scenes on the target timings, 9:16, 13 s at 30 fps", () => {
+test("13 shots on the target timings, 9:16, 13 s at 30 fps; LOOK V2 cuts its price scene and end card out of them", () => {
   const spec = build();
-  assert.equal(spec.scenes.length, 13);
-  assert.deepEqual(
-    spec.scenes.map((s) => s.start),
-    STARTS,
-  );
+  assert.deepEqual(shots().map((s) => s.start), STARTS);
+  // Hook over shot 1, the price scene over shots 4-6 (35 % of the film; the price lands 0.25 s in), the end card from 10 s.
+  assert.deepEqual(cutWindows(SIGNATURE), { hook: 2, price: [3.75, 6.5], landing: 4, end: 10 });
+  assert.deepEqual(spec.scenes.map((s) => s.start), [0, 2, 3, 3.75, 6.5, 7.25, 8, 8.5, 9, 10]);
+  // The next build (twelve texts: a chip carries the price on): three beats, shots 4-5; the pictures get the rest.
+  setSprint4Native(true);
+  try {
+    assert.deepEqual(cutWindows(SIGNATURE), { hook: 2, price: [3.75, 5.5], landing: 4, end: 10 });
+  } finally {
+    setSprint4Native(false);
+  }
   assert.equal(spec.duration, 13);
   assert.equal(spec.fps, 30);
   assert.equal(spec.ratio, "9:16");
 });
 
 test("all AI shots: sources and crops follow the shot list", () => {
-  const spec = build();
+  const spec = { scenes: shots() };
   const img = spec.scenes.map((s) => s.image);
   assert.deepEqual(img, [
     AI[0],
@@ -82,10 +104,13 @@ test("all AI shots: sources and crops follow the shot list", () => {
 
 for (const { label, input } of CASES)
   test(`no spec problems, varied cuts: ${label}`, () => {
-    const spec = build(input);
-    assert.deepEqual(specProblems(spec), []);
+    const built = build(input);
+    assert.deepEqual(specProblems(built), []);
+    assert.ok(built.scenes.length <= 13);
+    assert.ok(new Set(built.scenes.map((s) => s.image)).size <= 16);
+    // The cut's own shots.
+    const spec = { scenes: shots(input), duration: built.duration };
     assert.equal(spec.scenes.length, 13);
-    assert.ok(new Set(spec.scenes.map((s) => s.image)).size <= 16);
     // Depth on the opening and hand AI shots plus the flat-lay flash shot (the closing is a photo-mode glide).
     assert.deepEqual(
       spec.scenes.map((s, i) => (s.mode === "depth" ? i : -1)).filter((i) => i >= 0),
@@ -121,7 +146,7 @@ test("missing AI shots use the seller's photos, never a null image", () => {
 });
 
 test("photo-mode scenes carry handheld drift keys", () => {
-  const spec = build();
+  const spec = { scenes: shots() };
   const photoScenes = spec.scenes
     .slice(0, 12)
     .filter((s) => s.mode === "photo");
@@ -136,7 +161,7 @@ test("AI shots zoom at most 1.3 in every shape, seller photos keep the shot list
       for (const k of s.keys) assert.ok(k.scale <= 1.3, `${ratio} scene ${i}`);
     });
   }
-  const spec = build();
+  const spec = { scenes: shots() };
   // Shot 8 (flowers detail): the 1.4 to 1.7 push is rescaled into 1.3 (starts lower, ends at the cap).
   const hand = spec.scenes[7].keys;
   assert.deepEqual([hand[0].scale, hand[0].x, hand[0].y], [1.0706, 0.67, 0.62]);
@@ -148,7 +173,7 @@ test("AI shots zoom at most 1.3 in every shape, seller photos keep the shot list
 
 test("handheld roll: at most 0.18° on inner keys, level on every cut; shot 11 rolls -1.6° to 0°", () => {
   for (const ratio of ["9:16", "4:5", "1:1"]) {
-    const spec = build({ ratio });
+    const spec = { scenes: shots({ ratio }) };
     spec.scenes.forEach((s, i) => {
       if (i === 10) {
         assert.equal(s.keys[0].rotation, -1.6, ratio);
@@ -167,15 +192,20 @@ test("handheld roll: at most 0.18° on inner keys, level on every cut; shot 11 r
   assert.deepEqual(build(), build());
 });
 
-test("shot 1 is a little darker for the title, the hero keeps 0.1", () => {
+test("shade: the shot list's own under its old titles; the hook's picture stays clean, the frame-kit price beat and end card are darkened", () => {
+  const own = shots();
+  assert.equal(own[0].shade, 0.16);
+  assert.equal(own[12].shade, 0.1);
+  assert.ok(own.slice(1, 12).every((s) => s.shade === undefined));
+  // No cut-out here: the price scene and the end card are the photo under pills (LOOK-V2 11, 8.4).
   const spec = build();
-  assert.equal(spec.scenes[0].shade, 0.16);
-  assert.equal(spec.scenes[12].shade, 0.1);
-  assert.ok(spec.scenes.slice(1, 12).every((s) => s.shade === undefined));
+  assert.equal(spec.scenes[0].shade, undefined);
+  assert.equal(spec.scenes.find((s) => s.start === 3.75).shade, 0.55);
+  assert.equal(spec.scenes.at(-1).shade, 0.45);
 });
 
 test("blur into shot 9, flash at 9.0 s, hard cuts elsewhere", () => {
-  const spec = build();
+  const spec = { scenes: shots() };
   spec.scenes.forEach((s, i) => {
     if (i === 8)
       assert.deepEqual(s.transition, { kind: "blur", duration: 0.25 });
@@ -201,24 +231,30 @@ test("grade and look: vignette 0.2 (v2 sprint, was 0.3)", () => {
   assert.equal(spec.look.vignette, 0.2);
 });
 
-test("texts: title in the first 2.2 s, end lockup (name + small price) after 11 s, nothing else", () => {
-  const spec = build();
-  assert.equal(spec.texts.length, 3);
-  const [title, end, price] = spec.texts;
-  assert.equal(title.text, "Lavanta Yağı");
-  assert.equal(title.font, "editorial");
-  assert.ok(title.start >= 0 && title.end <= 2.2);
-  assert.equal(end.text, "Lavanta Yağı");
-  assert.equal(end.font, "editorial");
-  assert.ok(end.start >= 11 && end.end === 13);
-  assert.ok(end.size >= 0.1, "title class");
-  assert.equal(price.text, "349 TL");
-  assert.ok(price.size < end.size / 2 && price.y > end.y);
-  assert.deepEqual([price.start, price.end], [end.start, end.end]);
+test("texts: the name on frame 0, the hero price in the price scene, a chip, and the end card (name, price, call line)", () => {
+  const spec = build({ cta: "Hemen sipariş ver" });
+  assertLookTexts(spec);
+  assertEndCard(spec, SIGNATURE);
+  const l = ladderOf(spec, SIGNATURE, { name: "Lavanta Yağı", price: "349 TL" });
+  // Hook: Playfair capitals in a one-line plate over the opening picture, there from the first frame.
+  assert.equal(l.hookName.length, 1);
+  const [title] = l.hookName;
+  assert.deepEqual([title.text, title.font, title.start, title.end, title.animation], ["LAVANTA YAĞI", "elegant", 0, 2, "cut"]);
+  assert.ok(title.fill && title.size >= 0.085);
+  // The peak: the price in a number face, 0.60 W or wider, landing between 30 % and 56 %.
+  assert.ok(l.hero && l.hero.size >= 0.17 && ["impact", "modern", "poster"].includes(l.hero.font));
+  assert.ok(l.hero.start >= 0.3 * 13 && l.hero.start <= 0.56 * 13);
+  // End card: name, price and call line, all to the last frame; the call line enters last, 0.4 s in.
+  assert.deepEqual(l.end.map((t) => t.text), ["LAVANTA YAĞI", "349 TL", "Hemen sipariş ver"]);
+  assert.deepEqual(l.end.map((t) => t.start), [10, 10.15, 10.4]);
+  assert.ok(l.endName.size >= 0.1, "mid level");
+  // Six texts on the old binary: the sixth is the chip, in the longest wordless stretch.
+  assert.equal(spec.texts.length, 6);
+  assert.deepEqual(l.chips.map((t) => [t.start, t.end]), [[6.5, 10]]);
   const noPrice = build({ price: "" }).texts;
-  assert.deepEqual(noPrice.map((t) => t.text), ["Lavanta Yağı", "Lavanta Yağı"]);
-  // No name: the price alone takes the lockup.
-  assert.deepEqual(build({ name: "" }).texts.map((t) => t.text), ["349 TL"]);
+  assert.deepEqual(noPrice.map((t) => t.text), ["LAVANTA YAĞI", "LAVANTA YAĞI"]);
+  // No name: the price alone (hero, end price, chip).
+  assert.deepEqual([...new Set(build({ name: "" }).texts.map((t) => t.text))], ["349 TL"]);
 });
 
 test("long names stay within two lines", () => {
@@ -226,12 +262,11 @@ test("long names stay within two lines", () => {
     "Organik soğuk sıkım lavanta yağı, cam damlalıklı şişe 50 ml".slice(0, 60);
   const spec = build({ name, price: "1.249,90 TL" });
   assert.deepEqual(specProblems(spec), []);
-  for (const t of spec.texts)
-    assert.ok(estimateLines(t.text, t.size, t.font, t.tracking) <= 2, t.text);
-  assert.ok(spec.texts[0].size >= 0.05, "title stays readable");
-  // The lockup keeps the price as its own line; the name still fits two lines.
-  assert.equal(spec.texts[2].text, "1.249,90 TL", "price survives the length limit");
-  assert.equal(spec.texts[1].text.length, 59);
+  assertLookTexts(spec);
+  inBand(spec);
+  assert.ok(spec.texts[0].size >= 0.04, "title stays readable");
+  assert.ok(spec.texts.some((t) => t.text === "1.249,90 TL"), "price survives the length limit");
+  assert.equal(spec.texts[0].text.length, 59);
 });
 
 test("music and watermark come from the input", () => {
@@ -259,16 +294,28 @@ test("9:16 output is unchanged by the ratio support (snapshot taken before it)",
   // Re-pinned again in the sprint-1 fix pass: see editorial-cuts.test.mjs. Single build 1c6d43f2, six-case set 575fd337.
   // Re-pinned (sample-products sprint): the end lockup's price line is 0.052 of the width (was 0.04; about half the name's size, never under 0.037 after the feed-shape factor) and fiyat keeps its price + struck old price on screen until 4.5 s (was 1.5 s). Proof by diffing old/new builds over every cut x shape x 2 names: only the price text's size/y (and fiyat's end times) change.
   // Re-pinned deliberately: lockup flag + grade opt-ins + AI zoom rescale into 1.3 (the zoom path is rescaled, not clamped, with the drift grown to keep the %/s). Was 1c6d43f2 / 575fd337.
+  // Re-pinned for LOOK V2, work package A (see editorial-cuts.test.mjs): hook, price scene, end card and ladder
+  // instead of the title and the end lockup. Was 1af58f23 / 9de1a312.
+  // Re-pinned for the LOOK V2 fix pass (docs/look-v2/fix, on purpose; both hashes are of the raw spec): a text
+  // that ends on a scene start ends half a frame earlier (no one-frame ghost on the next scene), the price lands
+  // 0.25 s into its scene, signature's name is Playfair capitals in a one-line plate, the hue guard on the grounds,
+  // and the one-photo cases play the re-blocked films (the frame kit as a photo card). Was a6135a05 / 397e1eda.
   assert.equal(
-    sha(build()),
-    "1af58f234d6a1385b902183efa95e17af5f35da54569fdf73dba4ae4afe4b576",
+    sha(buildRaw()),
+    "88a1a71592da694af92e0eaafe4752a4e8ec1b8052fd5b17259af7cbc1e2f586",
   );
   const cases = [AI, [null, AI[1], AI[2]], [null, null, null]].flatMap((ai) =>
-    [1, 6].map((n) => build({ ai, photos: photos(n) })),
+    [1, 6].map((n) => buildRaw({ ai, photos: photos(n) })),
   );
+  // Re-pinned for LOOK V2, work package B: one or two sources (here: no AI shot and one photo) play the cut's
+  // one-photo film (the frame kit: no cut-out) instead of crops of the photo. The single build above did not
+  // move, and with the route forced back to "photo" this set still hashed 5405a73e (checked once).
+  // Re-pinned for LOOK V2, work package C (12, F6): two framings of one picture in a row join with a hard cut
+  // or are one shot (the one-photo cases here). The single build above did not move, and with that rule
+  // switched off this set still hashed 5a5a65d8 (checked once).
   assert.equal(
     sha(cases),
-    "9de1a312eb1cebbbdabe205789ff7358caa0361dd82337b16195640a051a21dc",
+    "9372d92bc0e0ff5c22fb86281f70716f6f93ae5a4d82708179d7b0f3779aa97f",
   );
   assert.deepEqual(build({ ratio: "9:16" }), build());
 });
@@ -277,10 +324,13 @@ for (const ratio of ["4:5", "1:1"])
   for (const { label, input } of CASES)
     test(`${ratio}: no spec problems, texts in the feed band, same photo points: ${label}`, () => {
       const l = ratioLayout(ratio);
-      const tall = build(input);
-      const spec = build({ ...input, ratio });
-      assert.equal(spec.ratio, ratio);
-      assert.deepEqual(specProblems(spec), []);
+      const built = build({ ...input, ratio });
+      assert.equal(built.ratio, ratio);
+      assert.deepEqual(specProblems(built), []);
+      assert.deepEqual(built.scenes.map((s) => s.start), build(input).scenes.map((s) => s.start));
+      // The cut's own shots keep their photo points in every shape.
+      const tall = { scenes: shots(input) };
+      const spec = { scenes: shots({ ...input, ratio }) };
       assert.equal(spec.scenes.length, 13);
       assert.deepEqual(
         spec.scenes.map((s) => [s.start, s.image, s.mode, s.transition]),
@@ -309,46 +359,23 @@ for (const ratio of ["4:5", "1:1"])
             assert.ok(k.scale > w.scale && k.scale <= 1.4, `scene ${i} dolly`);
         }),
       );
-      for (const t of spec.texts) {
-        const lines = estimateLines(t.text, t.size, t.font, t.tracking);
-        const half = textHalfHeight(lines, t.size, false, l.tall);
-        assert.ok(lines <= 2, t.text);
-        assert.ok(
-          t.y - half >= FEED_BAND.top - 1e-9 &&
-            t.y + half <= FEED_BAND.bottom + 1e-9,
-          `${t.text} at ${t.y}`,
-        );
-      }
-      const [title, end] = spec.texts;
-      assert.equal(spec.texts.length, 3);
-      assert.ok(title.end <= end.start, "never on screen together");
-      assert.equal(
-        title.size,
-        Math.round(tall.texts[0].size * l.text * 10000) / 10000,
-      );
+      inBand(built, ratio);
+      assertLookTexts(built, ratio);
+      const hook = built.texts[0], nine = build(input).texts[0];
+      assert.ok(hook.start === 0 && hook.animation === "cut", "the name on frame 0");
+      // Feed shapes set the name from the shape's text factor (never under the floor).
+      assert.ok(hook.size <= nine.size * 1.05 && hook.size >= 0.04);
     });
 
 test("feed shapes: long names stay within two lines and the band", () => {
   const name =
     "Organik soğuk sıkım lavanta yağı, cam damlalıklı şişe 50 ml".slice(0, 60);
   for (const ratio of ["4:5", "1:1"]) {
-    const l = ratioLayout(ratio);
     const spec = build({ name, price: "1.249,90 TL", ratio });
     assert.deepEqual(specProblems(spec), [], ratio);
-    for (const t of spec.texts) {
-      const lines = estimateLines(t.text, t.size, t.font, t.tracking);
-      assert.ok(lines <= 2, `${ratio} ${t.text}`);
-      const half = textHalfHeight(lines, t.size, false, l.tall);
-      assert.ok(
-        t.y - half >= FEED_BAND.top - 1e-9 &&
-          t.y + half <= FEED_BAND.bottom + 1e-9,
-        ratio,
-      );
-    }
-    assert.ok(
-      spec.texts[0].size >= 0.05 * l.text,
-      `${ratio} title stays readable`,
-    );
-    assert.equal(spec.texts[2].text, "1.249,90 TL", ratio);
+    inBand(spec, ratio);
+    assertLookTexts(spec, ratio);
+    assert.ok(spec.texts.some((t) => t.text === "1.249,90 TL"), ratio);
   }
 });
+

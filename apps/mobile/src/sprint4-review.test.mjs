@@ -7,7 +7,7 @@ await import("./test-support/register.mjs");
 const { hashtag, offlineCaption } = await import("./caption.ts");
 const { planRows } = await import("./pro-rules.ts");
 const { BATCH_CUTS, withKitFont } = await import("./batch-cuts.ts");
-const { EDITORIAL_CUTS, buildEditorialSpec, cutById } = await import("./recipes/editorial.ts");
+const { EDITORIAL_CUTS, buildEditorialSpec, cutById, cutShotScenes } = await import("./recipes/editorial.ts");
 const { specProblems } = await import("./product-templates.ts");
 const { SEASON_PACKS, dressSpec } = await import("./seasons.ts");
 
@@ -48,11 +48,12 @@ test("batch cuts: no inset or carousel cut; each builds a valid 9:16 spec with n
   }
 });
 
-test("withKitFont puts the font on title, sub and end and changes nothing else", () => {
+test("withKitFont sets the kit's family (kitFont, and the cut's older text blocks) and changes nothing else", () => {
   const cut = cutById("signature");
   const out = withKitFont(cut, { font: "serif" });
   for (const k of ["title", "sub", "end"]) if (cut[k]) assert.equal(out[k].font, "serif", k);
-  const strip = (c) => JSON.stringify({ ...c, title: undefined, sub: undefined, end: undefined });
+  assert.equal(out.kitFont, "serif");
+  const strip = (c) => JSON.stringify({ ...c, title: undefined, sub: undefined, end: undefined, kitFont: undefined });
   assert.equal(strip(out), strip(cut));
   assert.equal(withKitFont(cut, null), cut);
 });
@@ -84,7 +85,8 @@ const ORIGINAL = EDITORIAL_CUTS.slice(0, 10).filter((c) => c.id !== "karusel");
 test("the original cuts keep their old opening and closing spread", () => {
   const AI = ["ai-context.jpg", "ai-hand.jpg", "ai-macro.jpg"];
   const kind = (i) => (i === AI[0] ? "context" : i === AI[1] ? "hand" : i === AI[2] ? "macro" : "photo");
-  const specs = ORIGINAL.map((c) => buildEditorialSpec({ ai: AI, photos: ["photo-0.jpg", "photo-1.jpg"], cutouts: [], name: "Lavanta", price: "349 TL", palette: "ivory", music: null, watermark: false, quality: "1080p" }, c));
+  // (the cuts' own shot lists: LOOK V2 opens and closes every video on its hook and end card)
+  const specs = ORIGINAL.map((c) => ({ scenes: cutShotScenes({ ai: AI, photos: ["photo-0.jpg", "photo-1.jpg"], cutouts: [], name: "Lavanta", price: "349 TL", palette: "ivory", music: null, watermark: false, quality: "1080p" }, c) }));
   const count = (xs, v) => xs.filter((x) => x === v).length;
   const opens = specs.map((s) => kind(s.scenes[0].image)), closes = specs.map((s) => kind(s.scenes.at(-1).image));
   for (const o of new Set(opens)) assert.ok(count(opens, o) <= 3, `${o} opens ${count(opens, o)}`);

@@ -1,5 +1,8 @@
 # "Senin için 3 kurgu": Home's "Fotoğraf seç" opens the system picker; pick 3 photos
 # (run-all.sh added them to Photos first), then the chooser sheet shows three cuts.
+# The photos must be plain-background product shots (run-all.sh add_picker_photos): the simulator
+# has no subject lifting and cuts out by colour only, so a lifestyle photo ends in "Fotoğrafta ürün
+# bulunamadı" and the editor never opens (run 46: vanity.jpg picked first).
 # The system picker can hang on hosted simulators (DERSLER, runs 21/26): generous timeouts,
 # the result is recorded either way. Env: OUT.
 appId: com.berkdemirok.vidora

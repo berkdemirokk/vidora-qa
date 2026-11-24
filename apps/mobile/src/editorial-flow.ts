@@ -47,13 +47,14 @@ export function editorialStart(
   qaEditorial: boolean,
 ): { editorial: boolean; sample: boolean; shots: boolean } {
   const reopened = !!(params.draft || params.edit || params.duplicate);
-  // sample=1 is the lavender set; a product id (sample-products.ts) always opens the editorial video.
+  // sample=1 is the lavender set; a product id (sample-products.ts) opens the editorial video,
+  // unless a recipe card's sheet asked for its own variant on that product (Home's Örnekle dene).
   const product = sampleProductById(params.sample);
   const sample = params.sample === "1" || !!product;
   const editorial =
     !reopened &&
     (params.editorial === "1" ||
-      !!product ||
+      (!!product && !params.variant) ||
       (qaEditorial && sample && !params.variant));
   return {
     editorial,

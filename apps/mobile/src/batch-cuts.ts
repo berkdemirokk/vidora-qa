@@ -12,10 +12,10 @@ export const BATCH_CUTS = EDITORIAL_CUTS.filter(
 );
 
 /**
- * The cut with the brand kit's type family on its texts (a cut is data, so
- * this is a copy); a handwritten text ("script": Kutu, Lookbook) keeps its
- * own face, it is the cut's look. The accent colour has no editorial hook yet.
- * The brand logo goes on the spec with withLogo (native-gate.ts).
+ * The cut with the brand kit's type family (a cut is data, so this is a copy): `kitFont` is what
+ * the builder reads, as the DISPLAY face of the name (recipes/look.ts; a handwritten name, Kutu
+ * and Yorum, keeps its own face, it is the cut's look). The cut's older text blocks carry it too.
+ * The accent goes in as EditorialInput.brandAccent, the logo on the spec with withLogo (native-gate.ts).
  */
 export function withKitFont(cut: EditorialCut, kit: Pick<BrandKit, "font"> | null): EditorialCut {
   const font = kit?.font;
@@ -24,6 +24,7 @@ export function withKitFont(cut: EditorialCut, kit: Pick<BrandKit, "font"> | nul
     text.font === "script" ? text : { ...text, font };
   return {
     ...cut,
+    kitFont: font,
     ...(cut.title ? { title: set(cut.title) } : {}),
     ...(cut.sub ? { sub: set(cut.sub) } : {}),
     ...(cut.end ? { end: set(cut.end) } : {}),

@@ -129,10 +129,13 @@ product() {
   run_flow "product-$pid-$id${pack:+-$pack}" qa-all-cut.yaml 40 "vidora://create?sample=$pid&editorial=1&cut=$id$extra" CUT="$id" "$@"
 }
 
-# Photos for the system picker flows (the three seller photos of the editorial sample).
+# Photos for the system picker flows: the bag sample's three shots on a plain backdrop. The
+# simulator cuts out by colour only (no subject lifting), and the editorial lifestyle photos fail
+# there (run 46: vanity.jpg gave "product-no-subject", the chooser never reached the editor).
+# The picker lists the newest first, so canta.jpg (added last) is the first one picked.
 add_picker_photos() {
-  xcrun simctl addmedia "$UDID" "$ROOT/apps/mobile/assets/editorial/flatlay.jpg" \
-    "$ROOT/apps/mobile/assets/editorial/ref-spa.jpg" "$ROOT/apps/mobile/assets/editorial/vanity.jpg" || true
+  xcrun simctl addmedia "$UDID" "$ROOT/apps/mobile/assets/samples/canta-3.jpg" \
+    "$ROOT/apps/mobile/assets/samples/canta-2.jpg" "$ROOT/apps/mobile/assets/samples/canta.jpg" || true
 }
 
 # Deleted-logo check: remove the brand logo file from the app container, keep the kit JSON.
@@ -184,6 +187,26 @@ case "$GROUP" in
     run_flow cut-signature-deletedlogo qa-all-cut.yaml 40 "vidora://create?sample=1&editorial=1&cut=signature" CUT=signature
     run_flow logo-remove qa-all-logo.yaml 10 "" MODE=remove
     run_flow cover qa-cover.yaml 40 ""
+    ;;
+  # Proof groups (groups=proof): the six one-photo sample products on today's default cut plus
+  # six lavender cuts, four renders per job, for the comparison against the competitor frames.
+  p)
+    product canta stok
+    product kahve kargo
+    cutflow vitrin
+    cutflow stok
+    ;;
+  q)
+    product krem sakin-luks
+    product ayakkabi pop
+    cutflow fiyat
+    cutflow pop
+    ;;
+  r)
+    product taki signature
+    product mum detay
+    cutflow karusel
+    cutflow yorum
     ;;
   *) echo "unknown group $GROUP"; ;;
 esac

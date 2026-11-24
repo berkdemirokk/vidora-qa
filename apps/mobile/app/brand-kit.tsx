@@ -4,6 +4,7 @@ import {
   BRAND_FONTS,
   BRAND_SWATCHES,
   EMPTY_BRAND_KIT,
+  brandAccent,
   brandLogoUri,
   loadBrandKit,
   removeBrandLogo,
@@ -13,9 +14,11 @@ import {
 } from "../src/brand-kit";
 import { hasSubjectMask, pickProductPhoto } from "../src/product";
 import { sprint4Native } from "../src/native-gate";
+import { useTemplatePoster } from "../src/sample-frames";
 import {
   Button,
   MaxScale,
+  Radius,
   Screen,
   Section,
   Space,
@@ -51,6 +54,12 @@ export default function BrandKitScreen() {
     [saved, setSaved] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
+  // What the choices do: the Fiyat afişi template on the sample product, in the kit's type and accent.
+  const preview = useTemplatePoster("campaign", null, undefined, {
+    fontStyle: kit.font ?? undefined,
+    brandAccent: brandAccent(kit),
+    priority: "low",
+  });
 
   useEffect(() => {
     live.current = true;
@@ -240,6 +249,25 @@ export default function BrandKitScreen() {
         </View>
       </Section>
 
+      {/* One small live poster: each tap on a colour or a type shows its result (QA run 46). */}
+      <View
+        testID="brandkit-preview"
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={t("Önizleme", "Preview")}
+        style={styles.preview}
+      >
+        {preview ? (
+          <Image
+            accessible={false}
+            accessibilityIgnoresInvertColors
+            source={{ uri: preview }}
+            resizeMode="cover"
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
+      </View>
+
       {!!error && (
         <Text accessibilityLiveRegion="polite" style={[s.footnote, { color: Theme.danger }]}>
           {error}
@@ -291,7 +319,14 @@ function FontChip({
 }
 
 const styles = StyleSheet.create({
-  logoRow: { flexDirection: "row", alignItems: "center", gap: Space.l },
+  // Section bleeds to the screen edges (ui.tsx s.group, made for self-padded rows):
+  // free content pads itself, or it touches and crosses the edges (QA run 46).
+  logoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Space.l,
+    paddingHorizontal: Space.gutter,
+  },
   logoBox: {
     width: 96,
     height: 96,
@@ -302,7 +337,12 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   logoImage: { width: "100%", height: "100%" },
-  swatches: { flexDirection: "row", flexWrap: "wrap", gap: Space.m },
+  swatches: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Space.m,
+    paddingHorizontal: Space.gutter,
+  },
   swatch: {
     width: 44,
     height: 44,
@@ -314,5 +354,18 @@ const styles = StyleSheet.create({
   },
   swatchNone: { backgroundColor: Theme.bg },
   swatchOn: { borderColor: Theme.text, borderWidth: 3 },
-  fonts: { flexDirection: "row", flexWrap: "wrap", gap: Space.s },
+  fonts: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Space.s,
+    paddingHorizontal: Space.gutter,
+  },
+  preview: {
+    alignSelf: "center",
+    width: 124,
+    height: Math.round((124 * 16) / 9),
+    borderRadius: Radius.m,
+    overflow: "hidden",
+    backgroundColor: Theme.surface,
+  },
 });

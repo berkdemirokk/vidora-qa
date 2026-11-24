@@ -9,7 +9,7 @@
  *   messagingSenderId: 775642049897
  */
 export const FIREBASE = {
-  apiKey: "QA_PLACEHOLDER_FIREBASE_KEY",
+  apiKey: "REDACTED-FOR-PUBLIC-REPO",
   projectId: "vidora-b9035",
   bundleId: "com.berkdemirok.vidora",
 } as const;

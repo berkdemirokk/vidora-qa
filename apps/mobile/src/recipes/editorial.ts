@@ -6,6 +6,8 @@ import {
   gridCells,
   MAX_CAROUSEL,
   buildSpec,
+  frameSize,
+  isWholePhotoCutout,
   type AspectRatio,
   type Ease,
   type FontStyle,
@@ -16,22 +18,58 @@ import {
   type ProductKey,
   type ProductQuality,
   type ProductScene,
+  type ProductShake,
+  type ProductShape,
   type ProductBackground,
   type ProductText,
   type ProductVideoSpec,
   type SceneTransition,
   type TextAnimation,
-  trackingFor,
+  poseAt,
+  upperFor,
 } from "../product-templates.ts";
+import type { Lang } from "../i18n/lang.ts";
+import { keysForRatio, mixHex, ratioLayout } from "./build.ts";
+import { look2, sprint4Native, textCap } from "../native-gate.ts";
+import { endCardLayout, endCardScene } from "./end-card.ts";
 import {
-  estimateLines,
-  keysForRatio,
-  ratioLayout,
-  textHalfHeight,
-  textWidth,
-  widestLine,
-} from "./build.ts";
-import { sprint4Native, textCap } from "../native-gate.ts";
+  GAP,
+  LABEL_FACE,
+  numberFace,
+  SIZE_FLOOR,
+  boxOf,
+  captionPlate,
+  chip,
+  contrast,
+  cutLook,
+  discountPct,
+  endAt,
+  fitLine,
+  flatGround,
+  groundFor,
+  hookScene,
+  hookTexts,
+  insideX,
+  ladder,
+  look2Texts,
+  nameStyle,
+  onGrid,
+  palFromBands,
+  palFromPalette,
+  photoZoom,
+  poolGround,
+  priceScene,
+  priceTexts,
+  scaleCap,
+  splitGround,
+  styledText,
+  withAccent,
+  type CutLook,
+  type LookContext,
+  type Px,
+  type RawBands,
+} from "./look.ts";
+import { REASONS_FILM, STAGE_FILMS, buildStageFilm, poseScene, stageFilm, stageGeo, type Geo } from "./stage.ts";
 import { KARUSEL_CUT } from "./cuts/karusel.ts";
 import { KAYDIRMA_CUT } from "./cuts/kaydirma.ts";
 import { VITRIN_CUT } from "./cuts/vitrin.ts";
@@ -74,13 +112,54 @@ export type EditorialInput = {
    * (see ratioLayout in build.ts).
    */
   ratio?: AspectRatio;
-  /** The words of a note with a `label` (kaydirma: ÖNCE / SONRA, stok, kargo) in the app's language; absent = the Turkish text of the cut. */
-  labels?: Partial<Record<NonNullable<CutNote["label"]>, string>>;
+  /**
+   * Words in the app's language: a cut's badge (stok, kargo: `stock`, `ship`), the saving pattern
+   * (`discount`, "{0}" = the per cent) and the proof label (`real`); absent = the Turkish text.
+   */
+  labels?: Partial<Record<NonNullable<CutNote["label"]> | "discount" | "real", string>>;
+  /** The call line of the end card (the editor's CTA field); empty or absent = none. */
+  cta?: string;
+  /** The app language: upper case follows it. Default "tr". */
+  lang?: Lang;
+  /** A season line: a pill above the name on frame 0 (it takes the cut's badge's place). */
+  kicker?: string;
+  /** The season's colour: the kicker pill's fill (its text is whichever of ink and cream reads on it). */
+  kickerFill?: string;
+  /**
+   * The seller's key points ("Öne çıkan özellikler"): up to 3 short lines of 28 characters. On the
+   * next native build they are neden's reasons (three of them) and caption plates on the shots that
+   * declare a free zone; the 1.2.0 binary's six texts have no place for them.
+   */
+  lines?: string[];
+  /** The brand kit's accent: replaces the palette's accent (the price colour). */
+  brandAccent?: string | null;
+  /** The product's own six raw colours (palFromBands); absent = the picked palette's colours. */
+  look?: RawBands;
+  /** A brand logo will be drawn top-left (withLogo): the name stacks start under it. */
+  logo?: boolean;
   /**
    * Text places to keep free under the build's cap for a text added after (a Sezon hook, dressSpec):
    * a cut's notes are left out when they would take them (only the old binary's 6 texts are that tight).
    */
   reserve?: number;
+  /**
+   * Pixel sizes of `photos` (same order; null = unknown) and of the first cut-out: no source is
+   * drawn above its own sharpness (LOOK-V2 10.2). The editor measures both; absent = no caps.
+   */
+  sizes?: { photos: (Px | null)[]; cutout?: Px | null };
+  /**
+   * How many of `photos` are pictures of their own, counted from the first (a sample product's
+   * second and third files are crops of its first: 1). Default: all of them.
+   */
+  independent?: number;
+  /** The product stands upright (cosmetics, food, home): the cut-out never tilts past 2 degrees. */
+  stands?: boolean;
+  /**
+   * The cut-out cannot carry a stage (a glass that shows its backdrop, a ragged mask): the photo plays
+   * as a card on the grounds instead (the frame kit). With one picture of its own, `photos[1]` (a
+   * tight crop of the first) is the card.
+   */
+  card?: boolean;
 };
 
 /**
@@ -155,6 +234,14 @@ export type CutShot = {
   cards?: number;
   /** 0...1 darkening under a text. */
   shade?: number;
+  /**
+   * Photo shots only: picture `pick` of the material in order (seller photos first, then the AI
+   * shots; it wraps), the order a grid's cells and a split's two sides use. Absent = the next
+   * seller photo in turn.
+   */
+  pick?: number;
+  /** An AI shot whose frame leaves this band free of the product: a seller line may sit there as a plate (12, F2). */
+  zone?: "top" | "low";
 };
 
 type CutText = {
@@ -221,8 +308,12 @@ export type EditorialCut = {
     font: FontStyle;
     spots: { x: number; y: number }[];
   };
-  /** Seller photo 1 as a small rounded card over the whole frame; dropped with no AI shot. */
+  /** Seller photo 1 as a small rounded card over the whole frame (9:16 centre and width); dropped with no AI shot. */
   inset?: Omit<InsetCard, "uri">;
+  /** What the card says (13): "price" = the price chip sits on its lower edge; "real" = the proof label under it. */
+  insetLabel?: "price" | "real";
+  /** The price scene's window (seconds) when the cut places it itself; absent = the shot at 35 % of the film (12, F3). */
+  priceAt?: [number, number];
   /** Fixed texts (labels, a caution line): the same words in every language, built as given. */
   notes?: CutNote[];
   /**
@@ -232,6 +323,8 @@ export type EditorialCut = {
   cellPrices?: { size: number; font: FontStyle; weight: ProductText["weight"]; fill: string; color: string };
   /** The old price, struck through under the price line (needs a price and an old price). */
   strike?: boolean;
+  /** The brand kit's type family: replaces the cut's DISPLAY face (withKitFont; a script face stays). */
+  kitFont?: FontStyle;
   /** "sprint4": needs the Sprint 4 native build; hidden (availableCuts) and never built without it. */
   needs?: "sprint4";
   /** The gallery poster's moment (seconds). */
@@ -266,10 +359,10 @@ const AI_ZOOM = 1.3;
  * Rescales a shot's zoom path so its top is AI_ZOOM (multiplicative, so the
  * %/s of a push survives; the floor 1 is the only loss). Not flat-clamped.
  */
-function fitZoom(keys: ProductKey[]): ProductKey[] {
+function fitZoom(keys: ProductKey[], cap = AI_ZOOM): ProductKey[] {
   const top = Math.max(...keys.map((k) => k.scale));
-  if (top <= AI_ZOOM) return keys;
-  const f = AI_ZOOM / top;
+  if (top <= cap) return keys;
+  const f = cap / top;
   return keys.map((k) => ({ ...k, scale: r4(Math.max(1, k.scale * f)) }));
 }
 /**
@@ -294,8 +387,6 @@ function fitPan(keys: ProductKey[]): ProductKey[] {
 }
 /** Seller photos are framed around the product: crops pulled halfway to the centre. */
 const PULL = 0.5;
-const TEXT_COLOR = "#F6F0E6";
-const TEXT_FLOOR = 0.035;
 const CUT: SceneTransition = { kind: "cut", duration: 0 };
 const FLASH: SceneTransition = { kind: "flash", duration: 0 };
 const WHIP = (direction: "left" | "right"): SceneTransition => ({
@@ -385,8 +476,8 @@ export const SIGNATURE: EditorialCut = {
     animation: "fade",
     exit: "fade",
   },
-  // The closing hand shot with the end lockup.
-  poster: 12.2,
+  // The name on its plate over the opening.
+  poster: 1.2,
 };
 
 /**
@@ -532,7 +623,7 @@ const DETAY: EditorialCut = {
   shots: [
     { start: 0, end: 1.5, source: "macro", crop: c(1.0, 0.55, 0.45), motion: { to: c(1.14, 0.57, 0.43) }, shade: 0.14 },
     { start: 1.5, end: 2.5, source: "photo", crop: c(2.2, 0.62, 0.36), motion: { to: c(2.35, 0.64, 0.34) }, shade: 0.12 },
-    { start: 2.5, end: 3.5, source: "context", crop: c(1.4, 0.65, 0.4), motion: { to: c(1.4, 0.58, 0.4) } },
+    { start: 2.5, end: 3.5, source: "context", zone: "top", crop: c(1.4, 0.65, 0.4), motion: { to: c(1.4, 0.58, 0.4) } },
     { start: 3.5, end: 4.25, source: "macro", crop: c(1.5, 0.63, 0.24), motion: { to: c(1.7, 0.61, 0.26) }, transition: { kind: "zoom", duration: 0.35 } },
     { start: 4.25, end: 5, source: "photo", crop: c(1.45, 0.46, 0.55), motion: { to: c(1.6, 0.47, 0.57) } },
     { start: 5, end: 6, source: "hand", crop: c(1.7, 0.62, 0.7), motion: { to: c(1.45, 0.6, 0.68) } },
@@ -574,11 +665,6 @@ const DETAY: EditorialCut = {
   // Inside the zoom into the macro.
   poster: 3.9,
 };
-
-/** Soft shadow on every editorial text so thin type holds over bright photo areas. */
-const TEXT_SHADOW = 0.5;
-/** The small end line sits on bright sky in most cuts: full-strength shadow. */
-const END_SHADOW = 1;
 
 /** Warm neutral paper behind card collages (not the campaign template's pink). */
 const CARDS_BACKDROP: ProductBackground = {
@@ -652,8 +738,8 @@ const LOOKBOOK: EditorialCut = {
     animation: "fade",
     exit: "fade",
   },
-  // The closing context shot with the end lockup.
-  poster: 9.4,
+  // The three-card collage.
+  poster: 2.6,
 };
 
 /** The Editoryal shelf, in order. */
@@ -728,34 +814,30 @@ const key = (
   ease,
 });
 
-/** Largest size up to `start` at which `text` takes at most two lines. */
-function fit(
-  text: string,
-  start: number,
-  font: FontStyle,
-  track: number,
-): number {
-  let size = start;
-  while (size > TEXT_FLOOR && estimateLines(text, size, font, track) > 2)
-    size = Math.max(TEXT_FLOOR, r4(size - 0.0025));
-  return size;
+/**
+ * The photo card's box in this frame shape (13): the cut's 9:16 centre and width, the card no
+ * taller than a quarter of the frame (0.3 in the feed shapes), its top inside the feed band.
+ * `photo`: the picture's pixel size (unknown = as tall as a 9:16 photo, so a label under the card never lands on it).
+ */
+function insetBox(
+  inset: { x: number; y: number; width: number },
+  layout: ReturnType<typeof ratioLayout>,
+  photo: Px | null | undefined,
+): { x: number; y: number; width: number; h: number } {
+  const [w, h] = layout.ratio.split(":").map(Number);
+  const tall = (photo && photo.width > 0 && photo.height > 0 ? photo.height / photo.width : 16 / 9) * (w / h);
+  const width = r4(Math.min(inset.width, (layout.box ? 0.3 : 0.25) / tall));
+  const hh = width * tall;
+  const y = layout.box ? Math.max(layout.y(inset.y), layout.top + 0.01 + hh / 2) : inset.y;
+  return { x: inset.x, y: r4(Math.min(y, 0.965 - hh / 2)), width, h: hh };
 }
 
-/** Keep a 9:16 photo's card above the bottom edge in wider frames (9:16 unchanged). */
-function insetY(
-  inset: { y: number; width: number },
-  ratio: AspectRatio,
-): number {
-  const [w, h] = ratio.split(":").map(Number);
-  const width = insetWidth(inset.width, ratio);
-  return Math.min(inset.y, r4(0.965 - (width * (16 / 9) * (w / h)) / 2));
-}
+/** The seller's key points as the builders take them: trimmed, 28 characters, at most three. */
+export const cleanLines = (lines: readonly string[] | undefined): string[] =>
+  (lines ?? []).map((l) => String(l).trim().slice(0, 28).trim()).filter(Boolean).slice(0, 3);
 
-/** A 9:16 photo's card at most 0.6 of the frame tall, below the top lockup (yorum in 1:1; 9:16 and 4:5 unchanged). */
-function insetWidth(width: number, ratio: AspectRatio): number {
-  const [w, h] = ratio.split(":").map(Number);
-  return Math.min(width, r4(0.6 / ((16 / 9) * (w / h))));
-}
+/** Where an `inOut` sweep has covered `p` (0...1) of its way, as a share of its time (the divider's ease). */
+const sweepShare = (p: number): number => (p < 0.5 ? Math.cbrt(p / 4) : 1 - Math.cbrt(2 * (1 - p)) / 2);
 
 /**
  * What a cut lacks for `input`: the carousel and the grid need 3 distinct
@@ -765,11 +847,13 @@ function insetWidth(width: number, ratio: AspectRatio): number {
  */
 export function cutShortfall(
   cut: EditorialCut,
-  input: { photos: readonly string[]; ai: readonly (string | null)[] },
+  input: { photos: readonly string[]; ai: readonly (string | null)[]; independent?: number },
 ): { need: "images" | "shots"; count: number } | null {
   const aiCount = input.ai.slice(0, 3).filter(Boolean).length;
+  // Crops of one photo (a sample's derived frames) are one picture.
+  const own = input.photos.slice(0, Math.max(1, input.independent ?? input.photos.length));
   const distinct = new Set([
-    ...input.photos,
+    ...own,
     ...input.ai.slice(0, 3).filter(Boolean),
   ]).size;
   const need = (layout: string) => cut.shots.some((s) => s.layout === layout);
@@ -780,20 +864,127 @@ export function cutShortfall(
   return null;
 }
 
+/**
+ * How a video is made from `input` (LOOK-V2 10.1). Three or more sources (independent seller
+ * pictures + AI shots): "photo", the cut's own shot list. One or two: "stage", the cut-out through
+ * the cut's stage film (recipes/stage.ts), or "kit", the frame kit, when there is no usable cut-out
+ * (none, the whole photo, or too small for the frame). `cut` is the cut really drawn: a cut that
+ * needs the next native build plays as the signature cut on an older binary.
+ */
+export function editorialRoute(
+  input: Pick<EditorialInput, "photos" | "ai" | "cutouts" | "independent" | "sizes" | "quality" | "ratio" | "lines" | "card">,
+  given: EditorialCut = SIGNATURE,
+): { route: "photo" | "stage" | "kit"; cut: EditorialCut } {
+  const gated = given.needs === "sprint4" && !sprint4Native();
+  const cut = gated ? (given.kitFont ? { ...SIGNATURE, kitFont: given.kitFont } : SIGNATURE) : given;
+  const sources =
+    Math.min(input.photos.length, Math.max(1, input.independent ?? input.photos.length)) +
+    input.ai.slice(0, 3).filter(Boolean).length;
+  // Photo-led: three sources; a cut with no one-photo film (a probe); and the before / after cut with
+  // its two photos, whose split is the whole point of it.
+  const split = sources === 2 && cut.shots.some((s) => s.layout === "split") && !cutShortfall(cut, input);
+  const size = input.sizes?.cutout ?? null;
+  const usable =
+    !input.card &&
+    !!input.cutouts.find(Boolean) &&
+    !(size && isWholePhotoCutout(size, input.sizes?.photos[0])) &&
+    stageGeo({ cutoutSize: size, frame: frameSize(input.ratio, input.quality) }) !== null;
+  // neden with the seller's three lines plays its reasons film on the cut-out whatever the material (13).
+  const reasons = usable && input.photos.length >= 1 && stageFilm(cut.id, cleanLines(input.lines), sprint4Native()) === REASONS_FILM;
+  if (reasons) return { route: "stage", cut };
+  if (input.photos.length < 1 || sources >= 3 || split || !STAGE_FILMS[cut.id]) return { route: "photo", cut: given };
+  return { route: usable ? "stage" : "kit", cut };
+}
+
+/**
+ * The moment a cut's poster shows for `input`: the cut's own `poster` (authored on its shot list),
+ * or, in a one-photo film, one second after the price lands: the offer on screen, the entrance over.
+ */
+export function posterTime(input: Parameters<typeof editorialRoute>[0], given: EditorialCut): number {
+  const { route, cut } = editorialRoute(input, given);
+  return route === "photo" ? given.poster : onePhotoPosterTime(cut);
+}
+/** The poster's moment in a cut's one-photo film (a sample product's card): the price, landed. */
+export const onePhotoPosterTime = (cut: EditorialCut): number =>
+  r4(Math.min((STAGE_FILMS[cut.id] ?? STAGE_FILMS.signature).price + 1, endAt(cut) - 0.2));
+
 /** Fewest photos a cut needs with no AI shot (the carousel and the grid 3, the split 2); cutShortfall's image rule. */
 export function cutMinPhotos(cut: EditorialCut): number {
   const need = (layout: string) => cut.shots.some((s) => s.layout === layout);
   return need("carousel") || need("grid") ? 3 : need("split") ? 2 : 1;
 }
 
-export function buildEditorialSpec(
-  input: EditorialInput,
-  cut: EditorialCut = SIGNATURE,
-): ProductVideoSpec {
+/**
+ * The three windows LOOK V2 lays over a cut's shot list (seconds): the hook [0, hook], the price
+ * scene `price` with the moment the hero price lands, and the end card [end, duration]. `hero`:
+ * the video has a price with a number; without one there is no price scene (price = [end, end]).
+ */
+export function cutWindows(
+  cut: EditorialCut,
+  hero = true,
+): { hook: number; price: [number, number]; landing: number; end: number } {
+  const shots = cut.shots,
+    duration = cutDuration(cut),
+    beat = 60 / cut.bpm;
+  const e0 = endAt(cut);
+  const first = shots[0];
+  // A long or laid-out first shot (carousel, grid, split) gives the hook its first 1.5 s.
+  const h1 = first.layout || first.end > 3 ? onGrid(1.5, cut.bpm) : first.end;
+  if (!hero) return { hook: h1, price: [e0, e0], landing: e0, end: e0 };
+  // F3: the shot that holds 35 % of the film, with the next ones until the scene is 3 beats long
+  // (1.6 s at least: with full material the pictures are the film, the price scene is its peak, not its body).
+  // On 1.2.0 (six texts: often no chip to carry the price on) it keeps its 4 beats, 2.4 s at least.
+  const short = sprint4Native();
+  const minLen = short ? Math.max(3 * beat, 1.6) : Math.max(4 * beat, 2.4);
+  const at = 0.35 * duration;
+  const i = Math.max(0, shots.findIndex((s) => s.start <= at && at < s.end));
+  const sh = shots[i];
+  let p0: number, p1: number;
+  if (cut.priceAt) {
+    // The cut places its price scene itself (13).
+    [p0, p1] = [onGrid(cut.priceAt[0], cut.bpm), onGrid(cut.priceAt[1], cut.bpm)];
+    // (its last 2 s: the time before it stays with the cut's pictures)
+    // (never so late that the price lands past 56 % of the film: 4, rule 3)
+    // (and only when that gives the pictures 0.6 s or more: a shorter rest of a shot is a flash)
+    const late = Math.min(onGrid(p1 - 2, cut.bpm), onGrid(0.56 * duration - 0.3 - 30 / cut.bpm, cut.bpm));
+    if (short && p1 - p0 > 2.2 && late - p0 >= 0.6 - 1e-6) p0 = late;
+  } else if (sh.layout || sh.end - sh.start > 8 * beat || sh.start < h1 - 1e-6) {
+    // One long shot (carousel, grid, split): the scene is cut out of it, on the beat.
+    p0 = Math.max(onGrid(0.3 * duration, cut.bpm, 1), cutLook(cut.id).open === "own" ? 0 : h1);
+    p1 = onGrid(p0 + minLen + beat / 4, cut.bpm);
+    // (under 1.2 s of the shot left after it: the scene runs to the shot's end, the collage does not come back for a blink)
+    if (sh.end - p1 < 1.2 && sh.end > p0) p1 = sh.end;
+  } else {
+    p0 = sh.start;
+    let j = i;
+    while (shots[j].end - p0 < minLen - 1e-6 && j + 1 < shots.length && shots[j].end < e0 - 1e-6) j++;
+    p1 = shots[j].end;
+    // A long shot under it: the scene takes 2 s of it, the rest of the shot plays on (a picture, not the stage).
+    const cutAt = onGrid(p0 + 2, cut.bpm);
+    if (short && p1 - p0 > 2.2 && p1 - cutAt >= 0.6 - 1e-6 && cutAt - p0 >= 1.6 - 1e-6) p1 = cutAt;
+  }
+  if (p1 > e0 - 0.5) p1 = e0;
+  // The price lands 0.3 s into its scene at the latest: until then the frame holds a small struck old
+  // price over a small product.
+  let landing = p0 + (onGrid(0.3, cut.bpm) || 0.3);
+  // The peak lands between 30 % and 56 % of the film (4, rule 3).
+  while (landing < 0.3 * duration - 1e-6) landing += beat / 2;
+  return { hook: h1, price: [p0, p1], landing: r4(Math.min(landing, p1 - 1)), end: e0 };
+}
+
+/**
+ * The cut's own shot list as scenes, one per shot, before LOOK V2 lays its hook, price scene and
+ * end card over it (buildEditorialSpec). The shots outside those windows play exactly like this.
+ */
+export function cutShotScenes(input: EditorialInput, cut: EditorialCut = SIGNATURE): ProductScene[] {
+  return shotScenes(input, cut).scenes;
+}
+
+function shotScenes(input: EditorialInput, cut: EditorialCut) {
   const aiCount = input.ai.slice(0, 3).filter(Boolean).length;
   // Too little material for the cut (cutShortfall): the signature cut stands in.
   if (cutShortfall(cut, input) || (cut.needs === "sprint4" && !sprint4Native()))
-    cut = SIGNATURE;
+    cut = cut.kitFont ? { ...SIGNATURE, kitFont: cut.kitFont } : SIGNATURE;
   const ai = [0, 1, 2].map((i) => input.ai[i] || null);
   // Only AI shots and no photo: they stand in for the photos.
   const photos =
@@ -824,11 +1015,14 @@ export function buildEditorialSpec(
         out[count - 1];
     return out;
   };
+  // The material in order: the seller's photos, then the AI shots (a grid's cells, a split's two sides, `pick`).
+  const ordered = [...new Set([...photos, ...pool])];
   const images: (string | null)[] = shots.map(
-    ({ source, cards, layout: lay, pop }, i) => {
+    ({ source, cards, layout: lay, pop, pick }, i) => {
       if (source === "photo" && lay) return pool[0];
       const src = source === "cutout" ? (pop?.backdrop ?? "photo") : source;
       if (src !== "photo") return ai[AI_INDEX[src]];
+      if (pick !== undefined) return ordered[pick % ordered.length];
       if (source === "photo" && cards && input.photos.length >= 2) {
         const count = Math.min(cards, MAX_CARDS, n);
         collage.set(
@@ -960,7 +1154,7 @@ export function buildEditorialSpec(
     if (shot.layout === "split" && shot.source === "photo") {
       scene.mode = "split";
       // Before / after are the seller's own photos; an AI shot only fills a missing second one.
-      scene.images = [photos[0], photos[1] ?? pool.find((p) => p !== photos[0]) ?? pool[1]];
+      scene.images = [ordered[0], ordered[1] ?? ordered[0]];
       scene.dividerAt = shot.split?.at ?? 0.6;
       scene.dividerDuration = shot.split?.duration ?? 1.2;
       if (shot.split?.to !== undefined) scene.dividerTo = shot.split.to;
@@ -969,8 +1163,7 @@ export function buildEditorialSpec(
       const count = Math.max(MIN_GRID, Math.min(MAX_GRID, shot.cards ?? 4));
       scene.mode = "grid";
       // Seller photos first (a price pill sits on each cell), AI shots only fill the rest.
-      const gridPool = [...new Set([...photos, ...pool])];
-      scene.images = Array.from({ length: count }, (_, j) => gridPool[j % gridPool.length]);
+      scene.images = Array.from({ length: count }, (_, j) => ordered[j % ordered.length]);
       if (shot.grid?.gap !== undefined) scene.gridGap = shot.grid.gap;
       if (shot.grid?.corner !== undefined) scene.gridCorner = shot.grid.corner;
       if (shot.grid?.stagger !== undefined) scene.gridStagger = shot.grid.stagger;
@@ -980,7 +1173,8 @@ export function buildEditorialSpec(
       scene.images = carouselImages(
         Math.max(3, Math.min(MAX_CAROUSEL, shot.cards ?? 7)),
       );
-      scene.rotations = [-8];
+      // Tilted to the right: not the rival's arrangement (13).
+      scene.rotations = [6];
       scene.layout = "carousel";
       scene.step = 60 / cut.bpm;
       if (sprint4Native()) scene.carouselVersion = 2;
@@ -993,6 +1187,14 @@ export function buildEditorialSpec(
     return scene;
   });
 
+  return { cut, ai, photos, shots, duration, layout, scenes };
+}
+
+/**
+ * The words and the look of a film (LOOK V2): the name, the hero price, the old price and the
+ * saving, the call line, the kicker, the palette, in the cut's family.
+ */
+function lookContext(input: EditorialInput, cut: EditorialCut, layout: ReturnType<typeof ratioLayout>) {
   const name = input.name.trim().slice(0, LIMITS.maxTextLength);
   // A price field written "199 / 249 / 299 / 349" gives a pill per grid cell (cellPrices).
   const prices = input.price
@@ -1004,136 +1206,551 @@ export function buildEditorialSpec(
     !!cut.cellPrices && prices.length >= 2 && prices.every((p) => /\d/.test(p));
   // The whole price (the field allows 48): a 20 cut ended "199 / 249 / 299 / 349" mid-number.
   const price = perCell ? "" : input.price.trim().slice(0, LIMITS.maxTextLength);
-  const text = (
-    t: string,
-    start: number,
-    end: number,
-    size916: number,
-    style: CutText,
-  ): ProductText => {
-    // Feed shapes: the shape's text factor (two lines at most still holds,
-    // smaller type never wraps more) and the whole box inside FEED_BAND.
-    let y = style.y,
-      size = size916;
-    if (layout.box) {
-      size = r4(size916 * layout.text);
-      const lines = estimateLines(t, size, style.font, style.tracking);
-      const half = textHalfHeight(lines, size, false, layout.tall);
-      const lo = Math.ceil((layout.top + half) * 10000) / 10000,
-        hi = Math.floor((layout.bottom - half) * 10000) / 10000;
-      y = Math.max(lo, Math.min(hi, layout.y(style.y)));
-    }
-    let x: number | undefined;
-    if (style.x !== undefined) {
-      // Keep the box inside the side band; too wide for it = centred.
-      // The widest wrapped line, not the one-line width.
-      const half =
-        Math.min(widestLine(t, size, style.font, style.tracking), 0.86) / 2;
-      x =
-        half <= 0.43
-          ? r4(Math.max(0.07 + half, Math.min(0.93 - half, style.x)))
-          : 0.5;
-    }
-    return {
-      text: t,
-      start,
-      end,
-      y,
-      ...(x !== undefined ? { x } : {}),
-      size,
-      weight: style.weight,
-      color: TEXT_COLOR,
-      fill: "",
-      animation: style.animation,
-      exit: style.exit,
-      font: style.font,
-      tracking: trackingFor(style.font, style.tracking),
-      shadow: TEXT_SHADOW,
-    };
+
+  // LOOK V2 (docs/look-v2/LOOK-V2.md): the hook, the price scene, the end card and the message
+  // ladder replace the cut's own title, price line and end lockup (their data stays in the cut).
+  const lang = input.lang ?? "tr";
+  const s4 = sprint4Native();
+  const beat = 60 / cut.bpm;
+  const base = cutLook(cut.id);
+  // The brand kit's family is the DISPLAY face; a handwritten name keeps its own.
+  const look: CutLook =
+    cut.kitFont && base.font !== "script"
+      ? { ...base, font: cut.kitFont, tracking: cut.kitFont === "impact" ? -0.04 : 0, alt: undefined }
+      : base;
+  const pal = withAccent(input.look ? palFromBands(input.look) : palFromPalette(input.palette), input.brandAccent);
+  // The hero, the chip and the old price need a number; a price with no digit is a label on the end card.
+  // (a list typed into another cut, "199 / 249 / 299", is a label too; "99 TL / adet" is one price)
+  const isList = prices.length >= 2 && prices.every((p) => /\d/.test(p));
+  const hero = /\d/.test(price) && !isList ? price : "";
+  const oldPrice = hero ? (input.oldPrice ?? "").trim().slice(0, LIMITS.maxTextLength) : "";
+  const pct = discountPct(hero, oldPrice);
+  const saving =
+    pct === null
+      ? ""
+      : upperFor((input.labels?.discount ?? "%{0} indirim").replace("{0}", String(pct)), lang).slice(0, LIMITS.maxTextLength);
+  const badge = look.badge
+    ? (input.labels?.[look.badge] ?? cut.notes?.find((n) => n.label === look.badge)?.text ?? "")
+    : "";
+  const ctx: LookContext = {
+    look,
+    pal,
+    layout,
+    lang,
+    s4,
+    beat,
+    name,
+    price: hero,
+    oldPrice,
+    saving,
+    cta: (input.cta ?? "").trim().slice(0, LIMITS.maxTextLength),
+    // Priority for the kicker place: the season line, then the cut's own badge (14).
+    kicker: (input.kicker ?? "").trim() || badge,
+    ...((input.kicker ?? "").trim() && input.kickerFill ? { kickerFill: input.kickerFill } : {}),
+    logo: !!input.logo && s4,
+    hookAbove: (input.reserve ?? 0) > 0 && !(input.kicker ?? "").trim(),
+    ...(input.stands ? { stands: true } : {}),
   };
-  const texts: ProductText[] = [];
-  const { title, end, sub, strobe } = cut;
-  if (name && title) {
-    const one = title.width / textWidth(name, 1, title.font, title.tracking);
-    const size = Math.min(title.max, Math.max(title.min, one));
-    const titleSize = fit(name, r4(size), title.font, title.tracking);
-    texts.push(text(name, title.start, title.end, titleSize, title));
-    if (sub && price) {
-      const half = (t: string, sz: number, f: FontStyle, tr: number) =>
-        textHalfHeight(estimateLines(t, sz, f, tr), sz, false);
-      const subSize = fit(price, sub.size, sub.font, sub.tracking);
-      const y = r4(
-        title.y +
-          half(name, titleSize, title.font, title.tracking) +
-          0.012 +
-          half(price, subSize, sub.font, sub.tracking),
-      );
-      texts.push(text(price, sub.start, sub.end, subSize, { ...sub, y }));
-      // Whole, like the price line: a 20 cut ended "1.499 TL yerine 1.249 TL" mid-number.
-      const old = (input.oldPrice ?? "").trim().slice(0, LIMITS.maxTextLength);
-      if (cut.strike && old) {
-        const oldSize = fit(old, r4(subSize * 0.4), sub.font, sub.tracking);
-        const oy = r4(
-          y +
-            half(price, subSize, sub.font, sub.tracking) +
-            0.012 +
-            half(old, oldSize, sub.font, sub.tracking),
-        );
-        texts.push({
-          ...text(old, sub.start, sub.end, oldSize, { ...sub, y: oy }),
-          strike: true,
-        });
-      }
+  // LOOK V2 native additions (16). A photo-led film takes the text timing, the shake and the shapes of
+  // its price scene and end card (band, seal, block: the best material must not get the older look);
+  // the dissolves, the panels and the palette flip are the one-photo film's (stageSpec passes `l2`).
+  const l2 = { timing: look2("textTiming"), shapes: look2("shapes"), shake: look2("shake"), fade: look2("fade") };
+  const any = l2.timing || l2.shapes || l2.shake || l2.fade;
+  if (any) ctx.l2 = { ...l2, fade: false };
+  return { ctx, look, pal, name, price, prices, perCell, hero, lang, s4, beat, l2: any ? l2 : undefined };
+}
+
+export function buildEditorialSpec(
+  input: EditorialInput,
+  given: EditorialCut = SIGNATURE,
+): ProductVideoSpec {
+  const plan = editorialRoute(input, given);
+  if (plan.route !== "photo") return stageSpec(input, plan.cut, plan.route);
+  const { cut, ai, photos, shots, duration, layout, scenes } = shotScenes(input, given);
+  const { ctx, look, pal, name, price, prices, perCell, hero, beat, s4, lang } = lookContext(input, cut, layout);
+  const frame = frameSize(layout.ratio, input.quality);
+  const cap0 = scaleCap(input.sizes?.cutout, frame);
+  // The cut-out's own sharpness caps the stage scenes of a photo-led film too (12, F8).
+  if (input.sizes?.cutout) ctx.heroCap = cap0;
+  const cutoutUri = input.cutouts.find(Boolean) ?? null;
+  const geo = cutoutUri ? stageGeo({ cutoutSize: input.sizes?.cutout ?? null, frame }) : null;
+  // A tall product (a bottle): the price sits high in its band and the product fills the room under it.
+  const high = !!geo && geo.aspect < 0.8;
+  if (high) ctx.tall = true;
+  const fam = look.family;
+  // A ground the price chip (an accent pill) stands off from (3.2 rule 5).
+  const chipReads = (g: string) => contrast(pal.accent, g) >= 1.3;
+
+  // The grounds of the cut's own laid-out scenes come from the film's palette (13): cards, grid and
+  // carousel on cream (the carousel's bottom fade then fades into paper), the pop on a flat ground.
+  for (const sc of scenes) {
+    if (sc.mode === "grid") {
+      sc.background = flatGround(pal.cream);
+      delete sc.shade;
+    } else if (sc.mode === "cards")
+      sc.background = sc.layout === "carousel" ? { ...flatGround(pal.cream), bottom: mixHex(pal.cream, pal.light, 0.5) } : flatGround(pal.cream);
+    else if (sc.mode === "cutout") {
+      // pop: the cut-out pops on a ground the chip reads on, no larger than it stays sharp.
+      sc.background = flatGround(groundFor("accent", pal, undefined, chipReads));
+      delete sc.shade;
+      const f = Math.min(1, cap0 / Math.max(...sc.keys.map((k) => k.scale)));
+      if (f < 1) sc.keys = sc.keys.map((k) => ({ ...k, scale: r4(k.scale * f) }));
     }
   }
-  if ((name || price) && end) {
-    // The lockup: the name in title size (the price alone when there is no
-    // name), the price small under it, both in the top band.
-    const main = name || price;
-    const mainSize = fit(main, end.size, end.font, end.tracking);
-    texts.push({
-      ...text(main, end.start, duration, mainSize, end),
-      shadow: END_SHADOW,
-      lockup: true,
+
+  // Windows: hook [0, h1], price scene [p0, p1], end card [e0, duration].
+  const { hook: h1, price: [p0, p1], landing, end: e0 } = cutWindows(cut, !!hero);
+  const first = shots[0];
+  const firstSrc = first.source === "cutout" ? (first.pop?.backdrop ?? "photo") : first.source;
+  const ownOpen = firstSrc !== "photo" && !first.layout && scenes[0].image === ai[AI_INDEX[firstSrc]];
+  // A photo open only in 9:16 and with nothing above the name: in the feed shapes, and under a season
+  // line or a logo, the plate came down onto the bottle's cap (12, F1: then the cut opens on the stage).
+  const clear = !layout.box && !ctx.kicker && !ctx.hookAbove && !ctx.logo;
+  // (the context picture opens the film whichever shot the cut's own list starts with: the wide one leaves the top free)
+  const wideOpen = look.open === "photo" && clear && !!ai[0] && !first.layout;
+  const hookMode: "own" | "photo" | "stage" =
+    look.open === "own" ? "own" : wideOpen || (look.open === "photo" && ownOpen && !cutoutUri) ? "photo" : cutoutUri ? "stage" : "photo";
+
+  // Scenes: the cut's own shots with the three windows cut out of them.
+  type Piece = {
+    start: number;
+    end: number;
+    scene: ProductScene;
+    /** A free band of the shot's picture (CutShot.zone). */
+    zone?: "top" | "low";
+    /** Laid by LOOK V2 (hook, price scene, end card, a pose scene): not one of the cut's own shots any more. */
+    fixed?: boolean;
+  };
+  let pieces: Piece[] = scenes.map((scene, i) => ({
+    start: shots[i].start,
+    end: shots[i].end,
+    scene,
+    ...(shots[i].zone && scene.image === ai[AI_INDEX[shots[i].source as "context"]] ? { zone: shots[i].zone } : {}),
+  }));
+  const trim = (p: Piece, from: number, to: number): Piece => {
+    const off = from - p.start, len = to - from;
+    const keys = [
+      { ...poseAt(p.scene.keys, off), t: 0 },
+      ...p.scene.keys.filter((k) => k.t > off + 1e-6 && k.t < off + len - 1e-6).map((k) => ({ ...k, t: r4(k.t - off) })),
+      { ...poseAt(p.scene.keys, off + len), t: r4(len) },
+    ];
+    const scene: ProductScene = { ...p.scene, start: from, keys };
+    if (off > 0) {
+      // The second half of a shot the price scene cut in two: it is already there, so no entrance.
+      scene.transition = { ...CUT };
+      if (scene.gridStagger) scene.gridStagger = 0;
+      if (scene.mode === "split") {
+        // The divider is back where it stopped at once.
+        scene.dividerAt = 0;
+        scene.dividerDuration = 0.2;
+      }
+    } else if (scene.mode === "split") {
+      // The sweep ends before the price scene cuts in.
+      const sweep = Math.max(0.2, Math.min(scene.dividerDuration ?? 1.2, len - 0.6));
+      scene.dividerDuration = r4(sweep);
+      scene.dividerAt = r4(Math.max(0, Math.min(scene.dividerAt ?? 0.6, len - sweep - 0.3)));
+    }
+    return { ...p, start: from, end: to, scene };
+  };
+  const replace = (a: number, b: number, scene: ProductScene) => {
+    const out: Piece[] = [];
+    for (const p of pieces) {
+      if (p.end <= a + 1e-6 || p.start >= b - 1e-6) out.push(p);
+      else {
+        // A sliver of a shot is not a scene: the neighbour holds instead.
+        if (p.start < a - 0.25) out.push(trim(p, p.start, a));
+        if (p.end > b + 0.25) out.push(trim(p, b, p.end));
+      }
+    }
+    out.push({ start: a, end: b, scene: { ...scene, start: a }, fixed: true });
+    pieces = out.sort((x, y) => x.start - y.start);
+  };
+  const tall = layout.tall;
+
+  // Hook (F1): the name on frame 0.
+  const hookGround =
+    hookMode !== "stage"
+      ? null
+      : fam === "retail"
+        ? groundFor("dark", pal)
+        : fam === "quiet"
+          ? pal.deep
+          : groundFor(cut.id === "pop" ? "accent" : "light", pal);
+  // renk's two-colour hook. December: a panel (the lower colour from 0.56 H down: the renderer draws
+  // no glow over it, and the plain name stands on the upper colour alone); before it the split, whose
+  // second colour stands off the name's plate too.
+  const renkGround = (main: string): ProductBackground => {
+    const deco = !!ctx.l2?.shapes && !!ctx.l2.timing;
+    const other = groundFor("accent", pal, main, deco ? undefined : (g) => contrast(pal.ink, g) >= 1.3);
+    return deco ? { ...flatGround(main), bottom: other, panel: r4(layout.box ? layout.y(0.56) : 0.56) } : splitGround(main, other);
+  };
+  const hook = hookTexts(ctx, {
+    start: 0,
+    end: hookMode === "own" ? (hero ? p0 : e0) : h1,
+    ground: hookGround,
+    low: hookMode === "own",
+  });
+  if (hookMode === "stage" && cutoutUri && hookGround) {
+    const ground =
+      fam === "quiet"
+        ? poolGround(pal)
+        : cut.id === "renk"
+          ? renkGround(hookGround)
+          : flatGround(hookGround);
+    replace(
+      0,
+      h1,
+      hookScene(ctx, { start: 0, end: h1, image: cutoutUri, ground, top: hook.bottom + GAP.name * tall, cutId: cut.id }),
+    );
+  } else if (hookMode === "photo" && wideOpen && !(ownOpen && firstSrc === "context")) {
+    // The cut's list starts on another picture: the context shot takes the hook's slot, a slow push inside 1.15.
+    replace(0, h1, { start: 0, image: ai[0] as string, mode: "photo", keys: [key(0, [layout.zoom, 0.5, 0.5]), key(h1, [r4(Math.min(1.15, layout.zoom * 1.08)), 0.5, 0.5])], transition: { ...CUT } });
+  } else if (hookMode === "photo" && pieces[0].scene.mode !== "cutout") {
+    // The picture stays clean under the plate: no shade, and an AI shot no closer than 1.15.
+    const sc = pieces[0].scene;
+    delete sc.shade;
+    if (ownOpen && (sc.mode === "photo" || sc.mode === "depth")) sc.keys = fitZoom(sc.keys, 1.15);
+  }
+
+  // pop (13): the cut's own cut-out scene is one more stage scene in a film that opens, peaks and ends on
+  // the stage (9 of its 10 s were the cut-out on a flat ground, one of six pictures shown). With a stage
+  // hook the pictures take that slot: hard cuts on the beat, the pictures the film shows least first.
+  for (const p of pieces.filter((x) => !x.fixed && x.scene.mode === "cutout" && hookMode === "stage")) {
+    const pics = [...new Set([...photos, ...ai.filter((a): a is string => !!a)])];
+    const uses = (u: string) => pieces.filter((x) => x !== p && !x.fixed && x.scene.image === u && (x.scene.mode === "photo" || x.scene.mode === "depth")).length;
+    const order = pics.map((u, i) => ({ u, i, n: uses(u) })).sort((x, y) => x.n - y.n || x.i - y.i);
+    const n = Math.max(1, Math.min(order.length, Math.round((p.end - p.start) / 0.75)));
+    const marks = Array.from({ length: n + 1 }, (_, k) => (k === 0 ? p.start : k === n ? p.end : onGrid(p.start + ((p.end - p.start) * k) / n, cut.bpm)));
+    const punches: Piece[] = [];
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [marks[k], marks[k + 1]];
+      if (b - a < 0.3) continue;
+      const [z0, z1] = k % 2 ? [1.08, 1] : [1, 1.08];
+      punches.push({
+        start: a,
+        end: b,
+        scene: { start: a, image: order[k].u, mode: "photo", keys: [key(0, [r4(layout.zoom * z0), 0.5, 0.5]), key(b - a, [r4(layout.zoom * z1), 0.5, 0.5])], transition: { ...CUT } },
+      });
+    }
+    if (punches.length) pieces = pieces.flatMap((x) => (x === p ? punches : [x]));
+  }
+
+  // Chips: the stretches before the end card that the hook and the hero leave without a word.
+  // (a Sezon line added after the build holds the top band until 2 s: no chip beside it; a cut that
+  // opens on its own scene, karusel, has its name low-left: the price is top-right from frame 0)
+  const hookEnd = Math.max(hookMode === "own" ? 0 : Math.max(hook.name[0]?.end ?? 0, hook.kicker?.end ?? 0), ctx.hookAbove ? 2 : 0);
+  const gaps = hero && !perCell
+    ? [
+        [hookEnd, p0],
+        [p1, e0],
+      ].filter(([a, b]) => b - a >= 1)
+    : [];
+  const chips = gaps.sort((a, b) => b[1] - b[0] - (a[1] - a[0]) || a[0] - b[0]).map(([a, b]) => chip(ctx, a, b));
+  // On frame 0 nothing fades in.
+  for (const t of chips) if (t.start < 1e-6) t.animation = "cut";
+  // A kicker beside a chip (karusel under a Sezon pack: both are on frame 0): the kicker keeps the
+  // left margin, and a chip it still reaches goes under its row.
+  for (const t of chips)
+    if (hook.kicker && t.start < hook.kicker.end - 1e-6) {
+      const k = hook.kicker, kb = boxOf(k, layout), cb = boxOf(t, layout);
+      k.x = insideX(ctx, k, 0);
+      if (k.x + kb.w / 2 + 0.02 > (t.x ?? 0.5) - cb.w / 2) t.y = r4(k.y + kb.h / 2 + GAP.text * tall + cb.h / 2);
+    }
+
+  // The photo card (13): the seller's first photo top-left over the AI shots, until the price scene.
+  const insetEnd = Math.min(cut.inset?.end ?? 0, hero ? p0 : e0);
+  const card =
+    cut.inset && input.photos[0] && ai.some(Boolean) && insetEnd - cut.inset.start >= 0.5
+      ? { ...insetBox(cut.inset, layout, input.sizes?.photos[0]), start: cut.inset.start, end: insetEnd }
+      : null;
+  if (card && cut.insetLabel === "price")
+    // yorum: the card says the price. The chip of its stretch sits on the card's lower edge.
+    for (const t of chips)
+      if (t.start >= card.start - 1e-6 && t.end <= card.end + 1e-6) {
+        t.x = insideX(ctx, t, card.x);
+        t.y = r4(card.y + card.h / 2 - 0.01);
+      }
+
+  // The grounds of the price scene and the end card.
+  // (the cut's own roles, CutLook.priceGround / endGround: inside a family no two cuts share price beat and end card;
+  // plain light type, Quiet's and Social's numeral, needs a ground that carries cream)
+  const carriesCream = (g: string) => contrast(pal.cream, g) >= contrast(pal.ink, g) && contrast("#FFFFFF", g) > contrast("#000000", g);
+  const priceGround = cutoutUri
+    ? groundFor(look.priceGround ?? (fam === "quiet" ? "dark" : "darkest"), pal, hookGround ?? undefined, fam === "retail" ? undefined : carriesCream)
+    : null;
+  const endGround = !cutoutUri
+    ? null
+    : look.endGround
+      ? groundFor(look.endGround, pal, undefined, fam === "quiet" ? carriesCream : undefined)
+      : fam === "retail"
+        ? // (December: dark type without a shadow and the accent block let Retail's card stand on the light role, 8.2)
+          groundFor(ctx.l2?.shapes && ctx.l2.timing ? "light" : "dark", pal)
+        : fam === "quiet"
+          ? pal.deep
+          : groundFor("light", pal);
+  const cap = Math.min(LIMITS.maxTexts, textCap()) - (input.reserve ?? 0);
+  const priceAt = { start: p0, end: p1, landing, ground: priceGround, high: high && !!priceGround };
+  const endAtCard = { start: e0, duration, ground: endGround, ...(geo && endGround ? { aspect: geo.aspect } : {}) };
+  const cardCtx = { ...ctx, price: hero || price };
+
+  // The cut's own device (13): texts that belong to its grid, its split or its photo card.
+  const device: ProductText[] = [];
+  const gridPiece = pieces.find((p) => p.scene.mode === "grid");
+  let gridEnd = gridPiece ? (hero && p0 > gridPiece.start && p0 < gridPiece.end ? p0 : gridPiece.end) : 0;
+  if (gridPiece && !hero && gridPiece.end - gridPiece.start > 3.9) {
+    // No hero price (a price list, or none): no price scene is cut out of the collage. With a list
+    // the cells come in half a second apart, each with its price. 2.7 s in the collage has
+    // been read: the cut-out takes the rest of the slot (7.1: without a hero price scene P plays as
+    // a pose), or without one the collage's last picture full frame, so nothing stands frozen.
+    if (perCell) gridPiece.scene.gridStagger = 0.5;
+    // (with no price at all the collage leaves where the price scene would have cut in)
+    const at = perCell ? onGrid(gridPiece.start + 2.7, cut.bpm) : cutWindows(cut, true).price[0], len = gridEnd - at;
+    const last = gridPiece.scene.images?.at(-1) ?? gridPiece.scene.image;
+    replace(
+      at,
+      gridEnd,
+      cutoutUri && geo
+        ? poseScene(ctx, geo, { start: at, end: gridEnd, image: cutoutUri, ground: groundFor("darkest", pal), pose: 0 })
+        : { start: at, image: last, mode: "photo", keys: [key(0, [layout.zoom, 0.5, 0.5]), key(len, [r4(layout.zoom * 1.06), 0.5, 0.5])], transition: { ...CUT } },
+    );
+    gridEnd = at;
+  }
+  if (gridPiece && name && !perCell) {
+    // vitrin: the name on a plate over the crossing of the gutters, so it covers the seam instead of crossing it.
+    const [rw, rh] = layout.ratio.split(":").map(Number);
+    const n = gridPiece.scene.images?.length ?? MIN_GRID;
+    const cells = gridCells(n, gridPiece.scene.gridGap ?? 0.02, rw / rh);
+    const cols = n <= 4 ? 2 : 3;
+    const ns = nameStyle(ctx, 0.085, 0.085, true);
+    const at = r4(gridPiece.start + beat);
+    if (cells[cols] && gridEnd - at >= 0.9) {
+      // The price under the name on the same crossing: a chip top-right lay on the bottle of that cell.
+      const taken = chips.filter((t) => t.start >= gridPiece.start - 1e-6 && t.end <= gridEnd + 1e-6);
+      for (const t of taken) chips.splice(chips.indexOf(t), 1);
+      const yMid = r4((cells[0].y + cells[0].h + cells[cols].y) / 2);
+      const xMid = r4(cells[0].x + cells[0].w + (cells[1].x - cells[0].x - cells[0].w) / 2);
+      const plate = styledText(ns.text, at, gridEnd, yMid, {
+        font: ns.font,
+        tracking: ns.tracking,
+        size: fitLine(ns.text, ns.font, ns.tracking, true, Math.max(SIZE_FLOOR, r4(0.085 * layout.text)), SIZE_FLOOR),
+        animation: "pop",
+        fill: pal.accent,
+        color: pal.onAccent,
+        x: xMid,
+      });
+      if (taken.length && hero) {
+        const num = numberFace(fam, s4 && !layout.box);
+        const tag = styledText(hero, at, gridEnd, 0, {
+          font: num.font,
+          tracking: num.tracking,
+          size: fitLine(hero, num.font, num.tracking, true, Math.max(SIZE_FLOOR, r4(0.07 * layout.text)), SIZE_FLOOR),
+          animation: "pop",
+          fill: pal.ink,
+          color: pal.cream,
+          x: xMid,
+        });
+        const ph = boxOf(plate, layout).h, th = boxOf(tag, layout).h;
+        // The pair is centred on the crossing.
+        plate.y = r4(yMid - th / 2);
+        tag.y = r4(plate.y + ph / 2 + th / 2 - 0.004);
+        device.push(plate, tag);
+      } else device.push(plate);
+    }
+  }
+  const late: ProductText[] = [];
+  const splitPiece = pieces.find((p) => p.scene.mode === "split" && (p.scene.dividerTo ?? 1) >= 0.999);
+  if (splitPiece) {
+    // kaydirma: no claim, two numbers. The divider comes to the middle in 0.8 s and rests there: both
+    // looks side by side (a sweep across the whole frame was a wipe, parked at the edge with half a
+    // handle). "01" on the first picture (right), "02" on the second (left) once the line has passed
+    // x 0.40, and on over its full-frame shot.
+    const sc = splitPiece.scene;
+    if (splitPiece.end - splitPiece.start >= 1.2) Object.assign(sc, { dividerAt: 0, dividerDuration: 0.8, dividerTo: 0.5 });
+    const to = sc.dividerTo ?? 1;
+    const when = (x: number) =>
+      x >= to - 1e-6 ? splitPiece.end : r4(splitPiece.start + (sc.dividerAt ?? 0.6) + (sc.dividerDuration ?? 1.2) * sweepShare(x / to));
+    const next = pieces.find((p) => Math.abs(p.start - splitPiece.end) < 1e-6);
+    const holds = next && !next.fixed && next.scene.mode === "photo" && next.scene.image === sc.images?.[1];
+    const pill = (text: string, x: number, start: number, end: number): ProductText =>
+      styledText(text, start, end, layout.box ? layout.y(0.71) : 0.71, {
+        font: numberFace(fam, s4 && !layout.box).font,
+        tracking: numberFace(fam, s4 && !layout.box).tracking,
+        size: Math.max(SIZE_FLOOR, r4(0.05 * layout.text)),
+        animation: start <= splitPiece.start + 1e-6 ? "cut" : "pop",
+        fill: pal.ink,
+        color: pal.cream,
+        x,
+      });
+    // With four pictures or more the second one's full-frame slot is a second pair: two more looks.
+    const pics = [...new Set([...photos, ...ai.filter((u): u is string => !!u)])];
+    const pair = holds && pics.length >= 4 && next.end - next.start >= 1.2 - 1e-6;
+    if (pair && next) next.scene = { ...sc, start: next.start, keys: next.scene.keys, image: pics[2], images: [pics[2], pics[3]] };
+    device.push(pill("01", 0.76, splitPiece.start, when(0.6)), pill("02", 0.24, when(0.4), holds && !pair ? next.end : splitPiece.end));
+    // (the second pair's numbers come after the offer in the ladder: they never cost the saving its place)
+    if (pair && next) late.push(pill("03", 0.76, next.start, next.end), pill("04", 0.24, r4(next.start + 0.64), next.end));
+  }
+  if (card && cut.insetLabel === "real") {
+    // kanit: the proof card says what it is.
+    const text = upperFor(input.labels?.real ?? "Gerçek foto", lang).slice(0, LIMITS.maxTextLength);
+    const t = styledText(text, card.start, card.end, r4(card.y + card.h / 2 + 0.028 * tall), {
+      font: LABEL_FACE,
+      tracking: 0.04,
+      size: fitLine(text, LABEL_FACE, 0.04, true, Math.max(SIZE_FLOOR, r4(0.04 * layout.text)), SIZE_FLOOR),
+      animation: "pop",
+      fill: pal.cream,
+      color: pal.ink,
     });
-    if (name && price) {
-      const half = (t: string, sz: number, f: FontStyle, tr: number) =>
-        textHalfHeight(estimateLines(t, sz, f, tr), sz, false);
-      // About half the name's size, never under 0.037 of the width (40 px at 1080).
-      const priceSize = fit(price, Math.min(end.price, Math.max(0.037, r4(mainSize * 0.5))), end.font, end.tracking);
-      const y = r4(
-        end.y +
-          half(name, mainSize, end.font, end.tracking) +
-          0.012 +
-          half(price, priceSize, end.font, end.tracking),
+    const x = insideX(ctx, t, card.x);
+    if (x !== 0.5) t.x = x;
+    device.push(t);
+  }
+
+  // A dry run of the ladder: an old price or a saving that finds no place under the binary's text cap
+  // must not take room in the layout either (the cut's own texts come last, so they do not change this).
+  const dryPrice = hero ? priceTexts(ctx, priceAt) : null;
+  const dryCard = endCardLayout(cardCtx, endAtCard);
+  // A cut whose price scene comes late (13: karusel, yorum, kanit, renk, kaydirma) shows its price as
+  // a chip before it: the price is on screen before 45 % of the film (4, rule 3), so that chip takes
+  // the sixth place, before the old price and before a kicker.
+  const early = chips.find((t) => t.start < 0.45 * duration);
+  if (early && landing >= 0.45 * duration) chips.unshift(...chips.splice(chips.indexOf(early), 1));
+  const own1 = early && landing >= 0.45 * duration ? { chipLead: true } : {};
+  const dry = ladder(
+    { hook, price: dryPrice, end: dryCard, chips, own: [], device, duration, endAt: e0, oldFirst: !!cut.strike, ...own1 },
+    cap,
+  );
+  const shown = (t: ProductText | null | undefined) => !!t && dry.includes(t);
+  const priceCtx = { ...ctx, oldPrice: shown(dryPrice?.old) ? ctx.oldPrice : "", saving: shown(dryPrice?.saving) ? ctx.saving : "" };
+
+  // Price scene (F3).
+  let priceParts: ReturnType<typeof priceTexts> | null = null;
+  if (hero) {
+    const ground = priceGround;
+    priceParts = priceTexts(priceCtx, priceAt);
+    if (cutoutUri && ground)
+      replace(
+        p0,
+        p1,
+        priceScene(ctx, {
+          start: p0,
+          end: p1,
+          landing,
+          image: cutoutUri,
+          ground: flatGround(ground),
+          top: priceParts.bottom,
+          join: look.joinPrice,
+          high,
+        }),
       );
-      texts.push({
-        // Feed shapes shrink the type: the price keeps 0.037 of the width after that factor.
-        ...text(price, end.start, duration, Math.max(priceSize, r4(0.037 / layout.text)), { ...end, y }),
-        shadow: END_SHADOW,
-        lockup: true,
+    else {
+      // Frame kit (11): the shot's own picture, darkened, under the pills.
+      const image = pieces.find((p) => p.start <= p0 + 1e-6 && p0 < p.end)?.scene.image ?? photos[0];
+      replace(p0, p1, {
+        start: p0,
+        image,
+        mode: "photo",
+        keys: [key(0, [layout.zoom, 0.5, 0.5]), key(p1 - p0, [r4(layout.zoom * 1.06), 0.5, 0.5])],
+        transition: { ...CUT },
+        shade: 0.55,
       });
     }
   }
-  // Whole or not at all: a count that stops at 2 says nothing.
-  const notes = cut.notes ?? [];
-  const noteRoom =
-    !input.reserve ||
-    texts.length + notes.length + input.reserve <= Math.min(LIMITS.maxTexts, textCap());
-  for (const note of noteRoom ? notes : [])
-    texts.push({
-      ...text((note.label && input.labels?.[note.label]) || note.text, note.start, Math.min(note.end, duration), Math.max(note.size, 0.022 / layout.text), {
-        font: note.font,
-        weight: note.weight,
-        tracking: note.tracking ?? 0,
-        y: note.y,
-        x: note.x,
-        animation: note.animation,
-        exit: note.exit,
+
+  // End card (F4, 8).
+  const endCard = endCardLayout({ ...cardCtx, oldPrice: shown(dryCard.old) ? ctx.oldPrice : "" }, endAtCard);
+  const before = pieces.filter((p) => p.end <= e0 + 1e-6).pop();
+  if (cutoutUri && endGround)
+    replace(
+      e0,
+      duration,
+      endCardScene({
+        start: e0,
+        image: cutoutUri,
+        ground: fam === "quiet" && !look.endGround ? poolGround(pal) : flatGround(endGround),
+        box: endCard.box,
+        // A match cut out of the price scene: only the ground and the type change.
+        from: before && before.scene.mode === "cutout" && before.scene.image === cutoutUri && before.end > e0 - 1e-6
+          ? poseAt(before.scene.keys, before.end - before.start)
+          : null,
+        join: look.joinEnd,
+        // (side by side the product may be as tall as its box: its sharpness and its column cap it)
+        ...(endCard.box.fill
+          ? { cap: scaleCap(input.sizes?.cutout, frame, endCard.box.wide ?? 0.42, 0.7), aspect: geo?.aspect ?? 1, frame: frame.width / frame.height }
+          : ctx.heroCap
+            ? { cap: ctx.heroCap }
+            : {}),
       }),
-      ...(note.shadow !== undefined ? { shadow: note.shadow } : {}),
+    );
+  else
+    replace(e0, duration, {
+      start: e0,
+      image: photos[0],
+      mode: "photo",
+      keys: [key(0, [layout.zoom, 0.5, 0.5]), key(duration - e0, [layout.zoom, 0.5, 0.5])],
+      transition: look.joinEnd === "flash" ? { ...FLASH } : { ...CUT },
+      shade: 0.45,
     });
-  const gridScene = scenes.find((s) => s.mode === "grid");
+  pieces[0].scene.transition = { ...CUT };
+
+  // F5-F7 (12): a seller photo plays no closer than it stays sharp; two framings of one picture join
+  // with a hard cut and a real change of scale, or are one shot; a picture is full frame twice at
+  // most: its third turn is the cut-out on the next ground.
+  const sizeOf = new Map(input.photos.map((u, i) => [u, input.sizes?.photos[i] ?? null] as const));
+  const full = (sc: ProductScene) => sc.mode === "photo" || sc.mode === "depth";
+  const groundOf = (p: Piece | undefined) => (p && p.scene.mode === "cutout" ? p.scene.background?.top : undefined);
+  const seen = new Map<string, number>();
+  const laid: Piece[] = [];
+  let poses = 0;
+  for (const [i, p] of pieces.entries()) {
+    const sc = p.scene, prev = laid.at(-1);
+    if (!full(sc)) {
+      laid.push(p);
+      continue;
+    }
+    const times = (seen.get(sc.image) ?? 0) + 1;
+    if (p.fixed) {
+      seen.set(sc.image, times);
+      laid.push(p);
+      continue;
+    }
+    const zF = input.sizes && sizeOf.has(sc.image) ? photoZoom(sizeOf.get(sc.image), frame) : null;
+    if (cutoutUri && geo && (times > 2 || (zF !== null && zF < 1))) {
+      const roles = ["light", "darkest", "light2", "dark"] as const;
+      const beside = [groundOf(prev), groundOf(pieces[i + 1])];
+      const grounds = roles.map((_, k) => groundFor(roles[(poses + k) % roles.length], pal, beside[0], chipReads));
+      const ground = grounds.find((g) => !beside.includes(g)) ?? grounds[0];
+      laid.push({ start: p.start, end: p.end, fixed: true, scene: poseScene(ctx, geo, { start: p.start, end: p.end, image: cutoutUri, ground, pose: poses++ }) });
+      continue;
+    }
+    if (zF !== null && sc.mode === "photo") sc.keys = fitZoom(sc.keys, Math.max(1, zF));
+    // The feed shapes crop a 9:16 picture's top and bottom already: with the cut's punch-in on top the
+    // product lost its cap. There a picture plays no closer than 1.05 of the shape's own zoom, its
+    // point pulled halfway to the middle.
+    if (layout.box && sc.mode === "photo") {
+      const f = Math.min(1, (layout.zoom * 1.05) / Math.max(...sc.keys.map((k) => k.scale)));
+      if (f < 1) sc.keys = sc.keys.map((k) => ({ ...k, scale: r4(Math.max(1, k.scale * f)), x: r4(0.5 + (k.x - 0.5) / 2), y: r4(0.5 + (k.y - 0.5) / 2) }));
+    }
+    if (prev && !prev.fixed && full(prev.scene) && prev.scene.image === sc.image) {
+      const a = prev.scene.keys[prev.scene.keys.length - 1].scale, b = sc.keys[0].scale;
+      const apart = sc.mode === "photo" && prev.scene.mode === "photo" ? Math.max(a, b) / Math.min(a, b) : 1.6;
+      if (apart < 1.6 - 1e-6) {
+        // Not a new shot: the one before holds on (its move stretched over both).
+        const f = (p.end - prev.start) / (prev.end - prev.start);
+        prev.scene.keys = prev.scene.keys.map((k) => ({ ...k, t: r4(k.t * f) }));
+        prev.end = p.end;
+        continue;
+      }
+      sc.transition = { ...CUT };
+    }
+    seen.set(sc.image, times);
+    laid.push(p);
+  }
+  pieces = laid;
+  const built = pieces.map((p) => p.scene);
+
+  // The cut's own texts: a price pill per grid cell, the strobe letters, the seller's lines.
+  const own: ProductText[] = [...late];
+  const gridScene = gridPiece?.scene;
   if (perCell && cut.cellPrices && gridScene) {
     const cp = cut.cellPrices,
       [rw, rh] = layout.ratio.split(":").map(Number);
@@ -1142,21 +1759,22 @@ export function buildEditorialSpec(
       gridScene.gridGap ?? 0.02,
       rw / rh,
     );
-    const seen = new Set<string>();
+    const seenCell = new Set<string>();
     cells.slice(0, prices.length).forEach((cell, i) => {
       // A repeated photo carries one price only.
       const img = gridScene.images?.[i] ?? "";
-      if (seen.has(img)) return;
-      seen.add(img);
-      texts.push({
+      if (seenCell.has(img)) return;
+      seenCell.add(img);
+      own.push({
         text: prices[i],
         start: r4(gridScene.start + (gridScene.gridStagger ?? 0) * i + 0.35),
-        end: duration,
+        // The pills leave with their collage.
+        end: gridEnd,
         // Below 0.8 sits under the platform's caption and buttons: that row's pill goes to the cell top.
         y: r4(cell.y + cell.h - 0.045 > 0.8 ? cell.y + 0.045 : cell.y + cell.h - 0.045),
         x: r4(cell.x + cell.w / 2),
-        size: cp.size,
-        weight: cp.weight,
+        size: Math.max(cp.size, 0.04),
+        weight: "heavy",
         color: cp.color,
         fill: cp.fill,
         animation: "fade",
@@ -1166,38 +1784,173 @@ export function buildEditorialSpec(
       });
     });
   }
-  if (strobe) {
-    const letters = [...name.toLocaleUpperCase("tr")].filter((ch) =>
-      /\p{L}/u.test(ch),
-    );
-    if (letters.length > 0 && strobe.spots.length > 0)
-      strobe.at.forEach((at, i) => {
-        // The reserved places (a Sezon hook) stay free here too, like the notes above.
-        if (texts.length >= Math.min(LIMITS.maxTexts, textCap()) - (input.reserve ?? 0)) return;
-        const spot = strobe.spots[i % strobe.spots.length];
-        texts.push({
-          text: letters[i % letters.length],
-          start: at,
-          end: r4(at + 1 / 30),
-          y: spot.y,
-          x: spot.x,
-          size: strobe.size,
-          weight: "heavy",
-          color: "#FFFFFF",
-          fill: "",
-          animation: "cut",
-          exit: "cut",
-          font: strobe.font,
-          tracking: 0,
-        });
-      });
+  // (doruk's 1-frame giant letters are gone: single letters cropped by the frame's edge read as a render glitch)
+  if (s4) {
+    // A seller line on each shot whose picture leaves a band free (F2), in order, while lines last.
+    const lines = cleanLines(input.lines);
+    let k = 0;
+    for (const p of pieces)
+      if (p.zone && !p.fixed && full(p.scene) && p.end - p.start >= 0.7 && k < lines.length)
+        own.push(captionPlate(ctx, lines[k++], p.start, p.end, p.zone, null));
   }
+  const texts = ladder(
+    {
+      hook,
+      price: priceParts,
+      end: endCard,
+      chips,
+      own,
+      device,
+      duration,
+      endAt: e0,
+      oldFirst: !!cut.strike,
+      ...own1,
+    },
+    // The reserved places (a Sezon hook, dressSpec) stay free.
+    cap,
+  );
 
-  const base = buildSpec({
+  // December shapes (16, S2): the band under Retail's price, Social's seal, the block of the end card;
+  // each stays only with the text it carries.
+  const shapes: ProductShape[] = [];
+  if (priceParts?.band && texts.includes(priceParts.hero)) shapes.push({ ...priceParts.band, start: priceParts.hero.start, end: priceParts.hero.end });
+  if (priceParts?.saving && texts.includes(priceParts.saving)) shapes.push(...(priceParts.shapes ?? []));
+  if (endCard.price && texts.includes(endCard.price)) shapes.push(...(endCard.shapes ?? []));
+  const stage = (a: number, b: number) => built.some((s) => s.mode === "cutout" && s.start >= a - 1e-6 && s.start < b);
+  // Light sweeps (9.5): the hook, Quiet's price scene, the end card.
+  const sweeps = [
+    ...(hookMode === "stage" ? [{ start: 0.3, duration: 0.9 }] : []),
+    ...(hero && cutoutUri && fam === "quiet" && p0 + 2.5 * beat < p1 - 0.9 ? [{ start: r4(p0 + 2.5 * beat), duration: 0.9 }] : []),
+    ...(cutoutUri ? [{ start: r4(e0 + 0.3), duration: 0.7 }] : []),
+  ];
+  // A tinted burn would repaint a designed ground: leaks stay on the photo shots.
+  const windows = pieces.filter((p) => p.scene.mode === "cutout").map((p) => [p.start, p.end] as const);
+  // (the tinted wash of the strobe cut, doruk's red peak, went with its letters: it turned the product pink)
+  const leaks = (cut.leaks ?? []).filter((l) => !(cut.strobe && l.color) && windows.every(([a, b]) => l.end <= a + 1e-6 || l.start >= b - 1e-6));
+
+  const hasStage = stage(0, duration);
+  return finishSpec(input, cut, layout, {
+    scenes: built,
+    texts: look2Texts(ctx, texts, false),
+    // The hit as the price stamps onto its ground (16, S4).
+    ...(ctx.l2?.shake && priceParts?.hero.animation === "stamp" && landing > 0.05 ? { shakes: [{ t: r4(landing + 0.133), amount: 0.015 }] } : {}),
+    sweeps,
+    leaks,
+    ...(shapes.length ? { shapes } : {}),
+    insets: card && cut.inset
+      ? [{ uri: input.photos[0], ...cut.inset, start: card.start, end: card.end, x: card.x, y: card.y, width: card.width }]
+      : [],
+    // The cut-out stands on its ground: a soft contact shadow, no cast one.
+    shadow: hasStage,
+    // The grade is drawn over the designed grounds too (3.2 rule 6): with stage scenes in the film
+    // the cut keeps the direction of its grade at 40 % and lifts no blacks, so a dark ground stays dark
+    // and an accent true.
+    grade: {
+      ...(hasStage
+        ? {
+            warmth: r4(cut.grade.warmth * 0.4),
+            saturation: r4(cut.grade.saturation * 0.4),
+            contrast: r4(Math.max(0, cut.grade.contrast) * 0.4),
+            fade: 0,
+          }
+        : cut.grade),
+      blackPoint: 0.8,
+      match: 0.7,
+      sharpen: 0.7,
+    },
+    look: cut.look,
+  });
+}
+
+/**
+ * A one-photo film (LOOK-V2 10, 11): the cut-out through the cut's stage film, or the frame kit
+ * when the cut-out cannot carry it. The cut's tempo, length and music stay; its shot list is not used.
+ */
+function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "kit"): ProductVideoSpec {
+  const layout = ratioLayout(input.ratio);
+  const { ctx, look, hero, l2 } = lookContext(input, cut, layout);
+  const duration = cutDuration(cut),
+    e0 = endAt(cut);
+  const frame = frameSize(layout.ratio, input.quality);
+  const own = Math.max(1, Math.min(input.photos.length, input.independent ?? input.photos.length));
+  // The photo beat shows a second picture when there is one (a second seller photo, else an AI shot).
+  const second = own >= 2 ? 1 : -1;
+  const photo = second > 0 ? input.photos[second] : (input.ai.find(Boolean) ?? input.photos[0]);
+  const at = {
+    cutId: cut.id,
+    bpm: cut.bpm,
+    duration,
+    endAt: e0,
+    photo,
+    photoSize: photo === input.photos[0] ? (input.sizes?.photos[0] ?? null) : second > 0 ? (input.sizes?.photos[second] ?? null) : null,
+    frame,
+    cap: Math.min(LIMITS.maxTexts, textCap()) - (input.reserve ?? 0),
+    oldFirst: !!cut.strike,
+    own: [],
+    joinEnd: look.joinEnd,
+    lines: cleanLines(input.lines),
+  };
+  const cutout = input.cutouts.find(Boolean);
+  const cutoutSize = input.sizes?.cutout ?? null;
+  const geo = stageGeo({ cutoutSize, frame });
+  if (route === "kit" || !cutout || !geo) {
+    // The frame kit (11): no cut-out can stand on a ground, so the photo itself does, as a card. It
+    // plays the cut's stage film: the name, the price and the end card stand on the ground beside the
+    // card, never on the picture (plates over the photo landed on the product, and the dim behind
+    // them greyed it), and the photo beat shows it full frame, clean.
+    const tight = input.card && own === 1 && input.photos[1] ? 1 : 0;
+    const card = input.photos[tight],
+      cardSize = input.sizes?.photos[tight] ?? null;
+    const kitGeo = stageGeo({ cutoutSize: cardSize, frame }) ?? (stageGeo({ cutoutSize: null, frame }) as Geo);
+    const kit = buildStageFilm(
+      { ...ctx, price: hero, heroCap: kitGeo.hero, ...(l2 ? { l2 } : {}) },
+      { ...at, photo: input.photos[0], photoSize: input.sizes?.photos[0] ?? null, cutout: card, cutoutSize: cardSize },
+      kitGeo,
+    );
+    return finishSpec(input, cut, layout, {
+      ...kit,
+      leaks: [],
+      shadow: true,
+      grade: { warmth: 0, saturation: 0, contrast: 0.04, fade: 0, blackPoint: 0, match: 0, sharpen: 0.7 },
+      look: { grain: 0, vignette: 0 },
+    });
+  }
+  const film = buildStageFilm({ ...ctx, heroCap: geo.hero, ...(l2 ? { l2 } : {}) }, { ...at, cutout, cutoutSize }, geo);
+  return finishSpec(input, cut, layout, {
+    ...film,
+    leaks: [],
+    shadow: true,
+    // Neutral: the grade is drawn over the grounds and would shift the product's own colours (3.2 rule 6).
+    grade: { warmth: 0, saturation: 0, contrast: 0.04, fade: 0, blackPoint: 0, match: 0, sharpen: 0.7 },
+    look: { grain: 0, vignette: 0 },
+  });
+}
+
+/** The video spec around built scenes and texts (shared by the photo-led and the one-photo films). */
+function finishSpec(
+  input: EditorialInput,
+  cut: EditorialCut,
+  layout: ReturnType<typeof ratioLayout>,
+  film: {
+    scenes: ProductScene[];
+    texts: ProductText[];
+    sweeps: { start: number; duration: number }[];
+    leaks: LightLeak[];
+    insets: InsetCard[];
+    shapes?: ProductShape[];
+    shakes?: ProductShake[];
+    shadow: boolean;
+    grade: ProductGrade;
+    look: { grain: number; vignette: number };
+  },
+): ProductVideoSpec {
+  const built = film.scenes,
+    duration = cutDuration(cut);
+  const baseSpec = buildSpec({
     template: "campaign",
     palette: input.palette,
-    product: scenes[0].image,
-    headline: name || " ",
+    product: built[0].image,
+    headline: input.name.trim().slice(0, LIMITS.maxTextLength) || " ",
     price: "",
     badge: "",
     cta: "",
@@ -1206,47 +1959,48 @@ export function buildEditorialSpec(
     music: null,
     ratio: layout.ratio,
   });
-  const rest = base.keys[base.keys.length - 1];
+  const rest = baseSpec.keys[baseSpec.keys.length - 1];
   const hold = (t: number): ProductKey => ({ ...rest, t, ease: "linear" });
+  // The renderer keeps a text, a shape or a card while t <= end and starts a scene at start <= t: one
+  // that ends on a scene's start (a frame time) would be drawn on that scene's first frame, the old
+  // title over the new picture. It ends half a frame earlier. (A fading exit has reached zero by then.)
+  const starts = built.slice(1).map((sc) => sc.start);
+  const early = <T extends { end: number }>(t: T): T => (starts.some((at) => Math.abs(at - t.end) < 1e-6) ? { ...t, end: r4(t.end - 1 / 60) } : t);
+  const hard = (t: ProductText) => (t.exit || t.animation) === "cut";
 
   return {
-    product: scenes[0].image,
-    quality: base.quality,
+    product: built[0].image,
+    quality: baseSpec.quality,
     duration,
     fps: 30,
-    bitrate: base.bitrate,
-    background: base.background,
+    bitrate: baseSpec.bitrate,
+    background: baseSpec.background,
     camera: { zoomFrom: 1, zoomTo: 1 },
     keys: [hold(0), hold(duration)],
-    shadow: scenes.some((sc) => sc.mode === "cutout") ? false : base.shadow,
+    shadow: film.shadow ? true : baseSpec.shadow,
+    ...(film.shadow ? { shadowStyle: "contact" as const } : {}),
     reflection: false,
-    sweeps: [],
+    sweeps: film.sweeps,
     sparkles: null,
-    texts,
+    texts: film.texts.map((t) => (hard(t) ? early(t) : t)),
     watermark: input.watermark === true,
     music: input.music ?? null,
     relief: 0,
     ratio: layout.ratio,
     shots: [],
-    scenes,
+    scenes: built,
     look: {
-      ...(base.look ?? { sceneBlur: 0, parallax: 0, harmonize: 0 }),
-      grain: cut.look.grain,
-      vignette: cut.look.vignette,
+      ...(baseSpec.look ?? { sceneBlur: 0, parallax: 0, harmonize: 0 }),
+      grain: film.look.grain,
+      vignette: film.look.vignette,
+      // A strong ground must not tint the product; a still end card needs a still backdrop.
+      harmonize: 0.12,
+      parallax: 0,
     },
-    grade: { ...cut.grade, blackPoint: 0.8, match: 0.7, sharpen: 0.7 },
-    ...(cut.leaks ? { leaks: cut.leaks.map((l) => ({ ...l })) } : {}),
-    ...(cut.inset && input.photos[0] && ai.some(Boolean)
-      ? {
-          insets: [
-            {
-              uri: input.photos[0],
-              ...cut.inset,
-              width: insetWidth(cut.inset.width, layout.ratio),
-              y: insetY(cut.inset, layout.ratio),
-            },
-          ],
-        }
-      : {}),
+    grade: film.grade,
+    ...(film.leaks.length ? { leaks: film.leaks.map((l) => ({ ...l })) } : {}),
+    ...(film.insets.length ? { insets: film.insets.map(early) } : {}),
+    ...(film.shapes?.length ? { shapes: film.shapes.map(early) } : {}),
+    ...(film.shakes?.length ? { shakes: film.shakes } : {}),
   };
 }

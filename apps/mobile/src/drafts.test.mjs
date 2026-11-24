@@ -489,3 +489,22 @@ test("an editorial draft keeps its Sezon pack; older ones, odd ids and classic d
   // Only editorial drafts carry it.
   assert.equal("season" in JSON.parse(serializeDraft({ ...draft, season: "ramazan" })), false);
 });
+
+test("an editorial draft keeps its key points: three places, 28 characters; older, odd and classic drafts have none", () => {
+  const editorial = { ...draft, editorial: true, editorialCut: "neden" };
+  const raw = serializeDraft({ ...editorial, lines: ["a", "", "c".repeat(40)] });
+  const parsed = parseDraft(raw, ID);
+  // A line keeps its field when the one before it is empty.
+  assert.deepEqual(parsed.lines, ["a", "", "c".repeat(28)]);
+  assert.equal(serializeDraft(parsed), raw, "byte-identical");
+  // Before the field, and with nothing written: none, and the JSON is unchanged.
+  const oldRaw = serializeDraft(editorial);
+  assert.equal("lines" in parseDraft(oldRaw, ID), false);
+  assert.equal(serializeDraft({ ...editorial, lines: ["", "", ""] }), oldRaw);
+  for (const lines of ["x", 7, null, {}, []]) {
+    const odd = parseDraft(JSON.stringify({ ...JSON.parse(raw), lines }), ID);
+    assert.equal("lines" in odd, false, String(lines));
+  }
+  // Only editorial drafts carry them.
+  assert.equal("lines" in JSON.parse(serializeDraft({ ...draft, lines: ["a"] })), false);
+});

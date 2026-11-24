@@ -5,19 +5,22 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { setSprint4Native } from "./native-gate.ts";
 import {
   EDITORIAL_CUTS,
   SIGNATURE,
-  buildEditorialSpec,
+  buildEditorialSpec as buildRawSpec,
   cutById,
   cutDuration,
+  cutShotScenes,
+  cutWindows,
 } from "./recipes/editorial.ts";
-import {
-  FEED_BAND,
-  estimateLines,
-  ratioLayout,
-  textHalfHeight,
-} from "./recipes/build.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
+import { FEED_BAND } from "./recipes/build.ts";
+import { assertInBand, assertLadder, assertLookTexts, assertOnePhotoFilm, ladderOf, onePhoto } from "./test-support/look-v2.mjs";
 import { MAX_SCENES, specProblems } from "./product-templates.ts";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -36,11 +39,14 @@ const BASE = {
   quality: "1080p",
 };
 const build = (over = {}, cut) => buildEditorialSpec({ ...BASE, ...over }, cut);
+/** The cut's own shots as scenes, one per shot: how they play outside LOOK V2's hook, price scene and end card. */
+const shots = (over = {}, cut) => cutShotScenes({ ...BASE, ...over }, cut);
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const byId = (id) => EDITORIAL_CUTS.find((c) => c.id === id);
 // The first five cuts share the title + end line shape; the five newer ones
 // (recipes/cuts/*.ts) have their own tests (cuts-*.test.mjs).
 const CLASSIC = EDITORIAL_CUTS.slice(0, 5);
+const layout916 = (ratio) => ratio !== "9:16";
 
 test("signature cut: output unchanged by the cut refactor (hash taken before it)", () => {
   // Every shape x AI set x 0/1/4/8 photos x short/long/no name, captured
@@ -55,6 +61,9 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
   // hand dolly 1.15, and the photo fill keeps the closing off the opening picture.
   // Re-pinned (sample-products sprint): the end lockup's price line is 0.052 of the width (was 0.04; about half the name's size, never under 0.037 after the feed-shape factor) and fiyat keeps its price + struck old price on screen until 4.5 s (was 1.5 s). Proof by diffing old/new builds over every cut x shape x 2 names: only the price text's size/y (and fiyat's end times) change.
   // Re-pinned deliberately: lockup flag + grade opt-ins + AI zoom rescale into 1.3 (the zoom path is rescaled, not clamped, with the drift grown to keep the %/s). Was 54dc3adc.
+  // Re-pinned for LOOK V2, work package A (docs/look-v2/LOOK-V2.md): the hook (name plate on frame 0), the price
+  // scene, the end card and the message ladder replace the title, the price line and the end lockup; no `lockup`,
+  // no soft shadow, heavy faces only; the shots outside the three windows are unchanged (cutShotScenes). Was cf200a7a.
   const cases = [];
   for (const ratio of RATIOS)
     for (const ai of [
@@ -72,7 +81,9 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
           "",
         ])
           cases.push(
-            build({
+            // (the raw spec, as the renderer gets it)
+            buildRawSpec({
+              ...BASE,
               ai,
               photos: photos(n),
               ratio,
@@ -82,9 +93,20 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
           );
       }
   assert.equal(cases.length, 171);
+  // Re-pinned for LOOK V2, work package B: the cases with a photo and fewer than three sources (one photo with
+  // no or one AI shot) are the signature cut's one-photo film now (the frame kit: no cut-out here). With the
+  // route forced back to "photo" the set still hashed 395ce52d (checked once): the photo-led builds did not move.
+  // Re-pinned for LOOK V2, work package C (12, F6): two framings of one picture in a row (the cases with few
+  // photos, where one photo fills several shots) join with a hard cut, or are one shot when the scale hardly
+  // changes. With that one rule switched off the set still hashed 14c42b24 (checked once): nothing else moved.
+  // Re-pinned for the LOOK V2 fix pass (docs/look-v2/fix, on purpose; the hash is of the raw spec): a text that
+  // ends on a scene start ends half a frame earlier, the price lands 0.25 s into its scene, the name is Playfair
+  // capitals in a one-line plate over the opening picture (the stage hook in the feed shapes), the hue guard on
+  // the grounds, the side-by-side end card for a tall product, and the one- and two-source cases play the
+  // re-blocked films (the frame kit as a photo card). Was 7593c15f.
   assert.equal(
     sha(cases),
-    "cf200a7a22f03582cf6b27c5cb3768dd2f6ba5c1c62a06894d72acd46a4342b0",
+    "094a490c9428db5ca9b0078f34546fb8504b642e1fe41e3d0dcfa651f9a9fc35",
   );
   assert.deepEqual(build({}, SIGNATURE), build());
 });
@@ -127,21 +149,23 @@ for (const cut of CLASSIC)
     for (const n of [1, 4, 8])
       for (const ratio of RATIOS)
         test(`${cut.id} x ${aiLabel} x ${n} photo(s) x ${ratio}`, () => {
-          const spec = build({ ai, photos: photos(n), ratio }, cut);
-          const layout = ratioLayout(ratio);
-          assert.deepEqual(specProblems(spec), []);
-          assert.equal(spec.duration, cutDuration(cut));
-          assert.ok(spec.scenes.length <= 16);
-          assert.ok(new Set(spec.scenes.map((s) => s.image)).size <= 16);
+          const built = build({ ai, photos: photos(n), ratio }, cut);
+          assert.deepEqual(specProblems(built), []);
+          assert.equal(built.duration, cutDuration(cut));
+          assert.ok(built.scenes.length <= 16);
+          assert.ok(new Set(built.scenes.map((s) => s.image)).size <= 16);
           // Cuts on the cut's half-beat grid.
           const half = 30 / cut.bpm;
-          for (const s of spec.scenes) {
+          for (const s of built.scenes) {
             const q = s.start / half;
             assert.ok(
               Math.abs(q - Math.round(q)) < 1e-6,
               `${s.start} off grid`,
             );
           }
+          // The cut's own shots.
+          const spec = { scenes: shots({ ai, photos: photos(n), ratio }, cut) };
+          assert.equal(spec.scenes.length, cut.shots.length);
           spec.scenes.forEach((s, i) => {
             const shot = cut.shots[i];
             assert.equal(s.start, shot.start);
@@ -174,32 +198,17 @@ for (const cut of CLASSIC)
               Math.abs(a.scale - b.scale);
             assert.ok(d > 0.15, `scenes ${i - 1}/${i} alike (${d.toFixed(3)})`);
           });
-          // Title and end line in their windows, at most two lines, inside
-          // the frame's text band.
-          const [title, end, price] = spec.texts;
-          assert.equal(spec.texts.length, 3);
-          assert.equal(title.text, "Lavanta Yağı");
-          assert.deepEqual(
-            [title.start, title.end, title.font, title.weight],
-            [cut.title.start, cut.title.end, cut.title.font, cut.title.weight],
-          );
-          assert.equal(end.text, "Lavanta Yağı");
-          assert.equal(price.text, "349 TL");
-          assert.deepEqual(
-            [end.start, end.end, end.font],
-            [cut.end.start, spec.duration, cut.end.font],
-          );
-          for (const t of spec.texts) {
-            const lines = estimateLines(t.text, t.size, t.font, t.tracking);
-            assert.ok(lines <= 2, t.text);
-            const h = textHalfHeight(lines, t.size, false, layout.tall);
-            assert.ok(
-              t.y - h >= layout.top - 1e-9 && t.y + h <= layout.bottom + 1e-9,
-              `${t.text} at ${t.y}`,
-            );
-          }
-          if (layout.box)
-            for (const t of spec.texts)
+          // One or two sources: the cut's one-photo film (here the frame kit: BASE has no cut-out).
+          const input = { ...BASE, ai, photos: photos(n), ratio };
+          if (onePhoto(input, cut)) return assertOnePhotoFilm(built, input, cut, { name: "Lavanta Yağı", price: "349 TL" }, 6, ratio);
+          // LOOK V2: the name on frame 0 for the length of the hook, the hero price, the end card; every
+          // text heavy, within two lines and inside the frame's text band.
+          const l = assertLadder(built, cut, { name: "Lavanta Yağı", price: "349 TL" }, 6, ratio);
+          const w = cutWindows(cut);
+          assert.deepEqual([l.hookName[0].start, l.hookName[0].end], [0, w.hook]);
+          assert.deepEqual([l.hero.start, l.hero.end], [w.landing, w.price[1]]);
+          if (layout916(ratio))
+            for (const t of built.texts)
               assert.ok(t.y >= FEED_BAND.top && t.y <= FEED_BAND.bottom);
         });
 
@@ -210,9 +219,9 @@ test("every cut: long names stay within two lines, the price survives", () => {
     for (const ratio of RATIOS) {
       const spec = build({ name, price: "1.249,90 TL", ratio }, cut);
       assert.deepEqual(specProblems(spec), [], `${cut.id} ${ratio}`);
-      for (const t of spec.texts)
-        assert.ok(estimateLines(t.text, t.size, t.font, t.tracking) <= 2);
-      if (CLASSIC.includes(cut)) assert.equal(spec.texts[2].text, "1.249,90 TL");
+      assertLookTexts(spec, `${cut.id} ${ratio}`);
+      assertInBand(spec, `${cut.id} ${ratio}`);
+      assert.ok(spec.texts.some((t) => t.text === "1.249,90 TL"), `${cut.id} ${ratio} price`);
     }
 });
 
@@ -223,7 +232,7 @@ test("every cut: only AI shots (no seller photo) still builds", () => {
       assert.deepEqual(specProblems(spec), [], `${cut.id} ${ratio}`);
       if (CLASSIC.includes(cut))
       assert.deepEqual(
-        new Set(spec.scenes.map((s) => s.image)),
+        new Set(shots({ photos: [], ratio }, cut).map((s) => s.image)),
         new Set(AI),
         cut.id,
       );
@@ -251,11 +260,9 @@ test("Ritim: median shot 0.8-1.2 s, a 1.5 s open, a dense 0.5 s climax, a 1.75 s
     [cut.title.font, cut.title.weight, cut.title.start, cut.title.end],
     ["modern", "heavy", 0, 1.5],
   );
+  // LOOK V2: the name in capitals in Manrope ExtraBold, a plate on frame 0.
   const title = build({}, cut).texts[0];
-  assert.equal(
-    estimateLines(title.text, title.size, title.font, title.tracking),
-    1,
-  );
+  assert.deepEqual([title.text, title.font, title.weight, title.start, title.end], ["LAVANTA YAĞI", "modern", "heavy", 0, 1.5]);
 });
 
 test("Sakin lüks: 0.9-1.8 s shots, slow push-ins, cuts and short blurs (no wipe), warm low-contrast faded grade, serif title", () => {
@@ -280,7 +287,7 @@ test("Sakin lüks: 0.9-1.8 s shots, slow push-ins, cuts and short blurs (no wipe
 });
 
 test("Ritim: two whips, left then right, 0.25 s, never on a flash", () => {
-  const spec = build({}, byId("ritim"));
+  const spec = { scenes: shots({}, byId("ritim")) };
   const whips = spec.scenes.filter((s) => s.transition.kind === "whip");
   assert.equal(whips.length, 2);
   assert.deepEqual(whips.map((s) => s.transition.direction), ["left", "right"]);
@@ -293,9 +300,11 @@ test("Sakin lüks: one light leak inside the video; other cuts have none", () =>
   assert.equal(spec.leaks.length, 1);
   assert.ok(spec.leaks[0].start >= 0 && spec.leaks[0].end <= spec.duration);
   // On the depth shot.
-  const depth = spec.scenes.filter((s) => s.mode === "depth");
+  const depth = shots({}, byId("sakin-luks")).filter((s) => s.mode === "depth");
   assert.equal(depth.length, 1);
   assert.equal(spec.leaks[0].start, depth[0].start);
+  // A burn never repaints a designed ground: with stage scenes over its window the leak is left out.
+  assert.equal("leaks" in build({ cutouts: ["cutout.png"] }, byId("sakin-luks")), false);
   for (const id of ["signature", "ritim", "detay", "lookbook", "karusel", "kutu", "kanit", "pop"])
     assert.equal("leaks" in build({}, byId(id)), false, id);
 });
@@ -338,8 +347,7 @@ test("Lookbook: every seller photo shows (1-8), even cuts, one depth, ends on th
   const cut = byId("lookbook");
   for (let n = 1; n <= 8; n++)
     for (const [, ai] of AI_SETS) {
-      const spec = build({ ai, photos: photos(n) }, cut);
-      const shown = new Set(spec.scenes.flatMap((s) => [s.image, ...(s.images ?? [])]));
+      const shown = new Set(shots({ ai, photos: photos(n) }, cut).flatMap((s) => [s.image, ...(s.images ?? [])]));
       for (const p of photos(n)) assert.ok(shown.has(p), `${n}: ${p}`);
     }
   assert.equal(cut.shots.filter((s) => s.mode === "depth").length, 1);
@@ -361,7 +369,8 @@ test("gallery: the Editoryal shelf shows all 10 cuts, each with its poster and r
   assert.match(read("./studio/cut-sheet.tsx"), /"gallery-sample-editorial"/);
   const posters = read("./gallery-posters.ts");
   assert.match(posters, /buildEditorialSpec\(\s*\{[\s\S]*?\},\s*cut,?\s*\)/);
-  assert.match(posters, /at: cut\.poster/);
+  // A sample product's card shows its one-photo film's price frame; the lavender set keeps the cut's own moment.
+  assert.match(posters, /at: posterProductForCut\(cut\) \? onePhotoPosterTime\(cut\) : cut\.poster/);
   const home = read("../app/(tabs)/(studio)/index.tsx");
   assert.match(home, /start = \{ editorial: "1", cut, \.\.\.\(season/);
   assert.match(home, /sample: posterProductForCut\(cutById\(cut\)\)\?\.id \?\? "1",\s+editorial: "1",\s+cut,\s+\}/);
@@ -380,46 +389,42 @@ test("gallery: the Editoryal shelf shows all 10 cuts, each with its poster and r
   );
 });
 
-test("Lookbook title is script: tracking 0, one line for a normal name, two for a long one", () => {
+test("Lookbook's name is Playfair Bold as typed (LOOK V2: Quiet family); a long one keeps two lines", () => {
   const cut = byId("lookbook");
-  assert.equal(cut.title.font, "script");
   for (const ratio of RATIOS) {
     const short = build({ ratio }, cut).texts[0];
-    assert.equal(short.font, "script");
-    assert.equal(short.tracking, 0);
-    assert.equal(short.text, "Lavanta Yağı");
-    assert.equal(estimateLines(short.text, short.size, "script", 0), 1);
+    assert.deepEqual([short.text, short.font, short.weight, short.tracking], ["Lavanta Yağı", "elegant", "heavy", 0]);
     const longName = "Organik soğuk sıkım lavanta yağı, cam damlalıklı şişe 50 ml";
-    const long = build({ ratio, name: longName }, cut).texts[0];
-    assert.equal(long.text, longName);
-    assert.ok(estimateLines(long.text, long.size, "script", 0) <= 2);
-    assert.deepEqual(specProblems(build({ ratio, name: longName }, cut)), []);
+    const spec = build({ ratio, name: longName }, cut);
+    assert.equal(spec.texts[0].text, longName);
+    assertInBand(spec, ratio);
+    assert.deepEqual(specProblems(spec), []);
   }
-  // The other cuts keep their own families.
-  for (const id of ["signature", "ritim", "detay"])
-    assert.notEqual(build({}, byId(id)).texts[0].font, "script");
+  // Each family in its own face: Playfair capitals (signature), Manrope, Manrope.
+  assert.deepEqual(["signature", "ritim", "detay"].map((id) => build({}, byId(id)).texts[0].font), ["elegant", "modern", "modern"]);
 });
 
-test("Lookbook title sits in the top band of every shape", () => {
-  for (const ratio of RATIOS) {
-    const spec = build({ ratio }, byId("lookbook"));
-    const title = spec.texts[0];
-    assert.ok(title.y < 0.3, `${ratio} ${title.y}`);
-    if (ratio === "9:16") assert.equal(title.y, 0.2);
-    else assert.ok(title.y >= FEED_BAND.top, ratio);
-  }
+test("the hook name sits in the top band of every shape", () => {
+  for (const cut of EDITORIAL_CUTS.filter((c) => !c.needs && c.id !== "karusel"))
+    for (const ratio of RATIOS) {
+      const title = build({ ratio }, cut).texts[0];
+      // (a badge pill above a two-line plate pushes the plate's centre lowest: kargo)
+      assert.ok(title.start === 0 && title.y < 0.42, `${cut.id} ${ratio} ${title.y}`);
+      assert.ok(title.y >= FEED_BAND.top, ratio);
+    }
 });
 
-test("cards scenes carry the warm paper backdrop, other scenes none", () => {
+test("cards scenes stand on the film's cream, photo scenes carry no backdrop", () => {
   for (const ratio of RATIOS) {
     const spec = build({ photos: photos(4), ratio }, byId("lookbook"));
+    assert.ok(spec.scenes.some((sc) => sc.mode === "cards"));
     for (const sc of spec.scenes) {
       if (sc.mode === "cards") {
-        assert.equal(sc.background.top, "#EFE6DA");
-        assert.equal(sc.background.bottom, "#DCCFBF");
+        // LOOK V2 13: flat, from the palette (ivory's paper), not a fixed warm gradient.
+        assert.deepEqual([sc.background.top, sc.background.bottom], ["#F4EFE6", "#F4EFE6"]);
         assert.equal(sc.background.floor, false);
         assert.equal(sc.background.image, "");
-      } else assert.equal(sc.background, undefined);
+      } else if (sc.mode !== "cutout") assert.equal(sc.background, undefined);
     }
     assert.deepEqual(specProblems(spec), []);
   }
@@ -438,45 +443,47 @@ test("text shadow: validator rejects bad values", () => {
   }
 });
 
-test("every editorial text carries the shadow", () => {
-  for (const cut of CLASSIC)
-    for (const ratio of RATIOS) {
-      const spec = build({ ratio }, cut);
-      assert.equal(spec.texts.length, 3, cut.id);
-      // Title 0.5; the end lockup (name and price) sits on bright sky: 1.
-      spec.texts.forEach((t, i) => assert.equal(t.shadow, i === 0 ? 0.5 : 1, cut.id));
-    }
-});
-
-test("the newer cuts' texts carry the shadow; giant strobe letters carry none", () => {
-  // Cuts that need the Sprint 4 native build have their own tests (cuts-integrate.test.mjs).
-  for (const cut of EDITORIAL_CUTS.slice(5).filter((c) => !c.needs)) {
-    const texts = build({}, cut).texts;
-    const plain = texts.filter((t) => !(t.size > 0.2));
-    assert.ok(plain.length >= 1, cut.id);
-    // The end lockup (name + price) carries shadow 1; titles and the cut's notes 0.5.
-    assert.equal(plain.filter((t) => t.lockup).length, cut.end ? 2 : 0, cut.id);
-    plain.forEach((t) => assert.equal(t.shadow, t.lockup ? 1 : 0.5, cut.id));
-    for (const t of texts.filter((t) => t.size > 0.2)) assert.equal(t.shadow, undefined, cut.id);
-  }
+test("no editorial text is thin, tiny, a lockup or under a soft shadow: plates and heavy faces carry the contrast", () => {
+  for (const cut of EDITORIAL_CUTS.filter((c) => !c.needs))
+    for (const ratio of RATIOS)
+      for (const cutouts of [[], ["cutout.png"]]) {
+        const spec = build({ ratio, cutouts, oldPrice: "449 TL", cta: "Hemen sipariş ver" }, cut);
+        assertLookTexts(spec, `${cut.id} ${ratio}`);
+        for (const t of spec.texts) {
+          assert.equal(t.shadow, undefined, `${cut.id} ${t.text}`);
+          assert.notEqual(t.font ?? "system", "system", `${cut.id} ${t.text}`);
+          // Over a picture (no cut-out: no designed ground anywhere) every text is a pill or a plate.
+          if (cutouts.length === 0 && t.end - t.start > 0.1) assert.ok(t.fill, `${cut.id} ${t.text} plain over a photo`);
+        }
+      }
 });
 
 test("karusel never puts the same photo on two cyclic neighbours (pool of 3+)", () => {
   for (const n of [1, 3, 4, 6])
     for (const ai of [AI, [AI[0], null, null], [null, AI[1], AI[2]]]) {
       const spec = build({ photos: photos(n), ai }, cutById("karusel"));
-      const imgs = spec.scenes[0].images;
+      const imgs = spec.scenes.find((x) => x.layout === "carousel")?.images;
       if (!imgs) continue;
       imgs.forEach((u, i) => assert.notEqual(u, imgs[(i + 1) % imgs.length], n + " " + i));
     }
 });
 
-test("karusel and kanit fall back to the signature cut when there is too little material", () => {
-  const sig = build({ photos: photos(1), ai: [] }, SIGNATURE);
-  assert.deepEqual(build({ photos: photos(1), ai: [] }, cutById("karusel")), sig);
-  assert.deepEqual(build({ photos: photos(1), ai: [] }, cutById("kanit")), sig);
-  const one = build({ photos: photos(1), ai: [AI[0], null, null] }, SIGNATURE);
-  assert.deepEqual(build({ photos: photos(1), ai: [AI[0], null, null] }, cutById("kanit")), one);
+test("too little material: with three sources the signature cut stands in, with one or two the cut plays its own one-photo film", () => {
+  // kanit wants two AI shots; one AI shot and two photos are three sources: the photo-led signature cut.
+  const three = { photos: photos(2), ai: [AI[0], null, null] };
+  assert.deepEqual(build(three, cutById("kanit")), build(three, SIGNATURE));
+  // karusel wants three images: two photos and one AI shot are enough.
+  assert.ok(build(three, cutById("karusel")).scenes.some((s) => s.layout === "carousel"));
+  // One photo (LOOK V2 10.1): the cut keeps its own length and tempo and never draws a carousel of one picture.
+  for (const id of ["karusel", "kanit"]) {
+    const one = { photos: photos(1), ai: [] };
+    const spec = build(one, cutById(id));
+    assert.equal(spec.duration, cutDuration(cutById(id)), id);
+    // (no cut-out: the frame kit, the photo as a card on the grounds and once full frame)
+    assert.ok(spec.scenes.every((s) => s.mode === "photo" || s.mode === "cutout"), id);
+    assert.notDeepEqual(spec.scenes, build(one, SIGNATURE).scenes, id);
+    assertOnePhotoFilm(spec, { ...BASE, ...one }, cutById(id), { name: BASE.name, price: BASE.price }, 6, id);
+  }
 });
 
 // Engine fields the cuts can use (carousel, pop, sub, strobe, inset, x, leak colour).
@@ -498,20 +505,19 @@ const ENGINE_CUT = {
   title: { ...SIGNATURE.title, x: 0.64, start: 0, end: 5, animation: "cut", exit: "cut" },
   sub: { font: "editorial", weight: "regular", tracking: 0.04, animation: "cut", exit: "cut", start: 0, end: 5, size: 0.034, x: 0.66 },
   end: undefined,
-  strobe: { at: [8.8, 9.1], size: 0.9, font: "poster", spots: [{ x: 0.28, y: 0.16 }, { x: 0.78, y: 0.82 }] },
+  strobe: { at: [5.8, 6.1], size: 0.9, font: "poster", spots: [{ x: 0.28, y: 0.16 }, { x: 0.78, y: 0.82 }] },
   inset: { start: 0, end: 10, x: 0.17, y: 0.855, width: 0.22, rotation: 0, corner: 0.07, shadow: 0.6 },
 };
 
-test("engine fields: carousel, pop, sub, strobe, inset, x and leak colour build a valid video", () => {
+test("engine fields: carousel, pop, strobe, inset and leak colour build a valid video", () => {
   const ph = photos(2);
-  const spec = build({ photos: ph, cutouts: ["cutout.png"] }, ENGINE_CUT);
-  assert.deepEqual(specProblems(spec), []);
-  const [car, pop] = spec.scenes;
+  const input = { photos: ph, cutouts: ["cutout.png"] };
+  const [car, pop] = shots(input, ENGINE_CUT);
   assert.equal(car.mode, "cards");
   assert.equal(car.layout, "carousel");
   assert.equal(car.images.length, 7);
   assert.deepEqual(car.images.slice(0, 4), [ph[0], AI[0], ph[1], AI[1]]);
-  assert.deepEqual(car.rotations, [-8]);
+  assert.deepEqual(car.rotations, [6]);
   assert.equal(car.step, 60 / 120);
   assert.equal(car.background.top, "#121212");
   assert.equal(pop.mode, "cutout");
@@ -519,34 +525,45 @@ test("engine fields: carousel, pop, sub, strobe, inset, x and leak colour build 
   assert.equal(pop.background.image, AI[0]);
   assert.equal(pop.background.shade, 0);
   assert.deepEqual(pop.keys.map((k) => k.opacity), [0, 1, 0]);
-  assert.equal(spec.shadow, false);
-  assert.equal(spec.leaks[0].color, "#E3262B");
-  assert.deepEqual(spec.insets, [{ uri: ph[0], ...ENGINE_CUT.inset }]);
-  const [title, sub, ...strobes] = spec.texts;
-  assert.equal(title.x, 0.64);
-  assert.ok(sub.text === "349 TL" && sub.y > title.y);
-  assert.equal(sub.x, 0.66);
-  assert.equal(strobes.length, 2);
-  assert.deepEqual(strobes.map((s) => s.text), ["L", "A"]);
-  for (const s of strobes) {
-    assert.equal(s.animation, "cut");
-    assert.ok(Math.abs(s.end - s.start - 1 / 30) < 1e-3);
+  setSprint4Native(true);
+  let spec;
+  try {
+    spec = build(input, ENGINE_CUT);
+  } finally {
+    setSprint4Native(false);
   }
+  assert.deepEqual(specProblems(spec), []);
+  // The video: hook on the stage, the carousel, the price scene cut out of it, the carousel again, the end card.
+  const w = cutWindows(ENGINE_CUT);
+  assert.deepEqual(w, { hook: 1.5, price: [3, 5], landing: 3.25, end: 7.5 });
+  // (the probe's own cut-out shot is pictures in the film: the hook already stands the cut-out on its ground)
+  assert.deepEqual(spec.scenes.map((x) => [x.start, x.mode]), [[0, "cutout"], [1.5, "cards"], [3, "cutout"], [5, "photo"], [5.75, "photo"], [6.75, "photo"], [7.5, "cutout"]]);
+  assert.deepEqual([spec.shadow, spec.shadowStyle], [true, "contact"]);
+  // The leak (1-2 s) crosses the stage hook: left out. The card leaves before the price scene.
+  assert.equal(spec.leaks, undefined);
+  assert.deepEqual(spec.insets, [{ uri: ph[0], ...ENGINE_CUT.inset, end: 3 }]);
+  // No strobe letters (LOOK V2 fix: single giant letters read as a render glitch).
+  assert.equal(spec.texts.filter((t) => t.end - t.start <= 0.1).length, 0);
+  const l = ladderOf(spec, ENGINE_CUT, { name: "Lavanta Yağı", price: "349 TL" });
+  assert.ok(l.hookName.length >= 1 && l.hero && l.endName && l.endPrice);
 });
 
 test("engine fields: fallbacks (no cut-out, no AI shot, no name or price, one photo)", () => {
+  const own = shots({ photos: photos(1) }, ENGINE_CUT);
+  assert.equal(own[1].mode, "photo");
+  assert.equal(own[1].image, AI[0]);
   const noCut = build({ photos: photos(1) }, ENGINE_CUT);
-  assert.equal(noCut.scenes[1].mode, "photo");
-  assert.equal(noCut.scenes[1].image, AI[0]);
+  assert.ok(noCut.scenes.every((x) => x.mode !== "cutout"));
   assert.deepEqual(specProblems(noCut), []);
   const noAi = build({ ai: [null, null, null], photos: photos(1) }, ENGINE_CUT);
   assert.equal(noAi.insets, undefined);
   // One photo and no AI is too little for a carousel: the signature cut stands in.
-  assert.notEqual(noAi.scenes[0].mode, "cards");
+  assert.ok(noAi.scenes.every((x) => x.mode !== "cards"));
   assert.deepEqual(specProblems(noAi), []);
   const bare = build({ name: "", price: "" }, ENGINE_CUT);
   assert.equal(bare.texts.length, 0);
   assert.deepEqual(specProblems(bare), []);
+  // No price: the name on frame 0 and on the end card (plus the strobe letters in the free places).
   const noPrice = build({ price: "" }, ENGINE_CUT);
-  assert.equal(noPrice.texts.length, 3);
+  assert.deepEqual(noPrice.texts.filter((t) => t.end - t.start > 0.1).map((t) => t.text), ["LAVANTA YAĞI", "LAVANTA YAĞI"]);
 });

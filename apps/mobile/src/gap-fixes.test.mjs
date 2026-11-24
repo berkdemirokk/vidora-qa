@@ -10,7 +10,11 @@ import { DICTS } from "./i18n/index.ts";
 import { LANGS } from "./i18n/lang.ts";
 import { setSprint4Native, withLogo } from "./native-gate.ts";
 import { specProblems, textHeight, textWidth } from "./product-templates.ts";
-import { buildEditorialSpec, cutById, renderableCutId, SIGNATURE } from "./recipes/editorial.ts";
+import { buildEditorialSpec as buildRawSpec, cutById, renderableCutId, SIGNATURE } from "./recipes/editorial.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
 import {
   SAMPLE_PRODUCTS,
   isSampleProductCopy,
@@ -90,34 +94,34 @@ test("3a. brand kit: the logo's pixel size is stored with the logo only", () => 
   assert.match(read("../app/batch.tsx"), /logo, kit\?\.logoSize\)/);
 });
 
-test("3b. withLogo checks the logo's real box: a tall logo reaches higher, a wide one stays low", () =>
+test("3b. withLogo checks the logo's real box (top-left): a tall logo reaches lower, a wide one stays high", () =>
   withGate(true, () => {
     const base = build(SIGNATURE);
     const proto = base.texts[0];
-    // One short text in the bottom-left corner, bottom edge at `edge` (frame heights).
+    // One short text in the top-left corner, top edge at `edge` (frame heights).
     const at = (edge) => {
-      const t = { ...proto, text: "AB", size: 0.03, x: 0.12, start: 1, end: 3, y: 0.5 };
+      const t = { ...proto, text: "AB", size: 0.04, fill: "", x: 0.12, start: 1, end: 3, y: 0.5 };
       assert.ok(t.x - textWidth(t) / 2 < 0.1, "inside the narrowest logo's width");
-      return { ...base, texts: [{ ...t, y: edge - textHeight(t, "9:16") / 2 }] };
+      return { ...base, texts: [{ ...t, y: edge + textHeight(t, "9:16") / 2 }] };
     };
     const uri = "file:///brand/logo.png";
     const tall = { width: 100, height: 300 };
     const wide = { width: 400, height: 100 };
-    // 9:16: the square logo's top is 0.838, the tall one's 0.689 (capped at a quarter of the height), the wide one's 0.914.
-    const above = at(0.8);
-    assert.ok(withLogo(above, uri).logo, "square (a kit without a size) is clear");
-    assert.ok(withLogo(above, uri, { width: 512, height: 512 }).logo);
-    assert.equal(withLogo(above, uri, tall).logo, undefined, "tall logo meets the text");
-    const low = at(0.9);
-    assert.equal(withLogo(low, uri).logo, undefined, "square meets the text");
-    assert.ok(withLogo(low, uri, wide).logo, "a wide wordmark stays under it");
+    // 9:16, from 0.08 H down: the square logo ends at 0.142, the tall one at 0.266, the wide one at 0.095.
+    const below = at(0.16);
+    assert.ok(withLogo(below, uri).logo, "square (a kit without a size) is clear");
+    assert.ok(withLogo(below, uri, { width: 512, height: 512 }).logo);
+    assert.equal(withLogo(below, uri, tall).logo, undefined, "tall logo meets the text");
+    const high = at(0.11);
+    assert.equal(withLogo(high, uri).logo, undefined, "square meets the text");
+    assert.ok(withLogo(high, uri, wide).logo, "a wide wordmark ends above it");
     // A broken size falls back to the square box.
     for (const bad of [null, undefined, { width: 0, height: 5 }, { width: 5, height: 0 }]) {
-      assert.ok(withLogo(above, uri, bad).logo);
-      assert.equal(withLogo(low, uri, bad).logo, undefined);
+      assert.ok(withLogo(below, uri, bad).logo);
+      assert.equal(withLogo(high, uri, bad).logo, undefined);
     }
     // The spec's logo entry itself never changes (Swift reads the PNG's own aspect).
-    assert.deepEqual(withLogo(above, uri, wide).logo, { uri, corner: "bl", size: 0.18, opacity: 1 });
+    assert.deepEqual(withLogo(below, uri, wide).logo, { uri, corner: "tl", size: 0.11, opacity: 1 });
   }));
 
 test("4. sample products: a name in each of the seven languages, TL in Turkish and $ elsewhere", () => {
@@ -171,11 +175,12 @@ test("5. a sample link without a cut, or with an unknown one, opens the product'
     // A cut the link names wins.
     assert.equal(startCutId({ sample: p.id, cut: "pop" }), "pop");
   }
-  assert.equal(startCutId({ sample: "canta" }), "signature");
+  assert.equal(startCutId({ sample: "canta" }), "stok");
   assert.equal(startCutId({ sample: "ayakkabi" }), "pop");
-  // kahve's own cut is vitrin (Sprint 4): the 1.2.0 binary draws the signature cut instead.
-  assert.equal(startCutId({ sample: "kahve" }), "signature");
-  withGate(true, () => assert.equal(startCutId({ sample: "kahve" }), "vitrin"));
+  // kahve's own cut is kargo since LOOK V2 (a one-photo product never opens on a grid): the same on every binary.
+  assert.equal(startCutId({ sample: "kahve" }), "kargo");
+  withGate(true, () => assert.equal(startCutId({ sample: "kahve" }), "kargo"));
+  assert.equal(startCutId({ sample: "krem" }), "sakin-luks");
   // sample=1 (lavender, the App Review path) and links without a sample: exactly renderableCutId(cut).
   for (const sample of ["1", undefined, "bilinmeyen"])
     for (const cut of [undefined, "pop", "vitrin", "yok-boyle-kurgu"]) {

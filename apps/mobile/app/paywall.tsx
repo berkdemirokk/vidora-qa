@@ -441,8 +441,10 @@ export default function Paywall() {
           </>
         )
       )}
+      {/* Two fixed rows (wrapping left "Gizlilik" alone on a third line). */}
+      {!subscribed && (
       <View style={styles.links}>
-        {!subscribed && storeAvailable && (
+        {storeAvailable && (
           <FooterLink
             label={
               busy === "restore"
@@ -454,13 +456,14 @@ export default function Paywall() {
             onPress={restore}
           />
         )}
-        {!subscribed && (
-          <FooterLink
-            label={t("Şimdi değil", "Not now")}
-            testID="paywall-notnow"
-            onPress={close}
-          />
-        )}
+        <FooterLink
+          label={t("Şimdi değil", "Not now")}
+          testID="paywall-notnow"
+          onPress={close}
+        />
+      </View>
+      )}
+      <View style={styles.links}>
         <FooterLink
           label={t("İptal ve iade", "Cancel and refunds")}
           accessibilityLabel={t("Abonelik iptal ve iade", "Cancel and refunds")}
@@ -531,39 +534,16 @@ export default function Paywall() {
             <View style={styles.mark} />
           </View>
 
-          {ownVideo || compact ? null : shown ? (
-            // The user's own frame with a visible watermark.
-            <View style={styles.frameBlock}>
-              <View
-                testID="paywall-proof"
-                accessible
-                accessibilityLabel={t(
-                  "Senin videondan bir kare, Vidora filigranlı",
-                  "A frame from your video, with a Vidora watermark",
-                )}
-                style={[styles.frame, { width: Math.round(150 * frameAspect) }]}
-              >
-                <Image
-                  accessible={false}
-                  accessibilityIgnoresInvertColors
-                  source={{ uri: shown }}
-                  resizeMode="cover"
-                  style={StyleSheet.absoluteFill}
-                />
-                <View pointerEvents="none" style={styles.watermark}>
-                  <Text style={styles.watermarkText}>VIDORA</Text>
-                </View>
+          {/* What Pro gives, before any price: the first screen is headline, benefits, plans
+              (QA run 46: the benefits were below the fold). */}
+          <View style={{ gap: Space.s }}>
+            {facts.map((fact) => (
+              <View key={fact} style={styles.fact}>
+                <Icon name="checkmark" size={14} color={Theme.text} />
+                <Text style={[s.muted, { flex: 1 }]}>{fact}</Text>
               </View>
-              <Text style={s.footnote}>
-                {t(
-                  "Senin videondan bir kare. Filigran yalnızca burada görünür; Pro ile kaydettiğin videoda yok.",
-                  "A frame from your own video. The watermark only appears here; videos you save with Pro have none.",
-                )}
-              </Text>
-            </View>
-          ) : (
-            <ProofPair maxHeight={120} />
-          )}
+            ))}
+          </View>
 
           {subscribed ? (
             <Text style={[Type.title, { color: Theme.text }]}>
@@ -793,6 +773,41 @@ export default function Paywall() {
             </View>
           )}
 
+          {/* Under the plans, so both plan rows stay above the footer; large and centred. */}
+          {ownVideo || compact ? null : shown ? (
+            // The user's own frame with a visible watermark.
+            <View style={styles.frameBlock}>
+              <View
+                testID="paywall-proof"
+                accessible
+                accessibilityLabel={t(
+                  "Senin videondan bir kare, Vidora filigranlı",
+                  "A frame from your video, with a Vidora watermark",
+                )}
+                style={[styles.frame, { width: Math.round(150 * frameAspect) }]}
+              >
+                <Image
+                  accessible={false}
+                  accessibilityIgnoresInvertColors
+                  source={{ uri: shown }}
+                  resizeMode="cover"
+                  style={StyleSheet.absoluteFill}
+                />
+                <View pointerEvents="none" style={styles.watermark}>
+                  <Text style={styles.watermarkText}>VIDORA</Text>
+                </View>
+              </View>
+              <Text style={s.footnote}>
+                {t(
+                  "Senin videondan bir kare. Filigran yalnızca burada görünür; Pro ile kaydettiğin videoda yok.",
+                  "A frame from your own video. The watermark only appears here; videos you save with Pro have none.",
+                )}
+              </Text>
+            </View>
+          ) : (
+            <ProofPair maxHeight={200} />
+          )}
+
           <Text style={s.muted}>
             {SINGLE_FLOW
               ? t(
@@ -808,15 +823,6 @@ export default function Paywall() {
                   "The preview is free. Creating and saving a video or an image needs Vidora Pro.",
                 )}
           </Text>
-
-          <View style={{ gap: Space.s }}>
-            {facts.map((fact) => (
-              <View key={fact} style={styles.fact}>
-                <Icon name="checkmark" size={14} color={Theme.text} />
-                <Text style={[s.muted, { flex: 1 }]}>{fact}</Text>
-              </View>
-            ))}
-          </View>
 
           <Text style={styles.legal}>
             {t(

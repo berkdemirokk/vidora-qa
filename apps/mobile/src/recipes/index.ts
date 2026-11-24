@@ -131,16 +131,15 @@ export function variantById(id: string): RecipeVariant | undefined {
 }
 
 /**
- * The Metin fields a mode uses: the editorial video shows name and price, a
- * recipe the fields its texts name; null for the classic templates (all).
+ * The Metin fields a mode uses: the editorial video shows name, price, old price (struck in
+ * every cut when filled) and the call line of its end card; a recipe the fields its texts name;
+ * null for the classic templates (all).
  */
 export function usedTextFields(
   recipe: TemplateRecipe | null | undefined,
   editorial: boolean,
-  /** The editorial cut strikes an old price (fiyat): its field shows too. */
-  strike = false,
 ): RecipeText["field"][] | null {
-  if (editorial) return strike ? ["name", "price", "oldPrice"] : ["name", "price"];
+  if (editorial) return ["name", "price", "oldPrice", "cta"];
   if (!recipe) return null;
   return [...new Set(recipe.texts.map((t) => t.field))];
 }

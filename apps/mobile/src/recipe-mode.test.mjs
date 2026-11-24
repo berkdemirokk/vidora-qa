@@ -172,9 +172,9 @@ test("Hepsini çıkar shapes: every variant builds its own 4:5 and 1:1 layout wi
 });
 // MARK: gaps-ui
 
-test("Metin: editorial shows name and price, a recipe the fields its texts use, classic all", () => {
-  assert.deepEqual(usedTextFields(null, true), ["name", "price"]);
-  assert.deepEqual(usedTextFields(RECIPES[0], true), ["name", "price"]);
+test("Metin: editorial shows name, price, old price and the call line, a recipe the fields its texts use, classic all", () => {
+  assert.deepEqual(usedTextFields(null, true), ["name", "price", "oldPrice", "cta"]);
+  assert.deepEqual(usedTextFields(RECIPES[0], true), ["name", "price", "oldPrice", "cta"]);
   assert.equal(usedTextFields(null, false), null);
   for (const r of RECIPES) {
     const fields = usedTextFields(r, false);

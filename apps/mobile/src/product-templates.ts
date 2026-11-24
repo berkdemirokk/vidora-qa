@@ -94,7 +94,8 @@ export type ProductKey = {
 };
 
 /** "cut" = no entrance or exit fade (alpha 1 from start to end); with a duration of at most 0.1 s, size may reach 1. */
-export type TextAnimation = "rise" | "fade" | "pop" | "slide" | "cut" | "drift";
+/** "stamp" (lands from large, opaque from its first frame) needs the LOOK V2 build: look2("textTiming"). */
+export type TextAnimation = "rise" | "fade" | "pop" | "slide" | "cut" | "drift" | "stamp";
 
 /**
  * Type families for video texts (bundled OFL fonts, with Turkish letters):
@@ -207,7 +208,46 @@ export type ProductText = {
    * may `size` go up to 0.45. Needs the next native build.
    */
   fitWidth?: number;
+  /** Entrance length in seconds (0...1); absent = 0.5. LOOK V2 build: look2("textTiming"). */
+  enter?: number;
+  /** Exit length in seconds (0...2); absent = a third of the text's life. look2("textTiming"). */
+  exitDuration?: number;
+  /** No default drop shadow under a plain text (dark type on a light ground). look2("textTiming"). */
+  noShadow?: boolean;
+  /** With `strike`: the strike is a bar that grows from its left end over this many seconds (0...2). look2("shake"). */
+  strikeIn?: number;
 };
+
+/** A flat shape over the scenes and the inset cards, under the texts (multi-scene videos, at most 12). look2("shapes"). */
+export type ProductShape = {
+  kind: "rect" | "disc";
+  /** Centre as fractions of the frame. */
+  x: number;
+  y: number;
+  /** Fraction of the frame width; a disc's diameter. */
+  width: number;
+  /** Fraction of the frame height (ignored by a disc). */
+  height: number;
+  /** Degrees clockwise. */
+  rotation?: number;
+  /** 0...0.5 of the shorter side. */
+  corner?: number;
+  color: string;
+  /** 0...1; absent = 1. */
+  opacity?: number;
+  start: number;
+  end: number;
+  /** "wipe" grows the width from the left end. */
+  animation: "cut" | "pop" | "stamp" | "wipe";
+  /** Entrance length in seconds (0...1); absent = 0.27. */
+  enter?: number;
+};
+export const MAX_SHAPES = 12;
+const SHAPE_ANIMATIONS: readonly string[] = ["cut", "pop", "stamp", "wipe"];
+
+/** The whole frame jolts vertically for 5/30 s from `t`; `amount` is a fraction of the frame width (at most 0.05). look2("shake"). */
+export type ProductShake = { t: number; amount: number };
+export const MAX_SHAKES = 8;
 
 /**
  * A camera cut. From `t` until the next shot the camera zooms by `zoom`
@@ -269,6 +309,11 @@ export type ProductBackground = {
    * glow and floor still drawn on top. Absent or 0 = the gradient.
    */
   split?: number;
+  /**
+   * 0 < panel < 1 (fraction of the frame height, from the top): a hard horizontal edge, `top`
+   * above it and `bottom` below, no glow. Absent or 0 = the gradient. look2("shapes").
+   */
+  panel?: number;
 };
 
 /** A scene image and where the product stands in the 9:16 frame (fractions). */
@@ -296,14 +341,15 @@ export type SceneTransition = {
    * the new one; flash: hard cut with one white frame (duration ignored);
    * whip: both scenes slide fast along `direction` with motion blur peaking
    * mid-transition (about 0.25 s). Needs the 1.2.0 native build.
+   * fade: a plain cross-dissolve. LOOK V2 build only, look2("fade"): an older binary cuts hard.
    */
-  kind: "cut" | "push" | "wipe" | "zoom" | "blur" | "flash" | "whip";
+  kind: "cut" | "push" | "wipe" | "zoom" | "blur" | "flash" | "whip" | "fade";
   duration: number;
   /** whip only: where the picture travels; default "left" (the new scene enters from the right). */
   direction?: "left" | "right" | "up" | "down";
 };
 
-export const TRANSITION_KINDS: readonly string[] = ["cut", "push", "wipe", "zoom", "blur", "flash", "whip"];
+export const TRANSITION_KINDS: readonly string[] = ["cut", "push", "wipe", "zoom", "blur", "flash", "whip", "fade"];
 export const WHIP_DIRECTIONS: readonly string[] = ["left", "right", "up", "down"];
 
 /** A warm film-burn over the finished frame between `start` and `end` seconds. */
@@ -467,6 +513,8 @@ export type ProductScene = {
    * Texts with `behind` are drawn under the subject. Needs the next native build.
    */
   mask?: string;
+  /** Cut-out scenes: the product may run past the frame's sides, up to 1.5 frame pixels per source pixel. look2("fade"). */
+  bleed?: boolean;
 };
 
 export const MAX_SCENES = 16;
@@ -511,6 +559,10 @@ export type ProductVideoSpec = {
   logo?: ProductLogo;
   /** Multi-scene videos: falling particles over the scenes, under the texts (independent of `sparkles`). Next native build. */
   particles?: ProductParticles;
+  /** Multi-scene videos: flat shapes under the texts (at most 12). look2("shapes"). */
+  shapes?: ProductShape[];
+  /** Multi-scene videos: frame jolts (at most 8). look2("shake"). */
+  shakes?: ProductShake[];
   /** Composite finishing; the renderer uses moderate defaults when absent. */
   look?: ProductLook;
   /** Multi-scene videos: colour grade; absent or all 0 = none. */
@@ -849,7 +901,8 @@ export type TemplateInput = {
 export const LIMITS = {
   minDuration: 8,
   maxDuration: 30,
-  maxTexts: 12,
+  // 24 with the LOOK V2 build; a builder stops at textCap() (6, 12 or 24: native-gate.ts).
+  maxTexts: 24,
   maxTextLength: 60,
   maxSweeps: 6,
   maxSparkles: 80,
@@ -2936,6 +2989,7 @@ const TEXT_ANIMATIONS: readonly TextAnimation[] = [
   "slide",
   "cut",
   "drift",
+  "stamp",
 ];
 const fin = (n: unknown): n is number =>
   typeof n === "number" && Number.isFinite(n);
@@ -3088,7 +3142,11 @@ export function specProblems(spec: ProductVideoSpec): string[] {
       (t.rotation !== undefined && (!fin(t.rotation) || Math.abs(t.rotation) > 90)) ||
       (t.fitWidth !== undefined &&
         (!fin(t.fitWidth) || (t.fitWidth !== 0 && (t.fitWidth < 0.3 || t.fitWidth > 0.96)))) ||
-      (t.behind !== undefined && typeof t.behind !== "boolean")
+      (t.behind !== undefined && typeof t.behind !== "boolean") ||
+      (t.enter !== undefined && (!fin(t.enter) || t.enter < 0 || t.enter > 1)) ||
+      (t.exitDuration !== undefined && (!fin(t.exitDuration) || t.exitDuration < 0 || t.exitDuration > 2)) ||
+      (t.noShadow !== undefined && typeof t.noShadow !== "boolean") ||
+      (t.strikeIn !== undefined && (!fin(t.strikeIn) || t.strikeIn < 0 || t.strikeIn > 2))
     )
       out.push("text " + JSON.stringify(t.text));
   if (spec.texts.some((t) => t.behind) && (spec.scenes?.length ?? 0) > 1)
@@ -3117,6 +3175,8 @@ export function specProblems(spec: ProductVideoSpec): string[] {
   if (spec.insets !== undefined) out.push(...insetProblems(spec.insets, d, !!spec.scenes));
   if (spec.logo !== undefined) out.push(...logoProblems(spec.logo, !!spec.scenes));
   if (spec.particles !== undefined) out.push(...particleProblems(spec.particles, !!spec.scenes));
+  if (spec.shapes !== undefined) out.push(...shapeProblems(spec.shapes, d, !!spec.scenes));
+  if (spec.shakes !== undefined) out.push(...shakeProblems(spec.shakes, d, !!spec.scenes));
   if (
     spec.grade !== undefined &&
     !(
@@ -3198,6 +3258,8 @@ function sceneProblems(scenes: ProductScene[], duration: number, insetUris: stri
     if (sc.shade !== undefined && (!fin(sc.shade) || sc.shade < 0 || sc.shade > 1))
       out.push(n + " shade");
     if (splitBad(sc.background?.split)) out.push(n + " background split");
+    if (splitBad(sc.background?.panel)) out.push(n + " background panel");
+    if (sc.bleed !== undefined && (typeof sc.bleed !== "boolean" || sc.mode !== "cutout")) out.push(n + " bleed");
     for (const c of [sc.background?.top, sc.background?.bottom, sc.background?.glow])
       if (c !== undefined && !HEX.test(c)) out.push(n + " background");
   });
@@ -3251,6 +3313,42 @@ function splitGridProblems(sc: ProductScene, n: string): string[] {
   else if (!num(sc.gridGap, 0, 0.08) || !num(sc.gridCorner, 0, 0.3) || !num(sc.gridStagger, 0, 0.5))
     out.push(n + " grid");
   return out;
+}
+
+function shapeProblems(shapes: ProductShape[], duration: number, multi: boolean): string[] {
+  const bad =
+    !multi ||
+    !Array.isArray(shapes) ||
+    shapes.length > MAX_SHAPES ||
+    shapes.some(
+      (s) =>
+        !s ||
+        (s.kind !== "rect" && s.kind !== "disc") ||
+        ![s.x, s.y, s.width, s.height, s.start, s.end].every(fin) ||
+        s.width <= 0 ||
+        s.width > 2 ||
+        s.height <= 0 ||
+        s.height > 2 ||
+        s.start < 0 ||
+        s.end <= s.start ||
+        s.end > duration ||
+        !HEX.test(s.color) ||
+        !SHAPE_ANIMATIONS.includes(s.animation) ||
+        (s.rotation !== undefined && !fin(s.rotation)) ||
+        (s.corner !== undefined && (!fin(s.corner) || s.corner < 0 || s.corner > 0.5)) ||
+        (s.opacity !== undefined && (!fin(s.opacity) || s.opacity < 0 || s.opacity > 1)) ||
+        (s.enter !== undefined && (!fin(s.enter) || s.enter < 0 || s.enter > 1)),
+    );
+  return bad ? ["shapes"] : [];
+}
+
+function shakeProblems(shakes: ProductShake[], duration: number, multi: boolean): string[] {
+  const bad =
+    !multi ||
+    !Array.isArray(shakes) ||
+    shakes.length > MAX_SHAKES ||
+    shakes.some((s) => !s || !fin(s.t) || s.t < 0 || s.t >= duration || !fin(s.amount) || Math.abs(s.amount) > 0.05);
+  return bad ? ["shakes"] : [];
 }
 
 function logoProblems(logo: ProductLogo, multi: boolean): string[] {

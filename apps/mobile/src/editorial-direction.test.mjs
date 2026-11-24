@@ -7,10 +7,16 @@
 // difference needs a rendered video; this runs on the spec).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EDITORIAL_CUTS, buildEditorialSpec, cutById } from "./recipes/editorial.ts";
-import { estimateLines, ratioLayout, textHalfHeight } from "./recipes/build.ts";
+import { setSprint4Native } from "./native-gate.ts";
+import { EDITORIAL_CUTS, buildEditorialSpec as buildRawSpec, cutById, cutShotScenes, cutWindows } from "./recipes/editorial.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
+import { boxOf } from "./recipes/look.ts";
+import { assertEndCard, assertLookTexts } from "./test-support/look-v2.mjs";
+import { ratioLayout } from "./recipes/build.ts";
 import { specProblems } from "./product-templates.ts";
-import { shotPlacement } from "./cloud-rules.ts";
 
 const AI = ["ai-context.jpg", "ai-hand.jpg", "ai-macro.jpg"];
 const BASE = {
@@ -26,7 +32,13 @@ const BASE = {
 };
 const RATIOS = ["9:16", "4:5", "1:1"];
 const LONG = "Organik soğuk sıkım lavanta yağı, cam damlalıklı şişe 50 ml".slice(0, 60);
-const build = (over = {}, cut) => buildEditorialSpec({ ...BASE, ...over }, cut);
+/** The finished video (LOOK V2: hook, price scene and end card laid over the cut's shots). */
+const video = (over = {}, cut) => buildEditorialSpec({ ...BASE, ...over }, cut);
+/**
+ * This file directs the SHOT LISTS: `build` is the video with the cut's own shots as its scenes,
+ * one per shot (cutShotScenes), which is how they play outside LOOK V2's three windows.
+ */
+const build = (over = {}, cut) => ({ ...video(over, cut), scenes: cutShotScenes({ ...BASE, ...over }, cut) });
 // The karusel is a looping carousel (first frame = last frame by design, WP11 reworks it).
 // The before/after and grid cuts (needs: sprint4) are one still scene each.
 const DIRECTED = EDITORIAL_CUTS.filter((c) => c.id !== "karusel" && !c.needs);
@@ -82,7 +94,9 @@ test("the last shot keeps gliding at 5-10 %/s under the end lockup (a freeze is 
       const last = spec.scenes.at(-1);
       const rate = shotRate(last);
       assert.ok(rate >= 0.05 && rate <= 0.1, `${cut.id} ${ratio} closing ${(rate * 100).toFixed(1)} %/s`);
-      assert.ok(spec.duration - last.start >= 1.4 && spec.duration - last.start <= 1.8, `${cut.id} closes in about 1.6 s`);
+      // (a cut re-authored for LOOK V2 13 ends on the end card's own slot: as long as the card)
+      if (cut.priceAt) assert.equal(last.start, cutWindows(cut).end, `${cut.id} closes on the end card's slot`);
+      else assert.ok(spec.duration - last.start >= 1.4 && spec.duration - last.start <= 1.8, `${cut.id} closes in about 1.6 s`);
     }
 });
 
@@ -136,7 +150,10 @@ test("pacing: median shot 0.8-1.2 s on kanit, kutu, ritim; no shot over 1.8 s; o
   }
   for (const cut of DIRECTED) {
     const l = lens(build({}, cut));
+    // (the price scene's and the end card's own slots of a re-authored cut are as long as those scenes)
+    const slots = cut.priceAt ? [cut.priceAt[0], cutWindows(cut).end] : [];
     l.forEach((len, i) => {
+      if (slots.includes(cut.shots[i].start)) return;
       if (i === 0 || i === l.length - 1) assert.ok(len <= 2, `${cut.id} open/close ${len}`);
       else assert.ok(len <= 1.8, `${cut.id} shot ${i} ${len}`);
     });
@@ -155,7 +172,8 @@ test("no wipe in sakin-luks; vignette is 0.2 at most in every cut and shape", ()
 
 test("doruk: leak strength and saturation down, no negative fade", () => {
   const spec = build({}, cutById("doruk"));
-  assert.ok(spec.leaks.every((l) => l.strength <= 0.65));
+  // (its tinted leaks went with the strobe letters)
+  assert.ok((spec.leaks ?? []).every((l) => !l.color && l.strength <= 0.65));
   assert.ok(spec.grade.saturation <= 0.05);
   assert.ok(spec.grade.fade >= 0);
 });
@@ -172,71 +190,73 @@ test("wide-shot crops leave x = 0.5: the signature context pushes come from the 
 
 // MARK: End lockup
 
-/**
- * Where the product sits in the AI shots after WP1: the placed rect of
- * cloud-rules shotPlacement (one source of truth; a tall product, the
- * tallest case), its top edge on the 9:16 image. A frame shows the image at
- * `scale` x (1.778 / frame height in widths) around the crop point.
- */
-const topOf = (style) => {
-  const p = shotPlacement(style, 0, { width: 400, height: 1000 });
-  return p.y - p.scale / 2;
-};
-const PRODUCT_TOP = { context: topOf("shot-context"), hand: topOf("shot-hand") };
 const FRAME_H = { "9:16": 16 / 9, "4:5": 1.25, "1:1": 1 };
-// Depth keys are camera offsets: the image stays centred (y 0.5).
-const productTopInFrame = (key, ratio, mode, source) =>
-  0.5 + (PRODUCT_TOP[source] - (mode === "depth" ? 0.5 : key.y)) * ((16 / 9) * key.scale) / FRAME_H[ratio];
-const box = (t, layout) => {
-  const lines = estimateLines(t.text, t.size, t.font, t.tracking);
-  const half = textHalfHeight(lines, t.size, false, layout.tall);
-  return { top: t.y - half, bottom: t.y + half, lines };
-};
-
-test("end lockup: title-size name over a small price line, readable cap height, ends with the video", () => {
-  for (const cut of EDITORIAL_CUTS.filter((c) => c.end))
+test("end card: name, price and call line, readable, built in 0.6 s and then still, to the last frame (every cut and shape)", () => {
+  for (const cut of EDITORIAL_CUTS.filter((c) => !c.needs))
     for (const ratio of RATIOS) {
-      const spec = build({ ratio }, cut);
-      const [name, price] = spec.texts.filter((t) => t.end === spec.duration && !(t.size > 0.2));
-      assert.equal(name.text, "Lavanta Yağı", `${cut.id} ${ratio}`);
-      assert.equal(price.text, "349 TL");
-      // The WP3 cap height holds for names up to 20 characters (longer ones wrap to two lines and shrink).
-      const mid = build({ ratio, name: "Organik Lavanta Yağı" }, cut).texts.find((t) => t.end === spec.duration && !(t.size > 0.2));
-      assert.ok((mid.size * 0.7) / FRAME_H[ratio] >= 0.04, `${cut.id} ${ratio} 20-character cap height`);
+      const tag = `${cut.id} ${ratio}`;
+      const spec = video({ ratio, cutouts: ["cutout.png"], cta: "Hemen sipariş ver" }, cut);
+      assert.deepEqual(specProblems(spec), [], tag);
+      assertLookTexts(spec, tag);
+      assertEndCard(spec, cut, true, tag);
+      const e0 = cutWindows(cut).end;
+      const end = spec.texts.filter((t) => t.start >= e0 - 1e-6);
+      const [name, price, cta] = ["Lavanta Yağı", "349 TL", "Hemen sipariş ver"].map((x) =>
+        end.find((t) => t.text.toLocaleUpperCase("tr") === x.toLocaleUpperCase("tr")),
+      );
+      assert.ok(name && price && cta, `${tag} name, price and call line`);
       // Cap height (about 0.7 of the size, a width fraction) in frame heights.
-      const cap = (name.size * 0.7 * 1) / FRAME_H[ratio];
-      assert.ok(cap >= 0.04, `${cut.id} ${ratio} cap height ${(cap * 100).toFixed(1)} %`);
-      assert.ok(price.size >= 0.037 && price.size <= name.size * 0.5 && price.y > name.y, `${cut.id} ${ratio} price line: readable (>= 40 px at 1080), at most half the name`);
-      // On screen for at least 1.2 s of the closing shot.
-      assert.ok(spec.duration - name.start >= 1.2, `${cut.id} lockup length`);
+      const cap = (name.size * 0.7) / FRAME_H[ratio];
+      assert.ok(cap >= 0.03, `${tag} cap height ${(cap * 100).toFixed(1)} %`);
+      assert.ok(price.size >= 0.07, `${tag} price ${price.size}`);
+      // Name +0, price +0.15, call line +0.4: the last entrance; the product has settled by +0.6.
+      assert.deepEqual([name.start, price.start, cta.start].map((t) => Math.round((t - e0) * 100) / 100), [0, 0.15, 0.4], tag);
+      const card = spec.scenes.at(-1);
+      assert.equal(card.mode, "cutout", tag);
+      assert.ok(card.keys.at(-1).t <= 0.6, `${tag} still after ${card.keys.at(-1).t} s`);
+      assert.ok(spec.duration - e0 >= 2.5 && spec.duration - e0 <= 3 + 1e-9, `${tag} ${spec.duration - e0} s long`);
+      // The call pill's bottom edge stays above the platform's caption zone.
+      const cb = boxOf(cta, ratioLayout(ratio));
+      assert.ok(cta.y + cb.h / 2 <= (ratio === "9:16" ? 0.78 : 0.92) + 2e-3, `${tag} call pill bottom`);
     }
 });
 
-test("end lockup: in the top band, name and price do not overlap, clear of the product at both ends of the closing glide (all shapes, long Turkish names)", () => {
-  for (const cut of EDITORIAL_CUTS.filter((c) => c.end))
-    for (const ratio of RATIOS)
-      for (const name of ["Lavanta Yağı", LONG, "Çok Uzun Bir Lavanta Yağı Hediye Seti Özel Üretim Şişe"]) {
-        const spec = build({ ratio, name, price: "1.249,90 TL" }, cut);
-        assert.deepEqual(specProblems(spec), [], `${cut.id} ${ratio}`);
-        const layout = ratioLayout(ratio);
-        const [n, p] = spec.texts.filter((t) => t.end === spec.duration && !(t.size > 0.2));
-        const nb = box(n, layout),
-          pb = box(p, layout);
-        const tag = `${cut.id} ${ratio} "${name.slice(0, 12)}"`;
-        assert.ok(nb.lines <= 2 && pb.lines === 1, tag);
-        assert.ok(nb.bottom <= pb.top + 1e-9, `${tag} name over price`);
-        assert.ok(nb.top >= layout.top - 1e-9 && pb.bottom <= layout.bottom, `${tag} inside the band`);
-        // Top band: the lower half of the frame stays with the product.
-        assert.ok(pb.bottom <= 0.36, `${tag} lockup bottom ${pb.bottom.toFixed(3)}`);
-        // The closing AI shot leaves the band empty at both ends of its glide.
-        const last = spec.scenes.at(-1);
-        assert.ok(["context", "hand"].includes(kind(last.image)), tag);
-        for (const k of [last.keys[0], last.keys.at(-1)])
-          assert.ok(
-            productTopInFrame(k, ratio, last.mode, kind(last.image)) - pb.bottom >= 0.02,
-            `${tag} product top ${productTopInFrame(k, ratio, last.mode, kind(last.image)).toFixed(3)} vs lockup ${pb.bottom.toFixed(3)}`,
-          );
-      }
+test("end card: the texts clear each other and the product's box (all shapes, long Turkish names, both binaries' text caps)", () => {
+  for (const s4 of [false, true]) {
+    setSprint4Native(s4);
+    try {
+      for (const cut of EDITORIAL_CUTS.filter((c) => !c.needs || s4))
+        for (const ratio of RATIOS)
+          for (const name of ["Lavanta Yağı", LONG, "Çok Uzun Bir Lavanta Yağı Hediye Seti Özel Üretim Şişe"]) {
+            const spec = video({ ratio, name, price: "1.249,90 TL", oldPrice: "1.499,90 TL", cutouts: ["cutout.png"], cta: "Hemen sipariş ver" }, cut);
+            const tag = `${cut.id} ${ratio} s4=${s4} "${name.slice(0, 12)}"`;
+            assert.deepEqual(specProblems(spec), [], tag);
+            const layout = ratioLayout(ratio);
+            const e0 = cutWindows(cut).end;
+            const boxes = spec.texts
+              .filter((t) => t.start >= e0 - 1e-6)
+              .map((t) => {
+                const b = boxOf(t, layout), x = t.x ?? 0.5;
+                return { text: t.text, x0: x - b.w / 2, x1: x + b.w / 2, y0: t.y - b.h / 2, y1: t.y + b.h / 2, lines: b.lines };
+              });
+            assert.ok(boxes.length >= 3, tag);
+            for (const b of boxes) assert.ok(b.lines <= 2, `${tag} ${b.text}`);
+            boxes.forEach((a, i) =>
+              boxes.slice(i + 1).forEach((b) => {
+                const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+                assert.ok(ox <= 0.01 || oy <= 0.004, `${tag}: "${a.text}" on "${b.text}"`);
+              }),
+            );
+            // The product's rest box (its last key) meets no text.
+            const k = spec.scenes.at(-1).keys.at(-1);
+            for (const b of boxes)
+              assert.ok(b.y1 <= k.y - k.scale / 2 + 2e-3 || b.y0 >= k.y + k.scale / 2 - 2e-3, `${tag}: "${b.text}" on the product`);
+            assert.ok(k.scale >= 0.12, `${tag} product ${k.scale}`);
+          }
+    } finally {
+      setSprint4Native(false);
+    }
+  }
 });
 
 // MARK: Distinct frames, move variety, climax

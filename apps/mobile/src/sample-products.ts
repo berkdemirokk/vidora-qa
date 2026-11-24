@@ -10,8 +10,9 @@
  */
 import { translate } from "./i18n/index.ts";
 import { baseLang, LANGS, type Lang } from "./i18n/lang.ts";
-import type { CategoryId } from "./product-catalog.ts";
+import { standsUpright, type CategoryId } from "./product-catalog.ts";
 import { SAMPLE_NAMES } from "./sample-product-names.ts";
+import type { RawBands } from "./recipes/look.ts";
 
 export type SampleProduct = {
   id: string;
@@ -23,7 +24,42 @@ export type SampleProduct = {
   cut: string;
   /** Pixel size and mean brightness (0...1) of its bundled cut-out PNG. */
   cutout: { width: number; height: number; brightness: number };
+  /** Pixel size of its main photo (assets/samples/<id>.jpg): the stage films cap their zoom by it. */
+  photo: { width: number; height: number };
+  /**
+   * The cut-out's six raw colours (luma bands 0-5, 5-25, 40-60, 75-95, 95-100 % and the saturated
+   * cluster), measured with docs/look-v2/tools/palette_bands.py: the film's palette (palFromBands).
+   */
+  look: RawBands;
+  /**
+   * The cut-out cannot stand on a ground (the candle's glass shows its blue backdrop, the ring's mask
+   * is ragged and small): the product plays as a photo card (EditorialInput.card). The pixel size of
+   * the card's picture, its tight crop (assets/samples/<id>-2.jpg).
+   */
+  card?: { width: number; height: number };
 };
+
+/** Pixel size of the lavender sample's cut-out (assets/sample-product-cutout.png). */
+export const LAVENDER_CUTOUT = { width: 484, height: 1224 } as const;
+/** Pixel size of every bundled editorial picture (assets/editorial: seller photos and AI shots). */
+export const EDITORIAL_PHOTO = { width: 768, height: 1344 } as const;
+
+/**
+ * The editorial builder's `sizes` and `independent` for a sample product's three files: the main
+ * photo, and two crops of it that are no pictures of their own.
+ */
+export const sampleSources = (product: SampleProduct) => ({
+  independent: 1,
+  stands: standsUpright(product.category),
+  ...(product.card ? { card: true } : {}),
+  sizes: {
+    photos: [product.photo, product.card ?? null, null],
+    cutout: { width: product.cutout.width, height: product.cutout.height },
+  },
+});
+
+/** The same six colours of the lavender sample's cut-out (assets/sample-product-cutout.png). */
+export const LAVENDER_LOOK: RawBands = ["#140A07", "#33180B", "#763908", "#815A43", "#C4C1D2", "#883F00"];
 
 export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
   {
@@ -32,8 +68,10 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     price: { tr: "1.249 TL", en: "$39" },
     oldPrice: { tr: "1.499 TL", en: "$49" },
     category: "fashion",
-    cut: "signature",
+    cut: "stok",
     cutout: { width: 798, height: 574, brightness: 0.664 },
+    photo: { width: 1280, height: 1600 },
+    look: ["#381207", "#5D230E", "#9B4F2E", "#C48262", "#D0AB97", "#C1683D"],
   },
   {
     id: "ayakkabi",
@@ -43,6 +81,8 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     category: "fashion",
     cut: "pop",
     cutout: { width: 910, height: 625, brightness: 0.839 },
+    photo: { width: 1280, height: 1600 },
+    look: ["#3C0101", "#760405", "#C4090A", "#C52D25", "#E05854", "#E00D0E"],
   },
   {
     id: "krem",
@@ -50,8 +90,10 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     price: { tr: "349 TL", en: "$19" },
     oldPrice: { tr: "449 TL", en: "$25" },
     category: "cosmetics",
-    cut: "karusel",
+    cut: "sakin-luks",
     cutout: { width: 766, height: 485, brightness: 0.692 },
+    photo: { width: 1280, height: 1600 },
+    look: ["#4C1B01", "#A36220", "#DE994D", "#ECD8B1", "#F3EEE0", "#F0B261"],
   },
   {
     id: "kahve",
@@ -59,8 +101,10 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     price: { tr: "279 TL", en: "$15" },
     oldPrice: { tr: "329 TL", en: "$18" },
     category: "food",
-    cut: "vitrin",
+    cut: "kargo",
     cutout: { width: 536, height: 821, brightness: 0.825 },
+    photo: { width: 1280, height: 1600 },
+    look: ["#65492B", "#8B6B49", "#F0D8B1", "#F4E0BC", "#F7E8CB", "#F3DDB6"],
   },
   {
     id: "taki",
@@ -68,8 +112,11 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     price: { tr: "649 TL", en: "$24" },
     oldPrice: { tr: "799 TL", en: "$30" },
     category: "jewellery",
-    cut: "sakin-luks",
+    cut: "signature",
     cutout: { width: 526, height: 450, brightness: 0.867 },
+    photo: { width: 1100, height: 1375 },
+    card: { width: 720, height: 900 },
+    look: ["#0D0802", "#3D301D", "#B8AB8D", "#D9CDAE", "#E4E0CE", "#D0C1A0"],
   },
   {
     id: "mum",
@@ -79,6 +126,9 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     category: "home",
     cut: "detay",
     cutout: { width: 770, height: 844, brightness: 0.575 },
+    photo: { width: 1280, height: 1600 },
+    card: { width: 1024, height: 1280 },
+    look: ["#425154", "#677477", "#8A9BA5", "#B4C3C9", "#C6D4D8", "#93ADB9"],
   },
 ];
 

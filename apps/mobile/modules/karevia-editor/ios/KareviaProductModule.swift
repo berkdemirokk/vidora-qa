@@ -170,6 +170,14 @@ struct ProductTextSpec: Record {
   @Field var rotation: Double = 0
   /// > 0: one line, shrunk until it is at most this fraction of the frame width (0.3...0.96).
   @Field var fitWidth: Double = 0
+  /// LOOK V2 "textTiming": entrance length in seconds (0...1); 0.5 = as before.
+  @Field var enter: Double = 0.5
+  /// LOOK V2 "textTiming": exit length in seconds (0...2); 0 = a third of the text's life (0.15...0.4), as before.
+  @Field var exitDuration: Double = 0
+  /// LOOK V2 "textTiming": no default drop shadow under a plain text (dark type on a light ground).
+  @Field var noShadow: Bool = false
+  /// LOOK V2 "shake": > 0 with `strike`: the strike is a bar that grows from its left end over this many seconds (one-line texts).
+  @Field var strikeIn: Double = 0
 }
 
 struct ProductBackgroundSpec: Record {
@@ -191,6 +199,9 @@ struct ProductBackgroundSpec: Record {
   /// 0 < split < 1: hard two-colour split instead of the gradient; `top` fills
   /// x < split * width, `bottom` the rest. 0 = the top-to-bottom gradient.
   @Field var split: Double = 0
+  /// LOOK V2 "shapes": 0 < panel < 1: hard horizontal edge instead of the gradient; `top` fills
+  /// y < panel * height (from the top), `bottom` the rest; no glow. 0 = as before.
+  @Field var panel: Double = 0
 }
 
 struct ProductCameraSpec: Record {
@@ -350,6 +361,39 @@ struct ProductSceneSpec: Record {
   @Field var gridGap: Double = 0.02
   @Field var gridCorner: Double = 0.05
   @Field var gridStagger: Double = 0
+  /// LOOK V2 "fade": cut-out scenes only: the product may run past the frame's sides (no 0.9 W fit),
+  /// up to 1.5 frame pixels per source pixel.
+  @Field var bleed: Bool = false
+}
+
+/// LOOK V2 "shapes": a flat shape over the finished scene and the inset cards, under the texts.
+/// `kind` "rect" or "disc"; `x`/`y` the centre and `width` as fractions of the frame, `height` a
+/// fraction of the frame height (a disc uses `width` for both); `rotation` degrees clockwise;
+/// `corner` 0...0.5 of the shorter side; `animation` "cut", "pop", "stamp" or "wipe" (grows from
+/// its left end) over `enter` seconds.
+struct ProductShapeSpec: Record {
+  init() {}
+  @Field var kind: String = "rect"
+  @Field var x: Double = 0.5
+  @Field var y: Double = 0.5
+  @Field var width: Double = 0.5
+  @Field var height: Double = 0.1
+  @Field var rotation: Double = 0
+  @Field var corner: Double = 0
+  @Field var color: String = "#FFFFFF"
+  @Field var opacity: Double = 1
+  @Field var start: Double = 0
+  @Field var end: Double = 0
+  @Field var animation: String = "cut"
+  @Field var enter: Double = 0.27
+}
+
+/// LOOK V2 "shake": the whole frame (not the watermark) jolts vertically for 5/30 s from `t`;
+/// `amount` is the first offset as a fraction of the frame width (0...0.05).
+struct ProductShakeSpec: Record {
+  init() {}
+  @Field var t: Double = 0
+  @Field var amount: Double = 0.015
 }
 
 /// A brand logo over the finished frame (multi-scene videos): `corner` "tl" | "tr" | "bl" | "br",
@@ -416,6 +460,12 @@ struct ProductVideoSpec: Record {
   @Field var logo: ProductLogoSpec? = nil
   /// Multi-scene videos only: falling particles over the scenes, under the texts; nil = none.
   @Field var particles: ProductParticleSpec? = nil
+  /// LOOK V2 "shapes": multi-scene videos only: flat shapes under the texts (at most 12).
+  @Field var shapes: [ProductShapeSpec] = []
+  /// LOOK V2 "shake": multi-scene videos only: frame jolts (at most 8).
+  @Field var shakes: [ProductShakeSpec] = []
+  /// LOOK V2 "fade": set by sceneSpec from the scene's `bleed`; not read from JS.
+  @Field var bleed: Bool = false
 }
 
 // MARK: - One render at a time
@@ -689,6 +739,18 @@ public class KareviaProductModule: Module {
       return result
     }
 
+    /// LOOK V2 "palette": the six raw colours of a cut-out PNG (luma bands 0-5, 5-25, 40-60, 75-95,
+    /// 95-100 % and the saturated cluster) as "#RRGGBB"; JS makes the film's palette from them.
+    AsyncFunction("productPalette") { (source: URL) async throws -> [String] in
+      guard source.isFileURL else {
+        throw ProductFailure.invalid("Only local files are supported.")
+      }
+      let work = Task.detached(priority: .userInitiated) { () throws -> [String] in
+        try ProductRenderer.productPalette(source)
+      }
+      return try await work.value
+    }
+
     AsyncFunction("render") { (spec: ProductVideoSpec, dest: URL) async throws -> String in
       try self.renderState.begin()
       defer { self.renderState.end() }
@@ -740,6 +802,11 @@ public class KareviaProductModule: Module {
     /// (and accept 12 texts, 4 insets); JS gates those opt-ins on it.
     Function("sprint4Features") { () -> Bool in
       return true
+    }
+
+    /// LOOK V2 additions this build draws; JS gates each on its name.
+    Function("look2Features") { () -> [String] in
+      return ["textTiming", "shapes", "shake", "palette", "fade"]
     }
 
     /// Short ad copy from Apple's on-device model (iOS 26, Apple Intelligence).
@@ -1982,6 +2049,9 @@ private struct PreparedText {
   let spec: ProductTextSpec
   /// Lockup texts: the same text in dark ink, for light backdrops.
   var alt: CGImage? = nil
+  /// LOOK V2 "shake": a text with `strikeIn`: the strike bar's full width and thickness in pixels; 0 = none.
+  var strikeWidth: CGFloat = 0
+  var strikeThick: CGFloat = 0
 }
 
 private struct ProductPose {
@@ -2617,7 +2687,7 @@ private enum ProductRenderer {
       }
       last = key.t
     }
-    guard spec.texts.count <= 12, spec.sweeps.count <= 6, (spec.sparkles?.count ?? 0) <= 80 else {
+    guard spec.texts.count <= 24, spec.sweeps.count <= 6, (spec.sparkles?.count ?? 0) <= 80 else {
       throw ProductFailure.invalid("The template has too many elements.")
     }
     for text in spec.texts {
@@ -2628,6 +2698,12 @@ private enum ProductRenderer {
             text.x.isFinite, text.x >= 0, text.x <= 1,
             text.rotation.isFinite, abs(text.rotation) <= 90,
             text.fitWidth.isFinite, text.fitWidth == 0 || (0.3...0.96).contains(text.fitWidth) else {
+        throw ProductFailure.invalid("A text in the template is invalid.")
+      }
+      // LOOK V2 timing fields.
+      guard text.enter.isFinite, text.enter >= 0, text.enter <= 1,
+            text.exitDuration.isFinite, text.exitDuration >= 0, text.exitDuration <= 2,
+            text.strikeIn.isFinite, text.strikeIn >= 0, text.strikeIn <= 2 else {
         throw ProductFailure.invalid("A text in the template is invalid.")
       }
     }
@@ -2807,7 +2883,16 @@ private enum ProductRenderer {
       }
       return
     }
-    if bg.split.isFinite && bg.split > 0 && bg.split < 1 {
+    // LOOK V2 "shapes": a horizontal two-colour ground.
+    let panelOn: Bool = bg.panel.isFinite && bg.panel > 0 && bg.panel < 1
+    if panelOn {
+      // "top" above the edge, "bottom" below it. CoreGraphics is bottom-up: the lower part starts at y = 0.
+      let lower: CGFloat = (size.height * CGFloat(1 - bg.panel)).rounded()
+      ctx.setFillColor(color(bg.top))
+      ctx.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
+      ctx.setFillColor(color(bg.bottom))
+      ctx.fill(CGRect(x: 0, y: 0, width: size.width, height: lower))
+    } else if bg.split.isFinite && bg.split > 0 && bg.split < 1 {
       // Hard two-colour split, no gradient: "top" left of the edge, "bottom" right of it.
       let edge = (size.width * CGFloat(bg.split)).rounded()
       ctx.setFillColor(color(bg.bottom))
@@ -2830,7 +2915,8 @@ private enum ProductRenderer {
       ctx.setFillColor(color("#FFFFFF", alpha: 0.06))
       ctx.fill(CGRect(x: 0, y: horizon - 1, width: size.width, height: 2))
     }
-    if let glow = CGGradient(
+    // (a panel ground stays flat: a glow would smear the edge)
+    if !panelOn, let glow = CGGradient(
       colorsSpace: space,
       colors: [color(bg.glow, alpha: 0.85), color(bg.glow, alpha: 0)] as CFArray,
       locations: [0, 1]) {
@@ -2911,7 +2997,9 @@ private enum ProductRenderer {
       .paragraphStyle: paragraph,
       .kern: fontSize * CGFloat(metrics.kern + tracking),
     ]
-    if text.strike {
+    // LOOK V2 "shake": with `strikeIn` the strike is drawn per frame as a growing bar (drawStrikeBar).
+    let drawOnStrike: Bool = text.strike && text.strikeIn.isFinite && text.strikeIn > 0
+    if text.strike && !drawOnStrike {
       // Old price: a thick line through every line of the text, in its colour.
       attributes[.strikethroughStyle] = NSUnderlineStyle.thick.rawValue
       attributes[.strikethroughColor] = UIColor(cgColor: color(inkColor))
@@ -2960,7 +3048,7 @@ private enum ProductRenderer {
         let pill = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: min(size.height / 2, fontSize))
         cg.addPath(pill.cgPath)
         cg.fillPath()
-      } else if !softShadow && ink == nil {
+      } else if !softShadow && ink == nil && !text.noShadow {
         // Soft shadow so plain text stays readable on bright backgrounds.
         cg.setShadow(offset: CGSize(width: 0, height: fontSize * 0.04), blur: fontSize * 0.25,
                      color: color("#000000", alpha: 0.35))
@@ -2969,7 +3057,151 @@ private enum ProductRenderer {
                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
     }
     guard let cg = image.cgImage else { return nil }
-    return PreparedText(image: cg, size: size, spec: text)
+    var prepared = PreparedText(image: cg, size: size, spec: text)
+    if drawOnStrike {
+      prepared.strikeWidth = bounds.width * 1.06
+      prepared.strikeThick = max(1, fontSize * 0.1)
+    }
+    return prepared
+  }
+
+  /// LOOK V2 "shake": the strike of a text with `strikeIn`: a bar in the text's colour through the text's
+  /// centre, growing from its left end over `strikeIn` seconds from the text's start. Top-left space;
+  /// `center`, `alpha` and `scale` are the text's own for this frame, so the bar moves and turns with it.
+  static func drawStrikeBar(_ text: PreparedText, center: CGPoint, alpha: CGFloat, scale: CGFloat, t: Double, ctx: CGContext) {
+    guard text.strikeWidth > 0, text.strikeThick > 0 else { return }
+    let length: Double = max(1.0 / 60, text.spec.strikeIn)
+    let grown: CGFloat = CGFloat(ease("out", (t - text.spec.start) / length))
+    let full: CGFloat = text.strikeWidth * scale
+    let thick: CGFloat = text.strikeThick * scale
+    guard grown > 0.001, alpha > 0.005 else { return }
+    ctx.saveGState()
+    ctx.translateBy(x: center.x, y: center.y)
+    ctx.rotate(by: CGFloat(text.spec.rotation) * CGFloat.pi / 180)
+    ctx.setFillColor(color(text.spec.color, alpha: alpha))
+    ctx.fill(CGRect(x: -full / 2, y: -thick / 2, width: full * grown, height: thick))
+    ctx.restoreGState()
+  }
+
+  /// LOOK V2 "shapes": one flat shape at `t` (top-left space).
+  static func drawShape(_ shape: ProductShapeSpec, t: Double, size: CGSize, ctx: CGContext) {
+    let disc: Bool = shape.kind == "disc"
+    let w: CGFloat = CGFloat(shape.width) * size.width
+    let h: CGFloat = disc ? w : CGFloat(shape.height) * size.height
+    guard w > 0.5, h > 0.5 else { return }
+    let length: Double = max(1.0 / 60, min(1, shape.enter))
+    let u: Double = max(0, min(1, (t - shape.start) / length))
+    var alpha: CGFloat = CGFloat(max(0, min(1, shape.opacity)))
+    var scale: CGFloat = 1
+    var grown: CGFloat = 1
+    switch shape.animation {
+    case "pop":
+      alpha *= CGFloat(min(1, u * 2.5))
+      scale = CGFloat(0.6 + 0.4 * ease("back", u))
+    case "stamp":
+      scale = CGFloat(1.75 - 0.75 * u * u * u)
+    case "wipe":
+      grown = CGFloat(ease("out", u))
+    default: break
+    }
+    guard alpha > 0.005, grown > 0.001 else { return }
+    let rect = CGRect(x: -w / 2, y: -h / 2, width: w * grown, height: h)
+    let shorter: CGFloat = min(rect.width, rect.height)
+    let radius: CGFloat = disc ? shorter / 2 : shorter * CGFloat(max(0, min(0.5, shape.corner)))
+    ctx.saveGState()
+    ctx.translateBy(x: CGFloat(shape.x) * size.width, y: CGFloat(shape.y) * size.height)
+    ctx.rotate(by: CGFloat(shape.rotation) * CGFloat.pi / 180)
+    ctx.scaleBy(x: scale, y: scale)
+    ctx.setFillColor(color(shape.color, alpha: alpha))
+    ctx.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+    ctx.fillPath()
+    ctx.restoreGState()
+  }
+
+  /// LOOK V2 "shake": the frame's vertical offset at `t` as a fraction of the frame width: five steps
+  /// of 1/30 s after each hit, the first `amount`, then back and forth to rest.
+  static func shakeOffset(_ shakes: [ProductShakeSpec], t: Double) -> Double {
+    let steps: [Double] = [1, -0.62, 0.38, -0.19, 0]
+    for shake in shakes {
+      let since: Double = t - shake.t
+      guard since >= -1e-6, since < 5.0 / 30 else { continue }
+      let index: Int = Int((since * 30 + 1e-6).rounded(.down))
+      guard index >= 0, index < steps.count else { continue }
+      return shake.amount * steps[index]
+    }
+    return 0
+  }
+
+  /// LOOK V2 "palette": six raw colours of a cut-out, as docs/look-v2/tools/palette_bands.py measures
+  /// them: the image drawn into 64 x 64, the pixels with alpha 250 or more sorted by Rec. 709 luma, the
+  /// means of the bands 0-5, 5-25, 40-60, 75-95 and 95-100 %, and the mean of the 15 % most saturated
+  /// (S x V) among the brightest 40 %.
+  static func productPalette(_ source: URL) throws -> [String] {
+    guard let ui = UIImage(contentsOfFile: source.path), let image = ui.cgImage else {
+      throw ProductFailure.coded("product-unreadable", "The product image could not be read.")
+    }
+    let n: Int = 64
+    var raw = [UInt8](repeating: 0, count: n * n * 4)
+    let drawn: Bool = raw.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) -> Bool in
+      guard let ctx = CGContext(
+        data: buffer.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+      ctx.interpolationQuality = .medium
+      ctx.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
+      return true
+    }
+    guard drawn else { throw ProductFailure.unavailable }
+    struct Sample {
+      let luma: Double
+      let r: Double
+      let g: Double
+      let b: Double
+    }
+    var samples: [Sample] = []
+    samples.reserveCapacity(n * n)
+    for i in 0..<(n * n) {
+      let a: Double = Double(raw[i * 4 + 3])
+      guard a >= 250 else { continue }
+      // Premultiplied bytes back to straight colour.
+      let r: Double = min(255, Double(raw[i * 4]) * 255 / a)
+      let g: Double = min(255, Double(raw[i * 4 + 1]) * 255 / a)
+      let b: Double = min(255, Double(raw[i * 4 + 2]) * 255 / a)
+      samples.append(Sample(luma: 0.2126 * r + 0.7152 * g + 0.0722 * b, r: r, g: g, b: b))
+    }
+    guard !samples.isEmpty else {
+      throw ProductFailure.coded("product-unreadable", "The product image has no opaque pixels.")
+    }
+    samples.sort { (first: Sample, second: Sample) -> Bool in first.luma < second.luma }
+    let count: Int = samples.count
+    func mean(_ list: ArraySlice<Sample>) -> String {
+      var r: Double = 0
+      var g: Double = 0
+      var b: Double = 0
+      for sample in list {
+        r += sample.r
+        g += sample.g
+        b += sample.b
+      }
+      let k: Double = Double(max(1, list.count))
+      return String(format: "#%02X%02X%02X", Int((r / k).rounded()), Int((g / k).rounded()), Int((b / k).rounded()))
+    }
+    func band(_ from: Double, _ to: Double) -> String {
+      let lo: Int = min(count - 1, Int(from * Double(count)))
+      let hi: Int = min(count, max(lo + 1, Int(to * Double(count))))
+      return mean(samples[lo..<hi])
+    }
+    func saturation(_ sample: Sample) -> Double {
+      let hi: Double = max(sample.r, max(sample.g, sample.b))
+      let lo: Double = min(sample.r, min(sample.g, sample.b))
+      return (hi - lo) / max(hi, 1) * (hi / 255)
+    }
+    let upperStart: Int = min(count - 1, Int(0.6 * Double(count)))
+    var upper: [Sample] = Array(samples[upperStart..<count])
+    upper.sort { (first: Sample, second: Sample) -> Bool in saturation(first) < saturation(second) }
+    let keep: Int = max(1, upper.count * 15 / 100)
+    let vivid: String = mean(upper[(upper.count - keep)..<upper.count])
+    return [band(0, 0.05), band(0.05, 0.25), band(0.4, 0.6), band(0.75, 0.95), band(0.95, 1), vivid]
   }
 
   static func watermarkImage(frame: CGSize) -> PreparedText? {
@@ -3041,7 +3273,8 @@ private enum ProductRenderer {
     } else {
       guard t >= spec.start, t <= spec.end else { return nil }
     }
-    let inDuration = 0.5
+    // LOOK V2 "textTiming": `enter` seconds (0.5 unless the spec says otherwise).
+    let inDuration: Double = max(1.0 / 60, min(1, spec.enter.isFinite ? spec.enter : 0.5))
     let u = min(1, (t - spec.start) / inDuration)
     var alpha = ease("out", u)
     // "cut": no entrance fade (a 1-frame text would never show).
@@ -3053,6 +3286,10 @@ private enum ProductRenderer {
       alpha *= min(1, u * 2.5)
       scale = 0.6 + 0.4 * ease("back", u)
     case "slide": dx = (ease("out", u) - 1) * 0.12
+    case "stamp":
+      // LOOK V2 "textTiming": lands from large, accelerating; opaque from the first frame.
+      alpha = 1
+      scale = 1.75 - 0.75 * u * u * u
     case "drift":
       // Slow constant slide across the text's whole life (cover title passing behind the subject).
       let p = max(0, min(1, (t - spec.start) / max(0.5, spec.end - spec.start)))
@@ -3062,7 +3299,8 @@ private enum ProductRenderer {
     // A text that ends before the video leaves with its exit animation.
     let exitKind = spec.exit.isEmpty ? spec.animation : spec.exit
     if spec.end < total - 0.01 && exitKind != "cut" {
-      let length = max(0.15, min(0.4, (spec.end - spec.start) / 3))
+      let ownLength: Double = max(0.15, min(0.4, (spec.end - spec.start) / 3))
+      let length: Double = spec.exitDuration.isFinite && spec.exitDuration > 0 ? min(2, spec.exitDuration) : ownLength
       let k = ease("inOut", 1 - max(0, min(1, (spec.end - t) / length)))
       if k > 0 {
         alpha *= 1 - k
@@ -3441,6 +3679,9 @@ private enum ProductRenderer {
       } else {
         draw(text.image, in: CGRect(x: centerX - sw / 2, y: centerY - sh / 2, width: sw, height: sh),
              ctx: ctx, alpha: look.alpha)
+      }
+      if text.strikeWidth > 0 {
+        drawStrikeBar(text, center: CGPoint(x: centerX, y: centerY), alpha: look.alpha, scale: look.scale, t: t, ctx: ctx)
       }
     }
   }
@@ -4145,7 +4386,7 @@ private enum ProductRenderer {
     let local = max(0, t - current.start)
     let kind = current.transition.kind
     let span = current.transition.duration
-    let animated = kind == "push" || kind == "wipe" || kind == "zoom" || kind == "blur" || kind == "whip"
+    let animated = kind == "push" || kind == "wipe" || kind == "zoom" || kind == "blur" || kind == "whip" || kind == "fade"
     let entering = index > 0 && animated && span.isFinite && span > 0.0001 && local < span
     if entering {
       let previousLocal = max(0, t - video.scenes[index - 1].start)
@@ -4219,6 +4460,15 @@ private enum ProductRenderer {
           ctx.endTransparencyLayer()
           ctx.restoreGState()
         }
+      } else if kind == "fade" {
+        // LOOK V2 "fade": a plain cross-dissolve, the new scene over the previous one.
+        drawScene(ctx: ctx, index: index - 1, t: previousLocal, video: video)
+        ctx.saveGState()
+        ctx.setAlpha(e)
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        drawScene(ctx: ctx, index: index, t: local, video: video)
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
       } else {
         // zoom: the previous scene grows 1 -> 1.15 and fades out over the new one.
         drawScene(ctx: ctx, index: index, t: local, video: video)
@@ -4306,6 +4556,10 @@ private enum ProductRenderer {
       draw(inset.image, in: rect, ctx: ctx)
       ctx.restoreGState()
     }
+    // LOOK V2 "shapes": flat shapes over the scene and the insets, under the texts (top-left space).
+    for shape in spec.shapes where t >= shape.start && t <= shape.end {
+      drawShape(shape, t: t, size: size, ctx: ctx)
+    }
     // Lockup treatment: measured once over the union of the lockup boxes (before any text is drawn over
     // them), then kept for the whole video, so it cannot flicker and the lockup reads as one piece.
     typealias Look = (alpha: CGFloat, dx: CGFloat, dy: CGFloat, scale: CGFloat)
@@ -4359,6 +4613,9 @@ private enum ProductRenderer {
       } else {
         draw(image, in: box, ctx: ctx, alpha: look.alpha)
       }
+      if text.strikeWidth > 0 {
+        drawStrikeBar(text, center: CGPoint(x: box.midX, y: box.midY), alpha: look.alpha, scale: look.scale, t: t, ctx: ctx)
+      }
     }
     // Film grain over everything except the watermark (the cover's print look).
     if let grain = video.grain {
@@ -4385,14 +4642,30 @@ private enum ProductRenderer {
                       width: w, height: h),
            ctx: ctx, alpha: CGFloat(max(0, min(1, logo.spec.opacity))))
     }
+    ctx.restoreGState()
+    // LOOK V2 "shake": the finished frame (everything but the watermark) drawn again, moved vertically
+    // and grown about the centre by what the move uncovers, so no empty strip shows at an edge.
+    // Base space here (bottom-up): a positive jolt moves the picture down on screen.
+    let jolt: CGFloat = CGFloat(shakeOffset(spec.shakes, t: t)) * W
+    if abs(jolt) > 0.01, let snapshot = ctx.makeImage() {
+      let grow: CGFloat = 1 + 2 * abs(jolt) / H + 0.004
+      ctx.saveGState()
+      ctx.interpolationQuality = .high
+      ctx.draw(snapshot, in: CGRect(x: (W - W * grow) / 2, y: (H - H * grow) / 2 - jolt, width: W * grow, height: H * grow))
+      ctx.restoreGState()
+    }
     if let watermark = video.watermark {
       let margin = W * 0.045
+      // Top-left space, as in the global layer above.
+      ctx.saveGState()
+      ctx.translateBy(x: 0, y: H)
+      ctx.scaleBy(x: 1, y: -1)
       draw(watermark.image,
            in: CGRect(x: W - margin - watermark.size.width, y: H - margin * 2.4 - watermark.size.height,
                       width: watermark.size.width, height: watermark.size.height),
            ctx: ctx, alpha: 0.75)
+      ctx.restoreGState()
     }
-    ctx.restoreGState()
   }
 
   /// `image` scaled down so its height is `height` (never up).
@@ -4423,7 +4696,10 @@ private enum ProductRenderer {
     // still go past the edges.
     let aspect = CGFloat(original.width) / CGFloat(max(1, original.height))
     let maxScale = CGFloat(spec.keys.map { $0.scale }.max() ?? 0.5)
-    let fit = min(1, W * 0.9 / max(1, maxScale * H * aspect))
+    let fitWide: CGFloat = min(1, W * 0.9 / max(1, maxScale * H * aspect))
+    // LOOK V2 "fade": a bleed scene may run past the frame's sides, up to 1.5 frame pixels per source pixel.
+    let fitBleed: CGFloat = min(1, 1.5 * CGFloat(original.height) / max(1, maxScale * H))
+    let fit: CGFloat = spec.bleed ? fitBleed : fitWide
     // No more pixels than the largest close-up needs (previews prepare much faster).
     let maxZoom = CGFloat(max(spec.camera.zoomFrom, spec.camera.zoomTo)) * CGFloat(spec.shots.map { $0.zoom }.max() ?? 1)
     let needed = maxScale * H * fit * max(1, maxZoom) * 1.15
@@ -4519,6 +4795,7 @@ private enum ProductRenderer {
     out.shadowStyle = spec.shadowStyle
     out.shots = scene.shots
     out.look = spec.look
+    out.bleed = scene.bleed
     return out
   }
 
@@ -4530,6 +4807,8 @@ private enum ProductRenderer {
     parts.append("\(bg.imageX),\(bg.imageWidth),\(bg.imageY),\(bg.imageHeight),\(bg.shade),\(bg.split)")
     for key in s.keys { parts.append("\(key.x),\(key.y),\(key.scale)") }
     for shot in s.shots { parts.append("\(shot.zoom)") }
+    // LOOK V2: two scenes that differ only in the panel or the bleed must not share a prepared product.
+    parts.append("\(bg.panel),\(s.bleed)")
     return parts.joined(separator: "|")
   }
 
@@ -4553,6 +4832,24 @@ private enum ProductRenderer {
             inset.width >= 0.05, inset.width <= 0.6, abs(inset.rotation) <= 12,
             inset.corner >= 0, inset.corner <= 0.5, inset.shadow >= 0, inset.shadow <= 1 else {
         throw ProductFailure.invalid("An inset card in the template is invalid.")
+      }
+    }
+    // LOOK V2 "shapes" and "shake".
+    guard spec.shapes.count <= 12, spec.shakes.count <= 8 else {
+      throw ProductFailure.invalid("The template has too many elements.")
+    }
+    for shape in spec.shapes {
+      let fields: [Double] = [shape.x, shape.y, shape.width, shape.height, shape.rotation, shape.corner, shape.opacity, shape.start, shape.end, shape.enter]
+      guard fields.allSatisfy({ (v: Double) -> Bool in v.isFinite }),
+            shape.kind == "rect" || shape.kind == "disc",
+            shape.width > 0, shape.width <= 2, shape.height > 0, shape.height <= 2,
+            shape.start >= 0, shape.end > shape.start, shape.enter >= 0, shape.enter <= 1 else {
+        throw ProductFailure.invalid("A shape in the template is invalid.")
+      }
+    }
+    for shake in spec.shakes {
+      guard shake.t.isFinite, shake.t >= 0, shake.amount.isFinite, abs(shake.amount) <= 0.05 else {
+        throw ProductFailure.invalid("A shake in the template is invalid.")
       }
     }
     if let logo = spec.logo {

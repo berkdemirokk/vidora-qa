@@ -159,6 +159,13 @@ export type EditState = {
   editorialCut?: string;
   /** The editorial video's Sezon pack (seasons.ts SEASON_PACKS id). Absent: no pack. */
   season?: string;
+  /** The editorial video's key points ("Öne çıkan özellikler"): up to 3 lines of 28 characters. Absent: none. */
+  lines?: string[];
+  /**
+   * The product's own six raw colours (LOOK V2 grounds: a sample's constants, or the December build's
+   * productPalette of the cut-out), measured once and kept. Absent: the picked palette's colours.
+   */
+  look?: string[];
 };
 
 /** One extra photo: the picked file and, when it worked, its cut-out. */
@@ -377,6 +384,13 @@ export function parseEditState(value: unknown): EditState | null {
       CUT_ID.test(value.season)
         ? value.season
         : null;
+  // Three places, so a line keeps its field when the one before it is empty.
+  const given: unknown[] = value.editorial === true && Array.isArray(value.lines) ? value.lines : [];
+  const lines = given.length ? [0, 1, 2].map((i) => text(given[i]).slice(0, 28)) : [];
+  const look =
+    value.editorial === true && Array.isArray(value.look) && value.look.length === 6 && value.look.every((c) => typeof c === "string" && /^#[0-9A-Fa-f]{6}$/.test(c))
+      ? (value.look as string[])
+      : null;
   return {
     // All are left out when absent, so older drafts read as before.
     ...(extraPhotos ? { extraPhotos } : {}),
@@ -387,6 +401,8 @@ export function parseEditState(value: unknown): EditState | null {
     ...(aiShots ? { aiShots } : {}),
     ...(editorialCut ? { editorialCut } : {}),
     ...(season ? { season } : {}),
+    ...(lines.some(Boolean) ? { lines } : {}),
+    ...(look ? { look } : {}),
     template,
     palette,
     category,
@@ -496,6 +512,10 @@ export function pickEditState(state: EditState): EditState {
       ? { editorialCut: state.editorialCut }
       : {}),
     ...(state.editorial && state.season ? { season: state.season } : {}),
+    ...(state.editorial && state.lines?.some(Boolean)
+      ? { lines: [0, 1, 2].map((i) => (state.lines?.[i] ?? "").slice(0, 28)) }
+      : {}),
+    ...(state.editorial && state.look?.length === 6 ? { look: [...state.look] } : {}),
   };
 }
 

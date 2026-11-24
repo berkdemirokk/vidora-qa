@@ -791,15 +791,15 @@ test("1:1: hero products grow by up to 15 % where texts stay 0.025 clear", () =>
 });
 
 test("dropped texts: over the text limit or with no room, listed in spec.dropped", () => {
-  // maxTexts texts plus the cta: the cta is the one over the cap.
-  const fillers = Array.from({ length: LIMITS.maxTexts }, (_, i) => ({
+  // 12 texts (the classic recipes' cap; LIMITS.maxTexts is the LOOK V2 build's 24) plus the cta: the cta is the one over the cap.
+  const fillers = Array.from({ length: 12 }, (_, i) => ({
     field: i % 2 ? "price" : "name", start: 0.2 + i * 0.1, end: 1 + i * 0.1, y: 0.2, size: 0.07, style,
   }));
   const seven = mkRecipe({
     texts: [...fillers, { field: "cta", start: 6, end: 7, y: 0.2, size: 0.07, style }],
   });
   const over = buildRecipeSpec(seven, mkInput({ badge: "Yeni", cta: "Al" }));
-  assert.equal(over.texts.length, LIMITS.maxTexts);
+  assert.equal(over.texts.length, 12);
   assert.deepEqual(over.dropped, ["cta"]);
   assert.deepEqual(specProblems(over), []);
   // A product filling the frame leaves no clear spot for the name.

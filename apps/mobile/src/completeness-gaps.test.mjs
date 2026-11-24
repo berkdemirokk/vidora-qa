@@ -7,17 +7,23 @@ import fs from "node:fs";
 import test from "node:test";
 import { withKitFont } from "./batch-cuts.ts";
 import { cutLabels } from "./cut-ux.ts";
+import { REKLAM_KURULU_NOTE } from "./recipes/cuts/kaydirma.ts";
 import { DICTS, translate } from "./i18n/index.ts";
 import { LANGS } from "./i18n/lang.ts";
 import { setSprint4Native } from "./native-gate.ts";
 import { specProblems } from "./product-templates.ts";
 import {
   EDITORIAL_CUTS,
-  buildEditorialSpec,
+  buildEditorialSpec as buildRawSpec,
   cutById,
   cutMinPhotos,
   cutShortfall,
 } from "./recipes/editorial.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
+import { cutLook } from "./recipes/look.ts";
 import { SEASON_PACKS, dressSpec } from "./seasons.ts";
 
 // caption.ts imports without extensions: it loads through the test resolver.
@@ -40,19 +46,19 @@ const input = (over = {}) => ({
 });
 const words = (spec) => spec.texts.map((t) => t.text);
 
-test("stok, kargo and neden say their message on the video, inside the old binary's 6 texts", () => {
+test("stok and kargo say their message as a badge pill above the name on frame 0, inside the old binary's 6 texts; neden shows no bare numerals", () => {
   for (const ratio of RATIOS) {
     const stok = buildEditorialSpec(input({ ratio }), cutById("stok"));
     const line = stok.texts.find((t) => t.text === "SON ÜRÜNLER");
-    assert.ok(line && line.start === 5 && line.end === 8.4, ratio);
+    assert.ok(line && line.start === 0 && line.end === 1.4 && line.fill && line.animation === "cut", ratio);
     const kargo = buildEditorialSpec(input({ ratio }), cutById("kargo"));
-    assert.ok(words(kargo).includes("KARGOYA HAZIR"), ratio);
+    const ship = kargo.texts.find((t) => t.text === "KARGOYA HAZIR");
+    assert.ok(ship && ship.start === 0 && ship.fill, ratio);
+    // The badge sits above the name.
+    assert.ok(ship.y < kargo.texts[0].y, ratio);
+    // neden: "1 2 3" without the reasons says nothing (LOOK V2 13); the numerals wait for the seller's lines.
     const neden = buildEditorialSpec(input({ ratio }), cutById("neden"));
-    assert.deepEqual(
-      neden.texts.filter((t) => /^[123]$/.test(t.text)).map((t) => [t.text, t.start]),
-      [["1", 0], ["2", 3.6], ["3", 7.2]],
-      ratio,
-    );
+    assert.deepEqual(neden.texts.filter((t) => /^[123]$/.test(t.text)), [], ratio);
     for (const spec of [stok, kargo, neden]) {
       assert.ok(spec.texts.length <= 6, ratio);
       assert.deepEqual(specProblems(spec), [], ratio);
@@ -76,7 +82,7 @@ test("the stok and kargo lines follow the app language (all seven)", () => {
   }
 });
 
-test("the before/after caution line follows the app language (all seven), Turkish stays the cut's own", () => {
+test("the caution line stays in the catalogue in all seven languages; the kaydirma video makes no before/after claim", () => {
   setSprint4Native(true);
   try {
     const seen = new Set();
@@ -85,45 +91,41 @@ test("the before/after caution line follows the app language (all seven), Turkis
       seen.add(labels.caution);
       for (const ratio of RATIOS) {
         const spec = buildEditorialSpec(input({ ratio, labels }), cutById("kaydirma"));
-        assert.ok(words(spec).includes(labels.caution), lang + " " + ratio);
-        if (lang !== "tr") assert.ok(!words(spec).some((w) => w.startsWith("Görseller")), lang + " " + ratio);
+        // LOOK V2 13: no claim, so no caution and no before / after words on the video.
+        for (const word of [labels.caution, labels.before, labels.after]) assert.ok(!words(spec).includes(word), lang + " " + ratio);
         assert.deepEqual(specProblems(spec), [], lang + " " + ratio);
       }
     }
     assert.equal(seen.size, LANGS.length, "one sentence per language, none left in English or Turkish");
-    const tr = cutById("kaydirma").notes.find((n) => n.label === "caution").text;
-    assert.equal(cutLabels((t) => t).caution, tr);
+    assert.equal(cutLabels((t) => t).caution, REKLAM_KURULU_NOTE);
+    // The cut carries no claim in its data either.
+    assert.equal(cutById("kaydirma").notes, undefined);
   } finally {
     setSprint4Native(false);
   }
 });
 
-test("a Sezon hook keeps its place: neden's numerals go whole or not at all", () => {
+test("a Sezon hook keeps its place on both binaries, and the name starts under it", () => {
   const pack = SEASON_PACKS.find((p) => p.cut === "neden");
   assert.ok(pack, "a pack opens on the neden cut");
-  const nums = (spec) => spec.texts.filter((t) => /^[123]$/.test(t.text)).length;
-  for (const ratio of RATIOS) {
-    // Old binary (6 texts), name and price: the hook stays, the count is left out whole.
-    setSprint4Native(false);
-    const tight = dressSpec(buildEditorialSpec(input({ ratio, reserve: 1 }), cutById("neden")), pack, "tr");
-    assert.equal(nums(tight), 0, ratio);
-    assert.ok(words(tight).includes(pack.hook.tr), ratio);
-    assert.ok(tight.texts.length <= 6, ratio);
-    // No price: room for both.
-    const roomy = dressSpec(buildEditorialSpec(input({ ratio, price: "", reserve: 1 }), cutById("neden")), pack, "tr");
-    assert.equal(nums(roomy), 3, ratio);
-    assert.ok(words(roomy).includes(pack.hook.tr), ratio);
-    // The new native build (12 texts): both, always.
-    setSprint4Native(true);
-    try {
-      const wide = dressSpec(buildEditorialSpec(input({ ratio, reserve: 1 }), cutById("neden")), pack, "tr");
-      assert.equal(nums(wide), 3, ratio);
-      assert.ok(words(wide).includes(pack.hook.tr), ratio);
-    } finally {
-      setSprint4Native(false);
+  for (const ratio of RATIOS)
+    for (const s4 of [false, true]) {
+      setSprint4Native(s4);
+      try {
+        const spec = dressSpec(buildEditorialSpec(input({ ratio, reserve: 1 }), cutById("neden")), pack, "tr");
+        assert.ok(words(spec).includes(pack.hook.tr), ratio);
+        assert.ok(spec.texts.length <= (s4 ? 12 : 6), ratio);
+        assert.deepEqual(specProblems(spec), [], ratio);
+        const hook = spec.texts.find((t) => t.text === pack.hook.tr), name = spec.texts[0];
+        assert.ok(name.start === 0 && name.y > hook.y, `${ratio} name under the hook line`);
+      } finally {
+        setSprint4Native(false);
+      }
     }
-  }
-  assert.match(read("../app/create.tsx"), /\.\.\.\(pack \? \{ reserve: 1 \} : \{\}\),/);
+  // (this is the path of a caller that only reserves the place; the editor hands the line to the
+  // builder as the kicker pill instead: LOOK V2 14, look-v2-cuts.test.mjs)
+  assert.match(read("../app/create.tsx"), /\.\.\.seasonKicker\(pack, /);
+  assert.doesNotMatch(read("../app/create.tsx"), /reserve: 1/);
 });
 
 test("a Sezon hook keeps its place on doruk too: the flash letters leave the reserved place free", () => {
@@ -131,7 +133,7 @@ test("a Sezon hook keeps its place on doruk too: the flash letters leave the res
   for (const ratio of RATIOS) {
     setSprint4Native(false);
     const full = buildEditorialSpec(input({ ratio }), cutById("doruk"));
-    assert.equal(full.texts.length, 6, ratio); // without a reserve the letters fill the old binary's cap
+    assert.equal(full.texts.length, 6, ratio); // without a reserve the ladder fills the old binary's cap
     const tight = dressSpec(buildEditorialSpec(input({ ratio, reserve: 1 }), cutById("doruk")), pack, "tr");
     assert.ok(words(tight).includes(pack.hook.tr), ratio);
     assert.ok(tight.texts.length <= 6, ratio);
@@ -170,6 +172,17 @@ test("withKitFont leaves a handwritten text alone", () => {
     const out = withKitFont(cut, { font: "impact" });
     for (const k of ["title", "sub", "end"])
       if (cut[k]) assert.equal(out[k].font, cut[k].font === "script" ? "script" : "impact", cut.id + " " + k);
+    // What the builder reads: the kit's family as the DISPLAY face; a handwritten name (kutu, yorum) keeps its own.
+    assert.equal(out.kitFont, "impact", cut.id);
+    // (enough material and the next build, so no cut falls back to the signature cut)
+    setSprint4Native(true);
+    try {
+      const full = input({ name: "Lavanta", ai: ["a0.jpg", "a1.jpg", "a2.jpg"], photos: ["p0.jpg", "p1.jpg", "p2.jpg"] });
+      const name = buildEditorialSpec(full, out).texts[0];
+      assert.equal(name.font, cutLook(cut.id).font === "script" ? "script" : "impact", cut.id + " name");
+    } finally {
+      setSprint4Native(false);
+    }
   }
   assert.ok(EDITORIAL_CUTS.some((c) => c.title?.font === "script"), "a cut with a handwritten title exists");
   const create = read("../app/create.tsx");
@@ -241,7 +254,7 @@ test("Home's hero for a new user is the signature cut's loop, not the price flye
   assert.match(media, /source=\{sampleProduct\}/, "the bundled photo is still the first paint");
   assert.doesNotMatch(media, /useTemplatePoster/);
   // It shares the three loop places: off under a sheet or another screen.
-  assert.match(home, /playing=\{heroVisible && focused && !sheetCut && !chooser\}/);
+  assert.match(home, /playing=\{heroVisible && focused && !sheetCut && !sheetVariant && !chooser\}/);
   assert.match(home, /t\(`\$\{seconds\} sn`, `\$\{seconds\} s`\)/);
 });
 

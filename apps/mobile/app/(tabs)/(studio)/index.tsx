@@ -40,7 +40,13 @@ import {
 import { compactHeroLayout, missingPhotos } from "../../../src/gallery";
 import { openEditor } from "../../../src/studio/open-editor";
 import { TemplateGallery } from "../../../src/studio/template-gallery";
-import { CutChooser, CutSheet } from "../../../src/studio/cut-sheet";
+import {
+  CutChooser,
+  CutSheet,
+  VariantSheet,
+  type VariantChoice,
+} from "../../../src/studio/cut-sheet";
+import type { GalleryCard } from "../../../src/gallery";
 import { SIGNATURE, cutById, cutMinPhotos } from "../../../src/recipes/editorial";
 import { CutPicture } from "../../../src/studio/cut-loop";
 import { usePro } from "../../../src/pro-context";
@@ -226,6 +232,8 @@ function Showcase({ clip, onPress }: { clip: Clip; onPress: () => void }) {
 
 /** Dynamic Type cap of the Anton texts here; their padding is derived at it. */
 const POSTER_SCALE = 1.2;
+/** The closed chooser's photo list (one array, so its tiles never see a new prop). */
+const NO_PHOTOS: readonly string[] = [];
 
 /**
  * Home before the first video: the engine's own Kampanya frame of the sample
@@ -475,7 +483,9 @@ function CompactHero({
           </Text>
         </View>
       </View>
-      <View style={styles.compactColumn}>
+      {/* As tall as the poster: the headline on top, the two promises in the middle, the
+          actions on the poster's bottom edge (QA run 46: 45 % of the column was blank). */}
+      <View style={[styles.compactColumn, { minHeight: ph }]}>
         <View accessible accessibilityRole="header">
           <Text
             numberOfLines={1}
@@ -497,38 +507,52 @@ function CompactHero({
             </Text>
           </View>
         </View>
-        <View style={styles.compactButton}>
+        <Text
+          testID="home-claim"
+          maxFontSizeMultiplier={1.3}
+          style={styles.compactClaim}
+        >
+          <Text style={styles.compactClaimBold}>
+            {t("Ürünün yeniden çizilmez.", "Your product is never redrawn.")}
+          </Text>
+          {"\n"}
+          {t(
+            "Arka plan telefonunda silinir, fotoğrafın dışarı çıkmaz.",
+            "The background is removed on your phone; the photo never leaves it.",
+          )}
+        </Text>
+        <View style={styles.compactActions}>
           <Button
             primary
             testID="home-create"
             label={t("Fotoğraf seç", "Choose a photo")}
             onPress={onCreate}
           />
-        </View>
-        {/* A real draft replaces the sample link; else the sample starts. */}
-        {onResume ? (
-          <>
+          {/* A real draft replaces the sample link; else the sample starts. */}
+          {onResume ? (
+            <>
+              <Button
+                plain
+                testID="home-resume-draft"
+                label={t("Taslağına devam et", "Resume your draft")}
+                onPress={onResume}
+              />
+              <Button
+                plain
+                testID="home-sample"
+                label={t("Örnekle dene", "Try a sample")}
+                onPress={onSample}
+              />
+            </>
+          ) : (
             <Button
               plain
-              testID="home-resume-draft"
-              label={t("Taslağına devam et", "Resume your draft")}
-              onPress={onResume}
-            />
-            <Button
-              plain
-              testID="home-sample"
+              testID="sample-try"
               label={t("Örnekle dene", "Try a sample")}
               onPress={onSample}
             />
-          </>
-        ) : (
-          <Button
-            plain
-            testID="sample-try"
-            label={t("Örnekle dene", "Try a sample")}
-            onPress={onSample}
-          />
-        )}
+          )}
+        </View>
       </View>
     </View>
   );
@@ -789,6 +813,8 @@ export default function Studio() {
   // The cut preview sheet (a cut id), the chooser (the picked photos), and
   // the recipe that still needs photos (an inline row, not an alert).
   const [sheetCut, setSheetCut] = useState<string | null>(null);
+  // A recipe card's preview sheet (the card and the sample product on its poster).
+  const [sheetVariant, setSheetVariant] = useState<VariantChoice | null>(null);
   const [chooser, setChooser] = useState<string[] | null>(null);
   const [missing, setMissing] = useState<{
     /** Fewest and most photos of the recipe or cut, and how the editor starts once there are enough. */
@@ -874,6 +900,8 @@ export default function Studio() {
             start: { variant: variant.id },
             photos,
           });
+        // Photos were picked (the preview sheet closes only then).
+        return true;
       } catch (error) {
         diag("gallery photo pick failed", { error });
       } finally {
@@ -882,9 +910,11 @@ export default function Studio() {
     },
     [],
   );
+  // A recipe card opens its preview sheet; "Bu şablonu kullan" there starts the photo pick.
   const onPickVariant = useCallback(
-    (variant: RecipeVariant) => void pickVariant(variant),
-    [pickVariant],
+    (card: GalleryCard, product: SampleProduct | null) =>
+      setSheetVariant({ card, product }),
+    [],
   );
   // "+N fotoğraf ekle": the rest of the photos, then the editor.
   const addMissing = async () => {
@@ -909,14 +939,15 @@ export default function Studio() {
       picking.current = false;
     }
   };
-  // "Örnekle dene" under a card: the same variant on the bundled sample.
-  const sampleVariant = useCallback((variant: RecipeVariant) => {
+  // "Örnekle dene" in a card's sheet: the same variant on the product its poster shows
+  // (a sample product's id, or "1" for the lavender set).
+  const sampleVariant = useCallback((variant: RecipeVariant, product?: SampleProduct | null) => {
     const now = Date.now();
     if (now - sampleTapped.current < 1000) return;
     sampleTapped.current = now;
     routerNow.current.push({
       pathname: "/create",
-      params: { sample: "1", variant: variant.id },
+      params: { sample: product?.id ?? "1", variant: variant.id },
     });
   }, []);
   // An Editoryal card: up to 8 photos, then the editor in editorial mode
@@ -1055,7 +1086,7 @@ export default function Studio() {
           onCreate={create}
           onSample={sample}
           // The signature loop shares the three loop places: it stops under a sheet or another screen.
-          playing={heroVisible && focused && !sheetCut && !chooser}
+          playing={heroVisible && focused && !sheetCut && !sheetVariant && !chooser}
           onResume={
             draft
               ? () =>
@@ -1069,9 +1100,8 @@ export default function Studio() {
         <TemplateGallery
           armed={armed}
           bottomInset={0}
-          loops={focused && nearTop && !sheetCut && !chooser}
+          loops={focused && nearTop && !sheetCut && !sheetVariant && !chooser}
           onPick={onPickVariant}
-          onSample={sampleVariant}
           onEditorial={onPickEditorial}
           onCover={onCover}
           onSeason={onPickSeason}
@@ -1111,9 +1141,23 @@ export default function Studio() {
           sampleEditorial(cut);
         }}
       />
+      <VariantSheet
+        choice={sheetVariant}
+        onClose={() => setSheetVariant(null)}
+        onUse={({ card }) =>
+          // Only a real pick closes the sheet; cancelling keeps it (as the cut sheet does).
+          void pickVariant(card.variant).then((picked) => {
+            if (picked) setSheetVariant(null);
+          })
+        }
+        onSample={({ card, product }) => {
+          setSheetVariant(null);
+          sampleVariant(card.variant, product);
+        }}
+      />
       <CutChooser
         visible={chooser !== null}
-        count={chooser?.length ?? 0}
+        photos={chooser ?? NO_PHOTOS}
         onChoose={chooseCut}
         onClose={() => setChooser(null)}
       />
@@ -1311,7 +1355,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: Theme.bg,
   },
-  compactColumn: { flex: 1, gap: 4 },
+  compactColumn: { flex: 1, gap: Space.m, justifyContent: "space-between" },
+  compactClaim: { fontSize: 13, lineHeight: 18, color: Theme.muted },
+  compactClaimBold: { fontFamily: Face.bold, fontWeight: "700", color: Theme.text },
+  compactActions: { gap: 4 },
   compactHeadline: { ...Type.display, ...displayMetrics(30, POSTER_SCALE) },
   // As `block` below, scaled from 41 to 30 pt.
   compactBlock: { alignSelf: "flex-start", marginTop: -2 },
@@ -1323,7 +1370,6 @@ const styles = StyleSheet.create({
     right: -4,
     backgroundColor: Theme.accent,
   },
-  compactButton: { marginTop: Space.m },
   home: { flex: 1, backgroundColor: Theme.surface },
   homePoster: { position: "absolute", top: 0, left: 0 },
   // QA only (poster-diag): tiny and nearly transparent, still in the tree.

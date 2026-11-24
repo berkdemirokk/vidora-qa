@@ -527,6 +527,7 @@ function keyFor(
   fontStyle?: FontStyle,
   copy?: PosterCopy | null,
   safeArea?: "none" | "social",
+  brandAccent?: string | null,
 ): string {
   return [
     template,
@@ -537,6 +538,7 @@ function keyFor(
     bare ? "bare" : copy ? "c" + hashKey(JSON.stringify(copy)) : "copy",
     ...(fontStyle ? [fontStyle] : []),
     ...(safeArea === "social" ? ["social"] : []),
+    ...(brandAccent ? ["a" + brandAccent.replace(/[^0-9a-zA-Z]/g, "")] : []),
   ].join("-");
 }
 
@@ -551,6 +553,8 @@ export type PosterOptions = {
   bare?: boolean;
   /** Type family; default the template's own. */
   fontStyle?: FontStyle;
+  /** The brand kit's accent with its type colour (the Marka kiti preview); default the look's own. */
+  brandAccent?: { accent: string; onAccent: string } | null;
   /** "social" keeps 9:16 texts clear of Reels/TikTok buttons; default "none". */
   safeArea?: "none" | "social";
   /**
@@ -606,6 +610,7 @@ export function templatePoster(
       options.fontStyle,
       options.copy,
       options.safeArea,
+      options.brandAccent?.accent,
     );
   const cached = cachedPoster(key);
   if (cached) {
@@ -671,6 +676,7 @@ export function templatePoster(
       scene,
       productSize,
       fontStyle: options.fontStyle,
+      brandAccent: options.brandAccent ?? null,
       safeArea: options.safeArea ?? "none",
       textLang: lang,
       // Kampanya on its own backdrop (white marble) keeps the approved
@@ -751,6 +757,7 @@ export function useTemplatePosterState(
     copy,
     safeArea,
     priority,
+    brandAccent,
   } = options;
   const key = keyFor(
     template,
@@ -762,6 +769,7 @@ export function useTemplatePosterState(
     fontStyle,
     copy,
     safeArea,
+    brandAccent?.accent,
   );
   const [state, setState] = useState(() => ({
     key,
@@ -790,6 +798,7 @@ export function useTemplatePosterState(
         copy,
         safeArea,
         priority,
+        brandAccent,
       }).then((uri) => {
         if (!live) return;
         // Not a silent final state: a failed poster is drawn again later;

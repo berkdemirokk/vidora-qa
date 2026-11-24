@@ -58,7 +58,7 @@ export function luminance(hex: string): number {
  * palettes (light ink) use their ink as paper, light palettes their
  * background top.
  */
-function tones(p: Palette) {
+export function tones(p: Palette) {
   const inkIsLight = luminance(p.ink) > 0.4;
   return inkIsLight
     ? { paper: p.ink, paperInk: p.background.top, night: p.background.bottom, nightInk: p.ink }
@@ -659,7 +659,8 @@ export function buildRecipeSpec(
   const unplaced = fitTexts(texts, fields, scenes, duration, layout, splitTexts);
   // Texts with no clear spot, then any over the limit, are left out; the
   // editor says so (spec.dropped).
-  const shown = texts.filter((t) => !unplaced.has(t)).slice(0, LIMITS.maxTexts);
+  // (12 as before the LOOK V2 build raised LIMITS.maxTexts: the classic recipes never needed more)
+  const shown = texts.filter((t) => !unplaced.has(t)).slice(0, Math.min(LIMITS.maxTexts, 12));
   const dropped = [
     ...new Set(fields.filter((_, i) => !shown.includes(texts[i]))),
   ];

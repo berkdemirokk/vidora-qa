@@ -10,7 +10,18 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Button, Icon, Radius, Space, Theme, useT, type IconName } from "../ui";
+import {
+  Button,
+  Face,
+  Icon,
+  Radius,
+  Space,
+  Theme,
+  Type,
+  displayMetrics,
+  useT,
+  type IconName,
+} from "../ui";
 import { clockLabel, frameInterval } from "./flipbook";
 import { CHROME_SCALE } from "./controls";
 import { swapTime } from "./proxy";
@@ -41,11 +52,100 @@ export type TransportStatus =
       etaSeconds?: number | null;
       /** Rendering goes on with the app in the background (native support). */
       background?: boolean;
+      /**
+       * Single flow: the sheet shows RenderWait (percentage, note, Cancel), so the
+       * transport row keeps only the progress line.
+       */
+      inSheet?: boolean;
       onCancel: () => void;
     }
   | { kind: "busy"; text: string }
   | { kind: "done"; text: string }
   | null;
+
+/**
+ * The single flow's wait card, in the editor sheet for the whole render: the
+ * percentage large, what to do meanwhile, and Cancel. It replaces the tabs, the
+ * fields and the render button, so no greyed-out control is on screen during
+ * the wait (QA run 46).
+ */
+export function RenderWait({
+  status,
+}: {
+  status: Extract<TransportStatus, { kind: "rendering" }>;
+}) {
+  const t = useT();
+  const percent = Math.round(Math.min(1, Math.max(0, status.progress)) * 100);
+  const started = status.started ?? true,
+    cancelling = status.cancelling ?? false,
+    stalled = status.stalled ?? false;
+  const note = cancelling
+    ? status.cancelSlow
+      ? t(
+          "İptal uzun sürüyor. Ekrandan çıkıp tekrar açabilirsin.",
+          "Cancelling is taking long. You can leave this screen and reopen it.",
+        )
+      : t("İptal ediliyor…", "Cancelling…")
+    : stalled
+      ? t(
+          "Beklenenden uzun sürüyor. Bekleyebilir ya da iptal edebilirsin.",
+          "Taking longer than expected. You can wait or cancel.",
+        )
+      : (status.background
+          ? t("Uygulamadan çıkabilirsin", "You can leave the app")
+          : t("Bitene kadar açık kalsın", "Keep Vidora open")) +
+        (started && status.etaSeconds
+          ? t(
+              " · yaklaşık " + status.etaSeconds + " sn",
+              " · about " + status.etaSeconds + " s",
+            )
+          : "");
+  return (
+    <View testID="render-wait" style={styles.wait}>
+      <View style={styles.waitHead}>
+        {!started && !cancelling && (
+          <ActivityIndicator size="small" color={Theme.text} />
+        )}
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={WAIT_SCALE}
+          style={started ? styles.waitPercent : styles.waitPreparing}
+        >
+          {started
+            ? t("%" + percent, percent + "%")
+            : t("Hazırlanıyor…", "Preparing…")}
+        </Text>
+      </View>
+      <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={t("Video hazırlanıyor", "Rendering the video")}
+        accessibilityValue={{ min: 0, max: 100, now: percent }}
+        style={styles.waitTrack}
+      >
+        <View style={[styles.renderFill, { width: `${percent}%` }]} />
+      </View>
+      <Text
+        numberOfLines={2}
+        accessibilityLiveRegion="polite"
+        maxFontSizeMultiplier={CHROME_SCALE}
+        style={styles.waitNote}
+      >
+        {note}
+      </Text>
+      <Button
+        large
+        testID="render-cancel"
+        label={t("İptal", "Cancel")}
+        disabled={cancelling}
+        onPress={status.onCancel}
+      />
+    </View>
+  );
+}
+/** Dynamic Type cap of the wait card's percentage (its Anton box is derived at this cap). */
+const WAIT_SCALE = 1.2;
 
 /**
  * A round 36 pt button for the transport row: no fill, a 44 pt target
@@ -531,7 +631,25 @@ export function PreviewPlayer({
   const canPlay = (videoMode || count > 1) && !paused;
 
   let row: ReactNode;
-  if (status?.kind === "rendering") {
+  if (status?.kind === "rendering" && status.inSheet) {
+    // The sheet's RenderWait says the rest (and is what VoiceOver reads).
+    row = (
+      <View style={styles.renderRow}>
+        <View style={styles.renderColumn}>
+          <View style={styles.renderTrack}>
+            <View
+              style={[
+                styles.renderFill,
+                {
+                  width: `${Math.round(Math.min(1, Math.max(0, status.progress)) * 100)}%`,
+                },
+              ]}
+            />
+          </View>
+        </View>
+      </View>
+    );
+  } else if (status?.kind === "rendering") {
     const percent = Math.round(Math.min(1, Math.max(0, status.progress)) * 100);
     // One line says what is true now: cancelling, taking long, still
     // preparing (no progress yet), or the percentage.
@@ -913,6 +1031,33 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.line,
   },
   renderFill: { height: "100%", backgroundColor: Theme.text },
+  wait: { gap: Space.m, paddingTop: Space.xs },
+  waitHead: { flexDirection: "row", alignItems: "center", gap: Space.m },
+  waitPercent: {
+    ...Type.display,
+    ...displayMetrics(44, WAIT_SCALE),
+    fontVariant: ["tabular-nums"],
+  },
+  waitPreparing: {
+    fontFamily: Face.extra,
+    fontWeight: "800",
+    fontSize: 28,
+    lineHeight: 36,
+    color: Theme.text,
+  },
+  waitTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: "hidden",
+    backgroundColor: Theme.line,
+  },
+  waitNote: {
+    fontFamily: Face.medium,
+    fontWeight: "500",
+    fontSize: 15,
+    lineHeight: 20,
+    color: Theme.muted,
+  },
   percent: {
     minWidth: 40,
     textAlign: "right",

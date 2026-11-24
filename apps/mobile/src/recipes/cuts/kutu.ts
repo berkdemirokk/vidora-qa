@@ -22,7 +22,7 @@ export const KUTU_CUT: EditorialCut = {
   shots: [
     { start: 0, end: 1.5, source: "macro", crop: c(1.5, 0.4, 0.55), motion: { to: c(1.5, 0.48, 0.55) }, shade: 0.14 },
     { start: 1.5, end: 2.5, source: "photo", crop: c(1.6, 0.55, 0.45), motion: { to: c(1.78, 0.56, 0.44) } },
-    { start: 2.5, end: 3.5, source: "context", crop: c(1.3, 0.65, 0.4), motion: { to: c(1.55, 0.63, 0.42) } },
+    { start: 2.5, end: 3.5, source: "context", zone: "top", crop: c(1.3, 0.65, 0.4), motion: { to: c(1.55, 0.63, 0.42) } },
     { start: 3.5, end: 5, source: "photo", mode: "depth", crop: c(1, 0, 0), motion: { to: c(1.2, -0.2, -0.05) } },
     { start: 5, end: 6, source: "macro", crop: c(1.2, 0.55, 0.45), motion: { to: c(1.45, 0.57, 0.43) } },
     { start: 6, end: 7, source: "hand", crop: c(1.7, 0.6, 0.66), motion: { to: c(1.4, 0.6, 0.64) } },

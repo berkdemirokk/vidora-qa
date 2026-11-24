@@ -11,7 +11,7 @@ import {
 } from "./media";
 import { nativeErrorEnglish, nativeErrorTurkish } from "./native-errors";
 import { diag } from "./diag";
-import { setSprint4Native } from "./native-gate";
+import { look2, setLook2Native, setSprint4Native } from "./native-gate";
 import {
   fallbackErrorText,
   frameSize,
@@ -119,6 +119,10 @@ type NativeProduct = {
   copyText?: (text: string) => Promise<boolean>;
   /** True in builds with split/grid scenes, karusel v2, logo, particles, 12 texts and 4 insets (Sprint 4). */
   sprint4Features?: () => boolean;
+  /** Missing before the LOOK V2 build: the names of the additions it draws (native-gate.ts Look2Cap). */
+  look2Features?: () => string[];
+  /** Missing before the LOOK V2 build: six raw colours of a cut-out PNG (#RRGGBB). */
+  productPalette?: (source: string) => Promise<string[]>;
   // Sprint 4 native does NOT keep rendering in the background (DidEnterBackground still cancels with
   // product-backgrounded), so it never sets this: hasBackgroundRender() stays false, the old copy stays.
   /** Missing until the build that renders under beginBackgroundTask. */
@@ -133,8 +137,24 @@ type NativeProduct = {
 const native = requireOptionalNativeModule<NativeProduct>("KareviaProduct");
 try {
   setSprint4Native(native?.sprint4Features?.() === true);
+  setLook2Native(native?.look2Features?.());
 } catch {
   setSprint4Native(false);
+  setLook2Native(null);
+}
+
+/**
+ * The six raw colours of a cut-out (LOOK-V2 3.1), for `EditorialInput.look`; null on a binary
+ * without the function, or when the picture cannot be measured: the picked palette is used then.
+ */
+export async function productPalette(cutoutUri: string): Promise<string[] | null> {
+  if (!look2("palette") || typeof native?.productPalette !== "function") return null;
+  try {
+    const raw = await native.productPalette(cutoutUri);
+    return Array.isArray(raw) && raw.length === 6 && raw.every((c) => /^#[0-9A-Fa-f]{6}$/.test(c)) ? raw : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A saved still: file, size in bytes, pixel size and the JPEG quality used (1 for PNG). */

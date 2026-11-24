@@ -24,6 +24,7 @@ import {
   useT,
 } from "../ui";
 import { useContext } from "react";
+import { FILL } from "./controls";
 
 const TILE = 104;
 
@@ -36,6 +37,7 @@ function Tile({
 }) {
   const { lang } = useContext(Language);
   const name = sampleProductName(product, lang);
+  const prices = sampleProductPrices(product, lang);
   const source = sampleProductThumb(product.id);
   return (
     <Pressable
@@ -55,7 +57,9 @@ function Tile({
             accessibilityIgnoresInvertColors
             source={source}
             resizeMode="cover"
-            style={StyleSheet.absoluteFill}
+            // FILL, not absoluteFill: a bundled asset keeps its own 1280x1600
+            // size and showed only its top-left corner (QA run 46).
+            style={FILL}
           />
         ) : null}
       </View>
@@ -65,6 +69,13 @@ function Tile({
         style={styles.name}
       >
         {name}
+      </Text>
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={MaxScale.chrome}
+        style={styles.price}
+      >
+        {prices.price}
       </Text>
     </Pressable>
   );
@@ -102,7 +113,7 @@ const styles = StyleSheet.create({
   row: { gap: Space.s, paddingTop: Space.l, backgroundColor: Theme.bg },
   title: { ...Type.title, paddingHorizontal: Space.gutter },
   tiles: { paddingHorizontal: Space.gutter, gap: Space.s },
-  tile: { width: TILE, gap: Space.xs },
+  tile: { width: TILE, gap: 2 },
   photo: {
     width: TILE,
     height: Math.round((TILE * 5) / 4),
@@ -116,5 +127,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 16,
     color: Theme.text,
+    marginTop: Space.xs - 2,
   },
+  price: { fontSize: 13, lineHeight: 16, color: Theme.muted },
 });

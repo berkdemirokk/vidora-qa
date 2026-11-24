@@ -11,17 +11,17 @@ const WHIP = (direction: "left" | "right"): SceneTransition => ({
 
 /**
  * Product pop (docs/hedef/rakip-sokumu-video.md section 5): AI shots full
- * frame with whip / blur / zoom transitions; in shot 2 the cut-out pops over
- * the context photo small to big, floats, then shrinks and flies up. Bright,
- * airy grade; no title, only an optional small end line.
+ * frame with whip / blur / zoom transitions; in shot 2 the cut-out pops small to
+ * big on a flat ground of the film's palette (LOOK-V2 13; without a cut-out the
+ * context photo plays) and keeps turning. Bright, airy grade.
  */
 export const POP_CUT: EditorialCut = {
   id: "pop",
   tr: "Ürün pop",
   en: "Product pop",
   about: {
-    tr: "Ürünün dekupesi sahnenin üstünde belirir, süzülür ve uçar.",
-    en: "Your cut-out pops over the scene, floats and flies off.",
+    tr: "Ürünün dekupesi renkli zeminde belirir, yapay zekâ çekimleri vuruşla akar.",
+    en: "Your cut-out pops on a colour ground, AI shots follow on the beat.",
   },
   bpm: 120,
   // One shot per line, like the shot lists.
@@ -36,9 +36,8 @@ export const POP_CUT: EditorialCut = {
         keys: [
           { t: 0, x: 0.5, y: 0.52, scale: 0.04, opacity: 0 },
           { t: 0.25, x: 0.5, y: 0.52, scale: 0.5, opacity: 1, ease: "back" },
-          { t: 0.9, x: 0.5, y: 0.49, scale: 0.52, ease: "inOut" },
-          { t: 1.2, x: 0.55, y: 0.3, scale: 0.2, ease: "inOut" },
-          { t: 1.5, x: 0.6, y: -0.05, scale: 0.08, opacity: 0, ease: "inOut" },
+          // It stays and turns a little: on a flat ground a product that flies off leaves an empty frame.
+          { t: 1.5, x: 0.52, y: 0.5, scale: 0.52, rotation: 3 },
         ],
       },
     },

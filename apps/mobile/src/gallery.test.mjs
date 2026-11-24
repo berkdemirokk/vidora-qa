@@ -14,6 +14,7 @@ import {
   canStartVariant,
   compactHeroLayout,
   galleryPosterTime,
+  payoffPosterTime,
   tonedPosterTime,
   galleryShelves,
   missingPhotos,
@@ -264,9 +265,15 @@ test("Home: stable gallery callbacks, Önce/Sonra asks for 2 photos, compact her
   // The hero video pauses when it scrolls out of view.
   assert.match(home, /heroVisible/);
   assert.match(home, /if \(!reduceMotion && playing\) player\.play\(\)/);
-  // A card whose recipe needs 2 photos offers no one-photo sample.
+  // A card whose recipe needs 2 photos offers no one-photo sample. Look v2: the sample link
+  // lives once in the card's preview sheet (cut-sheet.tsx), not under every card.
   const gallery = read("./studio/template-gallery.tsx");
-  assert.match(gallery, /card\.minPhotos <= 1 \?/);
+  assert.doesNotMatch(gallery.split("const GalleryCardView")[1].split("function useShelfReach")[0], /"Örnekle dene"/);
+  const sheet = read("./studio/cut-sheet.tsx");
+  assert.match(sheet, /card\.minPhotos <= 1 \?/);
+  assert.match(sheet, /"gallery-sample-" \+ card\.variant\.id/);
+  // Its sample opens the product on the card's poster (the lavender set is "1").
+  assert.match(home, /params: \{ sample: product\?\.id \?\? "1", variant: variant\.id \}/);
 });
 
 test("variant posters show a toned scene in the variant's palette, with a text on screen", () => {
@@ -302,7 +309,42 @@ test("variant posters show a toned scene in the variant's palette, with a text o
     });
     if (tonedText) assert.ok(spec.texts.some((t) => t.start <= at && t.end > at), v.id + " a text shows");
   }
+  // Look v2: the editor's look tiles keep the toned scene; Home's cards show the payoff beat.
   const posters = read("./gallery-posters.ts");
-  assert.match(posters, /at: tonedPosterTime\(variant\.recipe, spec\)/);
-  assert.match(posters, /const GALLERY_REVISION = 9;/);
+  assert.match(posters, /tonedPosterTime\(variant\.recipe, spec\)/);
+  assert.match(posters, /payoffPosterTime\(variant\.recipe, spec, own\.price\)/);
+  assert.match(posters, /const GALLERY_REVISION = 13;/);
+});
+
+test("Home cards show the payoff beat: the price on screen before the end card (İndirim: struck old price too)", () => {
+  const input = (v) => ({
+    photos: ["file:///p.jpg"],
+    cutouts: ["file:///c.png"],
+    name: "Deri Çanta",
+    price: "1.890 TL",
+    oldPrice: "2.490 TL",
+    badge: "Yeni sezon",
+    cta: "Hemen al",
+    palette: v.palette,
+    ratio: "9:16",
+    quality: "720p",
+  });
+  for (const v of VARIANTS) {
+    const spec = buildRecipeSpec(v.recipe, input(v));
+    const at = payoffPosterTime(v.recipe, spec, "1.890 TL");
+    assert.ok(at > 0 && at < spec.duration, v.id);
+    const endCard = spec.scenes[spec.scenes.length - 1].start;
+    const early = spec.texts.find((t) => t.text === "1.890 TL" && t.start < endCard);
+    if (!early) {
+      // The price shows only on the end card: the toned scene stays.
+      assert.equal(at, tonedPosterTime(v.recipe, spec), v.id);
+      continue;
+    }
+    assert.ok(at < endCard, v.id + " before the end card");
+    assert.ok(early.start <= at && early.end > at, v.id + " price on screen");
+  }
+  // No price typed: never a crash, the toned scene.
+  const v = VARIANTS[0];
+  const bare = buildRecipeSpec(v.recipe, { ...input(v), price: "", oldPrice: "" });
+  assert.equal(payoffPosterTime(v.recipe, bare, ""), tonedPosterTime(v.recipe, bare));
 });

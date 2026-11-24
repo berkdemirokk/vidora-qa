@@ -3,6 +3,9 @@
 # qa_cover); optional EXPO_PUBLIC_QA_MASK (force a mask method) and EXPO_PUBLIC_QA_COVER_CONTROL=1
 # (also saves a control still with the title in front). The paywall is bypassed by the build
 # (EXPO_PUBLIC_SCREENSHOT_MODE=1), exactly as in qa-flow.yaml. Screenshot names are fixed.
+# cover-save / cover-reel and their notices sit in the screen's pinned footer (run 46: they were
+# at the end of the form, 1.5 screens down, and "cover-save is visible" failed in all three groups
+# although the cover itself was ready), so nothing here scrolls the cover screen.
 appId: com.berkdemirok.vidora
 ---
 - launchApp:
@@ -17,7 +20,8 @@ appId: com.berkdemirok.vidora
     element:
       id: "gallery-cover"
     direction: DOWN
-    timeout: 30000
+    # 90 s: Home plays three loops above the card, each look at the screen is slow (run 46 b, try 1).
+    timeout: 90000
 - tapOn:
     id: "gallery-cover"
     retryTapIfNoChange: false

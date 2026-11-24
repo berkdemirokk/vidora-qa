@@ -2,10 +2,16 @@
 // editorial builder in every shape x AI set x seller-photo count.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildEditorialSpec, cutDuration } from "./recipes/editorial.ts";
+import { buildEditorialSpec as buildRawSpec, cutWindows, cutDuration } from "./recipes/editorial.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
+import { assertLadder, assertLookTexts } from "./test-support/look-v2.mjs";
 import { KARUSEL_CUT } from "./recipes/cuts/karusel.ts";
-import { estimateLines, ratioLayout, textHalfHeight } from "./recipes/build.ts";
 import { specProblems } from "./product-templates.ts";
+import { luminance } from "./recipes/build.ts";
+import { setSprint4Native } from "./native-gate.ts";
 
 const AI = ["ai-context.jpg", "ai-hand.jpg", "ai-macro.jpg"];
 const photos = (n) => Array.from({ length: n }, (_, i) => `photo-${i}.jpg`);
@@ -33,27 +39,33 @@ for (const ratio of ["9:16", "4:5", "1:1"])
           assert.deepEqual(specProblems(spec), []);
           return;
         }
-        const layout = ratioLayout(ratio);
         assert.deepEqual(specProblems(spec), []);
         assert.ok(spec.scenes.length <= 16);
         assert.ok(new Set(spec.scenes.map((s) => s.image)).size <= 16);
         assert.equal(spec.duration, 10);
-        // Beat grid: the cycle (7 cards = 7 beats) repeats twice, so the
-        // loop is seamless.
-        const [s] = spec.scenes;
-        assert.equal(spec.scenes.length, 1);
-        assert.equal(s.mode, "cards");
-        assert.equal(s.layout, "carousel");
-        assert.deepEqual(s.rotations, [-8]);
-        assert.equal(s.step, 60 / 84);
-        assert.equal(s.images.length, 7);
+        // LOOK V2 13: the carousel opens the video (cards in place at t = 0) and passes once; then the
+        // price scene on the beat, then the end card.
+        const w = cutWindows(KARUSEL_CUT);
+        assert.deepEqual([w.price[0], w.price[1], w.landing, w.end], [4.6429, 7.5, 5, 7.5]);
+        assert.deepEqual(spec.scenes.map((x) => x.start), [0, w.price[0], w.end]);
+        const cars = spec.scenes.filter((x) => x.layout === "carousel");
+        assert.equal(cars.length, 1);
+        const [s] = cars;
+        for (const car of cars) {
+          assert.equal(car.mode, "cards");
+          // Tilted the other way than the rival's shelf.
+          assert.deepEqual(car.rotations, [6]);
+          assert.equal(car.step, 60 / 84);
+          assert.equal(car.images.length, 7);
+        }
         assert.ok(Math.abs(spec.duration / s.step - 14) < 1e-9);
-        assert.equal((spec.duration / s.step / s.images.length) % 1, 0);
         const half = 30 / KARUSEL_CUT.bpm;
         assert.ok(Math.abs(spec.duration / half - Math.round(spec.duration / half)) < 1e-9);
-        // Dark backdrop, no photo-mode crops, no inset, no leaks, no strobes.
-        assert.equal(s.background.top, "#121212");
-        assert.equal(s.background.bottom, "#050505");
+        // A pale ground (the renderer's bottom fade fades into paper), no inset, no leaks, no strobes.
+        assert.ok(luminance(s.background.top) >= 0.7, s.background.top);
+        assert.ok(luminance(s.background.bottom) >= 0.5 && s.background.bottom !== s.background.top, s.background.bottom);
+        // No pure black ground anywhere in the film.
+        for (const sc of spec.scenes) if (sc.background) assert.notEqual(sc.background.top, "#000000");
         assert.equal(spec.insets, undefined);
         assert.equal(spec.leaks, undefined);
         // Pool alternates seller photos and AI shots, all of them used when few.
@@ -61,24 +73,32 @@ for (const ratio of ["9:16", "4:5", "1:1"])
         const expected = new Set([...photos(n).slice(0, 7), ...ai.filter(Boolean)]);
         for (const u of pool) assert.ok(expected.has(u), u);
         assert.ok(pool.has("photo-0.jpg"));
-        // Title (script, top right) and price line under it, static, whole video.
-        assert.equal(spec.texts.length, 2);
-        const [title, sub] = spec.texts;
-        assert.equal(title.text, "Lavanta Yağı");
-        assert.equal(sub.text, "349 TL");
-        for (const t of spec.texts) {
-          assert.deepEqual([t.start, t.end, t.animation, t.exit], [0, 10, "cut", "cut"]);
-          assert.ok(t.x > 0.5 && t.x <= 0.93, `x ${t.x}`);
-          const lines = estimateLines(t.text, t.size, t.font, t.tracking);
-          assert.ok(lines <= 2);
-          const h = textHalfHeight(lines, t.size, false, layout.tall);
-          assert.ok(t.y - h >= layout.top - 1e-9 && t.y + h <= layout.bottom + 1e-9);
-        }
-        assert.equal(title.font, "script");
-        assert.equal(sub.font, "editorial");
-        assert.ok(sub.y > title.y);
-        assert.ok(cutDuration(KARUSEL_CUT) >= 10 && KARUSEL_CUT.poster < 10);
+        // The name: a plate low-left, clear of the diagonal of cards, from frame 0 to the price scene.
+        const l = assertLadder(spec, KARUSEL_CUT, { name: "Lavanta Yağı", price: "349 TL" }, 6, ratio);
+        const [title] = l.hookName;
+        assert.deepEqual([title.text, title.start, title.end, title.font], ["Lavanta Yağı", 0, w.price[0], "modern"]);
+        assert.ok(title.fill && title.x < 0.5 && title.y > 0.6, `low-left: x ${title.x} y ${title.y}`);
+        assert.equal(l.hero.font, "poster");
+        // The price is top-right from frame 0, as a chip, with nothing fading in.
+        const chip = spec.texts.find((t) => t.text === "349 TL" && t.start === 0);
+        assert.ok(chip && chip.fill && chip.x > 0.6 && chip.y < 0.2 && chip.animation === "cut" && chip.end === w.price[0], JSON.stringify(chip));
+        assert.ok(cutDuration(KARUSEL_CUT) >= 10 && KARUSEL_CUT.poster < w.price[0]);
       });
+
+test("karusel: one pass of karusel v2 on the next native build, seven cards of v1 on 1.2.0", () => {
+  assert.equal(build().scenes[0].carouselVersion, undefined);
+  setSprint4Native(true);
+  try {
+    const spec = build({ oldPrice: "449 TL" });
+    const cars = spec.scenes.filter((x) => x.layout === "carousel");
+    assert.equal(cars.length, 1);
+    assert.equal(cars[0].carouselVersion, 2);
+    assert.deepEqual(spec.scenes.map((x) => x.start), [0, 4.6429, 7.5]);
+    assert.deepEqual(specProblems(spec), []);
+  } finally {
+    setSprint4Native(false);
+  }
+});
 
 test("karusel: one card per seller photo and AI shot in turn (photo 0, AI 0, photo 1, ...)", () => {
   const s = build({ photos: photos(2) }).scenes[0];
@@ -88,12 +108,13 @@ test("karusel: one card per seller photo and AI shot in turn (photo 0, AI 0, pho
   ]);
 });
 
-test("karusel: no name = no texts; no price = title only", () => {
-  assert.deepEqual(build({ name: "" }).texts, []);
+test("karusel: no name = the price alone; no price = the name on the carousel and on the end card", () => {
+  assert.deepEqual([...new Set(build({ name: "" }).texts.map((t) => t.text))], ["349 TL"]);
   assert.deepEqual(specProblems(build({ name: "" })), []);
   const t = build({ price: "" }).texts;
-  assert.equal(t.length, 1);
-  assert.equal(t[0].text, "Lavanta Yağı");
+  assert.deepEqual(t.map((x) => x.text), ["Lavanta Yağı", "Lavanta Yağı"]);
+  // Without a price scene the carousel runs to the end card.
+  assert.deepEqual(build({ price: "" }).scenes.map((s) => s.start), [0, 7.5]);
 });
 
 test("karusel: long Turkish name wraps to two lines at most, stays in the side band", () => {
@@ -101,9 +122,7 @@ test("karusel: long Turkish name wraps to two lines at most, stays in the side b
   for (const ratio of ["9:16", "4:5", "1:1"]) {
     const spec = build({ name, price: "1.249,90 TL", ratio });
     assert.deepEqual(specProblems(spec), [], ratio);
-    for (const t of spec.texts) {
-      assert.ok(estimateLines(t.text, t.size, t.font, t.tracking) <= 2);
-      assert.ok(t.x >= 0.07 && t.x <= 0.93);
-    }
+    assertLookTexts(spec, ratio);
+    for (const t of spec.texts) assert.ok((t.x ?? 0.5) >= 0.07 && (t.x ?? 0.5) <= 0.93);
   }
 });

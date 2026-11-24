@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   Modal,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -73,7 +75,21 @@ export function CaptionSheet({
   const [texts, setTexts] = useState<
     Partial<Record<CaptionLang, Caption & { source: "device" | "offline" }>>
   >({});
+  // What the seller typed over the suggestion, per language ("edit it before you post").
+  const [edits, setEdits] = useState<Partial<Record<CaptionLang, string>>>({});
   const [busy, setBusy] = useState(false);
+  // Plain padding from the keyboard height (as the editor does): the copy buttons stay above it.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardWillShow", (event) =>
+      setKeyboard(event.endCoordinates.height),
+    );
+    const hide = Keyboard.addListener("keyboardWillHide", () => setKeyboard(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const [copied, setCopied] = useState<"all" | "tags" | null>(null);
   useAnnounce(copied ? t("Kopyalandı", "Copied") : "");
   const request = useRef(0);
@@ -91,7 +107,11 @@ export function CaptionSheet({
     setBusy(true);
     try {
       const result = await writeCaption({ ...input, lang: next }, availRef.current);
-      if (id === request.current) setTexts((all) => ({ ...all, [next]: result }));
+      if (id === request.current) {
+        setTexts((all) => ({ ...all, [next]: result }));
+        // A new suggestion replaces what was typed over the old one.
+        setEdits((all) => ({ ...all, [next]: undefined }));
+      }
     } finally {
       if (id === request.current) setBusy(false);
     }
@@ -104,6 +124,7 @@ export function CaptionSheet({
     if (!visible || loadedKey.current === key) return;
     loadedKey.current = key;
     setTexts({});
+    setEdits({});
     // The app's own language first: a seller who reads English never opens on Turkish.
     void loadRef.current(captionLangs(appLang)[0]);
   }, [visible, key, appLang]);
@@ -126,6 +147,8 @@ export function CaptionSheet({
   }
 
   const caption = texts[lang];
+  // The text in the field: the seller's edit, else the suggestion.
+  const shownText = edits[lang] ?? (caption ? captionText(caption) : "");
   const copyLabel = t("Hepsini kopyala", "Copy all");
   return (
     <Modal
@@ -135,7 +158,13 @@ export function CaptionSheet({
       onRequestClose={onClose}
     >
       <View
-        style={[styles.root, { paddingBottom: Math.max(insets.bottom, Space.l) }]}
+        style={[
+          styles.root,
+          {
+            paddingBottom:
+              keyboard > 0 ? keyboard + Space.s : Math.max(insets.bottom, Space.l),
+          },
+        ]}
       >
         <View style={styles.head}>
           <Text
@@ -205,7 +234,14 @@ export function CaptionSheet({
             })}
           </ScrollView>
         )}
-        <ScrollView contentContainerStyle={styles.fields}>
+        {/* The text takes the free height; the two copy buttons are pinned to the bottom
+            safe area (QA run 46: they sat mid-screen over an empty half). */}
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.fields}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+        >
           {busy || !caption ? (
             <View style={styles.busy} accessibilityLiveRegion="polite">
               <ActivityIndicator size="small" color={Theme.muted} />
@@ -213,30 +249,48 @@ export function CaptionSheet({
             </View>
           ) : (
             <View style={styles.field}>
-              <Text selectable testID="caption-text" style={styles.value}>
-                {captionText(caption)}
-              </Text>
-              <View style={styles.buttons}>
-                <Button
-                  primary
-                  testID="caption-copy"
-                  label={copied === "all" ? t("Kopyalandı", "Copied") : copyLabel}
-                  onPress={() => void copy("all", captionText(caption))}
-                />
-                <Button
-                  plain
-                  testID="caption-copy-tags"
-                  label={
-                    copied === "tags"
-                      ? t("Kopyalandı", "Copied")
-                      : t("Etiketleri kopyala", "Copy hashtags")
-                  }
-                  onPress={() => void copy("tags", caption.hashtags.join(" "))}
-                />
-              </View>
+              <TextInput
+                testID="caption-text"
+                accessibilityLabel={t("Paylaşım açıklaması", "Post caption")}
+                multiline
+                scrollEnabled={false}
+                value={shownText}
+                onChangeText={(text) =>
+                  setEdits((all) => ({ ...all, [lang]: text }))
+                }
+                maxLength={2200}
+                selectionColor={Theme.accent}
+                style={styles.value}
+              />
             </View>
           )}
         </ScrollView>
+        {!busy && caption ? (
+          <View style={styles.buttons}>
+            <Button
+              primary
+              testID="caption-copy"
+              label={copied === "all" ? t("Kopyalandı", "Copied") : copyLabel}
+              onPress={() => void copy("all", shownText)}
+            />
+            <Button
+              plain
+              testID="caption-copy-tags"
+              label={
+                copied === "tags"
+                  ? t("Kopyalandı", "Copied")
+                  : t("Etiketleri kopyala", "Copy hashtags")
+              }
+              onPress={() =>
+                // The hashtags as they stand in the edited text; the suggestion's when none is left.
+                void copy(
+                  "tags",
+                  (shownText.match(/#[\p{L}\p{N}_]+/gu) ?? caption.hashtags).join(" "),
+                )
+              }
+            />
+          </View>
+        ) : null}
       </View>
     </Modal>
   );
@@ -276,6 +330,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.gutter,
   },
   chips: { gap: Space.s, paddingHorizontal: Space.gutter },
+  scroll: { flex: 1 },
   fields: { paddingHorizontal: Space.gutter, paddingBottom: Space.l },
   busy: {
     flexDirection: "row",
@@ -295,6 +350,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: Theme.text,
+    padding: 0,
+    minHeight: 110,
+    textAlignVertical: "top",
   },
-  buttons: { gap: Space.s },
+  buttons: { gap: Space.s, paddingHorizontal: Space.gutter },
 });

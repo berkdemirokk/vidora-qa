@@ -35,7 +35,14 @@ import {
   variantsOfRecipe,
   type GalleryCard,
 } from "../gallery";
-import { pruneGalleryPosters, useGalleryPoster } from "../gallery-posters";
+import {
+  posterProductAt,
+  pruneGalleryPosters,
+  useGalleryPoster,
+  useSeasonPoster,
+} from "../gallery-posters";
+import type { SampleProduct } from "../sample-products";
+import coverSample from "../../assets/cover-sample.jpg";
 import { centredCards } from "../cut-ux";
 import { CutPicture } from "./cut-loop";
 import { clockLabel } from "./flipbook";
@@ -49,11 +56,10 @@ import {
   type EditorialCut,
 } from "../recipes/editorial";
 import { seasonShelf, type SeasonPack } from "../seasons";
-import { usePanelSpace } from "./controls";
+import { FILL, usePanelSpace } from "./controls";
 import type { RecipeVariant } from "../recipes";
 import {
   Face,
-  Icon,
   MaxScale,
   Press,
   Radius,
@@ -86,19 +92,23 @@ function usePhotoRange() {
 const GalleryCardView = memo(function GalleryCardView({
   card,
   draw,
+  product,
+  single,
   onPick,
-  onSample,
 }: {
   card: GalleryCard;
   /** True once this card may draw its poster. */
   draw: boolean;
-  onPick: (variant: RecipeVariant) => void;
-  onSample: (variant: RecipeVariant) => void;
+  /** The sample product on the poster (null = the lavender set): the shelf goes round them. */
+  product: SampleProduct | null;
+  /** The shelf holds one recipe: its title already names it, the card says only the look. */
+  single: boolean;
+  onPick: (card: GalleryCard, product: SampleProduct | null) => void;
 }) {
   const t = useT(),
     photoRange = usePhotoRange();
   const { variant, recipe } = card;
-  const uri = useGalleryPoster(variant, draw);
+  const uri = useGalleryPoster(variant, draw, product);
   const name = t(recipe.tr, recipe.en),
     look = t(variant.tr, variant.en),
     photos = photoRange(card.minPhotos, card.maxPhotos);
@@ -114,10 +124,10 @@ const GalleryCardView = memo(function GalleryCardView({
           spokenDuration(t, card.seconds),
         ].join(", ")}
         accessibilityHint={t(
-          "Fotoğraflarını seç, video hazırlansın.",
-          "Choose your photos to make the video.",
+          "Şablonun önizlemesini aç.",
+          "Open a preview of this template.",
         )}
-        onPress={() => onPick(variant)}
+        onPress={() => onPick(card, product)}
         style={({ pressed }) => [styles.cardPress, pressed && Press.media]}
       >
         <View style={styles.poster}>
@@ -131,21 +141,25 @@ const GalleryCardView = memo(function GalleryCardView({
             />
           ) : null}
         </View>
+        {/* The look leads: the recipe's name three times in a row said nothing (QA run 46).
+            The sample link lives in the preview sheet the card opens, once. */}
         <View style={styles.texts}>
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={MaxScale.chrome}
             style={styles.name}
           >
-            {name}
-          </Text>
-          <Text
-            numberOfLines={1}
-            maxFontSizeMultiplier={MaxScale.chrome}
-            style={styles.detail}
-          >
             {look}
           </Text>
+          {single ? null : (
+            <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={MaxScale.chrome}
+              style={styles.detail}
+            >
+              {name}
+            </Text>
+          )}
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={MaxScale.chrome}
@@ -155,22 +169,6 @@ const GalleryCardView = memo(function GalleryCardView({
           </Text>
         </View>
       </Pressable>
-      {/* Recipes that need 2 photos (Önce/Sonra) never start on the one
-          sample photo. */}
-      {card.minPhotos <= 1 ? (
-      <Pressable
-        testID={"gallery-sample-" + variant.id}
-        accessibilityRole="button"
-        accessibilityLabel={t("Örnekle dene", "Try a sample") + ": " + name + ", " + look}
-        onPress={() => onSample(variant)}
-        hitSlop={{ top: 4, bottom: 4 }}
-        style={({ pressed }) => [styles.sample, pressed && Press.text]}
-      >
-        <Text maxFontSizeMultiplier={MaxScale.chrome} style={styles.sampleText}>
-          {t("Örnekle dene", "Try a sample")}
-        </Text>
-      </Pressable>
-      ) : null}
     </View>
   );
 });
@@ -205,15 +203,14 @@ function Shelf({
   cards,
   armed,
   onPick,
-  onSample,
 }: {
   title: string;
   cards: GalleryCard[];
   armed: boolean;
-  onPick: (variant: RecipeVariant) => void;
-  onSample: (variant: RecipeVariant) => void;
+  onPick: (card: GalleryCard, product: SampleProduct | null) => void;
 }) {
   const [reach, onScroll] = useShelfReach();
+  const single = cards.every((c) => c.recipe.id === cards[0]?.recipe.id);
   return (
     <View style={styles.shelf}>
       <Text
@@ -235,8 +232,9 @@ function Shelf({
             key={card.variant.id}
             card={card}
             draw={armed && i < reach}
+            product={posterProductAt(i)}
+            single={single}
             onPick={onPick}
-            onSample={onSample}
           />
         ))}
       </ScrollView>
@@ -320,16 +318,23 @@ const EditorialCardView = memo(function EditorialCardView({
 function EditorialShelf({
   loops,
   onPick,
+  onCover,
 }: {
   /** False while Home is covered or scrolled away: nothing moves. */
   loops: boolean;
   onPick: (cut: string) => void;
+  /** The Dergi kapağı card; absent on a build that cannot separate a subject. */
+  onCover?: () => void;
 }) {
   const t = useT(),
     { width } = useWindowDimensions();
   const [reach, onReach] = useShelfReach();
+  // The cover card takes the third place: on the first screen of every iPhone
+  // (the QA flows look for it by scrolling down only), never a shelf of its own.
+  const coverAt = onCover ? Math.min(COVER_PLACE, availableCuts().length) : -1;
+  const count = availableCuts().length + (onCover ? 1 : 0);
   const [centre, setCentre] = useState(() =>
-    centredCards(0, width, CARD_WIDTH, CARD_GAP, Space.gutter, availableCuts().length),
+    centredCards(0, width, CARD_WIDTH, CARD_GAP, Space.gutter, count),
   );
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onReach(event);
@@ -339,7 +344,7 @@ function EditorialShelf({
       CARD_WIDTH,
       CARD_GAP,
       Space.gutter,
-      availableCuts().length,
+      count,
     );
     // Same cards: no re-render while scrolling.
     setCentre((now) =>
@@ -364,15 +369,22 @@ function EditorialShelf({
         onScroll={onScroll}
         scrollEventThrottle={100}
       >
-        {availableCuts().map((cut, i) => (
-          <EditorialCardView
-            key={cut.id}
-            cut={cut}
-            draw={i < reach}
-            playing={loops && centre.includes(i)}
-            onPick={onPick}
-          />
-        ))}
+        {availableCuts().map((cut, i) => {
+          // Its place in the row, the cover card counted.
+          const place = coverAt >= 0 && i >= coverAt ? i + 1 : i;
+          return [
+            i === coverAt && onCover ? (
+              <CoverCard key="cover" onPick={onCover} />
+            ) : null,
+            <EditorialCardView
+              key={cut.id}
+              cut={cut}
+              draw={place < reach}
+              playing={loops && centre.includes(place)}
+              onPick={onPick}
+            />,
+          ];
+        })}
       </ScrollView>
     </View>
   );
@@ -382,12 +394,15 @@ function EditorialShelf({
 function SeasonCardView({
   pack,
   active,
+  draw,
   testID,
   onPick,
   onSample,
 }: {
   pack: SeasonPack;
   active: boolean;
+  /** True once the card may draw its poster. */
+  draw: boolean;
   testID: string;
   onPick: (cut: string, season: string) => void;
   onSample: (cut: string, season: string) => void;
@@ -396,6 +411,8 @@ function SeasonCardView({
     photoRange = usePhotoRange();
   const name = t(pack.tr, pack.en),
     hook = t(pack.hook.tr, pack.hook.en);
+  // The pack's cut on its sample product, dressed (what "Örnekle dene" opens).
+  const uri = useSeasonPoster(pack, draw);
   return (
     <View style={styles.card}>
       <Pressable
@@ -409,25 +426,27 @@ function SeasonCardView({
         onPress={() => onPick(pack.cut, pack.id)}
         style={({ pressed }) => [styles.cardPress, pressed && Press.media]}
       >
-        <View
-          style={[
-            styles.poster,
-            styles.coverPoster,
-            { backgroundColor: pack.backdrop.top },
-          ]}
-        >
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { top: "50%", backgroundColor: pack.backdrop.bottom },
-            ]}
-          />
-          <Text
-            maxFontSizeMultiplier={MaxScale.chrome}
-            style={[styles.seasonHook, { color: pack.ink }]}
-          >
-            {hook}
-          </Text>
+        <View style={[styles.poster, { backgroundColor: pack.backdrop.bottom }]}>
+          {uri ? (
+            <Image
+              accessible={false}
+              accessibilityIgnoresInvertColors
+              source={{ uri }}
+              resizeMode="cover"
+              style={StyleSheet.absoluteFill}
+            />
+          ) : (
+            // Until the poster is drawn (or when it cannot be): the pack's colours, the
+            // hook whole inside the top half in an ink that reads on it (never on the seam).
+            <View style={[styles.seasonTop, { backgroundColor: pack.backdrop.top }]}>
+              <Text
+                maxFontSizeMultiplier={MaxScale.chrome}
+                style={[styles.seasonHook, { color: readableOn(pack.backdrop.top) }]}
+              >
+                {hook}
+              </Text>
+            </View>
+          )}
         </View>
         <View style={styles.texts}>
           <Text
@@ -467,9 +486,12 @@ function SeasonCardView({
  * date window contains today (device calendar) comes first.
  */
 function SeasonShelf({
+  armed,
   onPick,
   onSample,
 }: {
+  /** The seller has scrolled: the posters may draw. */
+  armed: boolean;
   onPick: (cut: string, season: string) => void;
   onSample: (cut: string, season: string) => void;
 }) {
@@ -495,6 +517,7 @@ function SeasonShelf({
             key={c.pack.id}
             pack={c.pack}
             active={c.active}
+            draw={armed}
             testID={c.testID}
             onPick={onPick}
             onSample={onSample}
@@ -505,62 +528,69 @@ function SeasonShelf({
   );
 }
 
+/** The cover card's place in the Editoryal shelf (0-based). */
+const COVER_PLACE = 2;
+
+/** Ink or paper, whichever reads on `hex` ("#RRGGBB"); ink when it cannot be read. */
+function readableOn(hex: string): string {
+  const n = /^#[0-9a-f]{6}$/i.test(hex) ? parseInt(hex.slice(1), 16) : 0xffffff;
+  const luma =
+    (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return luma > 0.55 ? Theme.text : Theme.onMedia;
+}
+
 /**
- * The "Dergi kapağı" shelf (magazine cover): one card that opens the photo library for one photo,
- * then the cover screen. Only drawn on builds that can separate a subject (`hasSubjectMask()`),
- * so an old native build never offers it. The poster is a plain surface with an icon (nothing to draw
- * without a photo and its mask).
+ * The "Dergi kapağı" card (magazine cover) in the Editoryal shelf: opens the photo library for one
+ * photo, then the cover screen. Only drawn on builds that can separate a subject (`hasSubjectMask()`),
+ * so an old native build never offers it. The poster is a bundled cover the engine drew from the
+ * lavender sample (assets/cover-sample.jpg, 4:5, shown whole).
  */
-function CoverShelf({ onPick }: { onPick: () => void }) {
+function CoverCard({ onPick }: { onPick: () => void }) {
   const t = useT(),
     photoRange = usePhotoRange();
   const name = t("Dergi kapağı", "Magazine cover"),
     detail =
       photoRange(1, 1) + " · 0:" + String(COVER_DURATION).padStart(2, "0");
   return (
-    <View style={styles.shelf}>
-      <Text
-        accessibilityRole="header"
-        maxFontSizeMultiplier={MaxScale.chrome}
-        style={styles.shelfTitle}
+    <View style={styles.card}>
+      <Pressable
+        testID="gallery-cover"
+        accessibilityRole="button"
+        accessibilityLabel={[name, detail].join(", ")}
+        accessibilityHint={t(
+          "Bir fotoğraf seç, kapak ve Reels hazırlansın.",
+          "Choose a photo to make the cover and Reel.",
+        )}
+        onPress={onPick}
+        style={({ pressed }) => [styles.cardPress, pressed && Press.media]}
       >
-        {name}
-      </Text>
-      <View style={styles.row}>
-        <View style={styles.card}>
-          <Pressable
-            testID="gallery-cover"
-            accessibilityRole="button"
-            accessibilityLabel={[name, detail].join(", ")}
-            accessibilityHint={t(
-              "Bir fotoğraf seç, kapak ve Reels hazırlansın.",
-              "Choose a photo to make the cover and Reel.",
-            )}
-            onPress={onPick}
-            style={({ pressed }) => [styles.cardPress, pressed && Press.media]}
-          >
-            <View style={[styles.poster, styles.coverPoster]}>
-              <Icon name="newspaper" size={40} color={Theme.muted} />
-            </View>
-            <View style={styles.texts}>
-              <Text
-                numberOfLines={1}
-                maxFontSizeMultiplier={MaxScale.chrome}
-                style={styles.name}
-              >
-                {name}
-              </Text>
-              <Text
-                numberOfLines={1}
-                maxFontSizeMultiplier={MaxScale.chrome}
-                style={styles.detail}
-              >
-                {detail}
-              </Text>
-            </View>
-          </Pressable>
+        <View style={[styles.poster, styles.coverPoster]}>
+          <Image
+            accessible={false}
+            accessibilityIgnoresInvertColors
+            source={coverSample}
+            resizeMode="cover"
+            // FILL plus numbers: a bundled asset's own size never leaks in (controls.tsx).
+            style={[FILL, styles.coverImage]}
+          />
         </View>
-      </View>
+        <View style={styles.texts}>
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={MaxScale.chrome}
+            style={styles.name}
+          >
+            {name}
+          </Text>
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={MaxScale.chrome}
+            style={styles.detail}
+          >
+            {detail}
+          </Text>
+        </View>
+      </Pressable>
     </View>
   );
 }
@@ -577,7 +607,6 @@ export const TemplateGallery = memo(function TemplateGallery({
   bottomInset,
   loops,
   onPick,
-  onSample,
   onEditorial,
   onCover,
   onSeason,
@@ -587,8 +616,8 @@ export const TemplateGallery = memo(function TemplateGallery({
   bottomInset: number;
   /** The centred Editoryal cards may play their loops. */
   loops: boolean;
-  onPick: (variant: RecipeVariant) => void;
-  onSample: (variant: RecipeVariant) => void;
+  /** A recipe card (opens its preview sheet), with the sample product its poster shows. */
+  onPick: (card: GalleryCard, product: SampleProduct | null) => void;
   /** An Editoryal card (opens that cut's preview sheet), with the cut id. */
   onEditorial: (cut: string) => void;
   /** The Dergi kapağı card (one photo, then the cover screen). */
@@ -607,9 +636,12 @@ export const TemplateGallery = memo(function TemplateGallery({
       testID="template-gallery"
       style={[styles.gallery, { paddingBottom: bottomInset }]}
     >
-      <EditorialShelf loops={loops} onPick={onEditorial} />
-      {hasSubjectMask() ? <CoverShelf onPick={onCover} /> : null}
-      <SeasonShelf onPick={onSeason} onSample={onSeasonSample} />
+      <EditorialShelf
+        loops={loops}
+        onPick={onEditorial}
+        onCover={hasSubjectMask() ? onCover : undefined}
+      />
+      <SeasonShelf armed={armed} onPick={onSeason} onSample={onSeasonSample} />
       {galleryShelves().map((shelf, i) => (
         <Shelf
           key={shelf.id}
@@ -617,7 +649,6 @@ export const TemplateGallery = memo(function TemplateGallery({
           cards={shelf.cards}
           armed={i === 0 || armed}
           onPick={onPick}
-          onSample={onSample}
         />
       ))}
     </View>
@@ -819,7 +850,18 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: Theme.surface,
   },
-  coverPoster: { alignItems: "center", justifyContent: "center" },
+  coverPoster: { backgroundColor: Theme.text },
+  // The 4:5 cover whole, centred in the 9:16 poster (ink above and below, like a magazine on a dark table).
+  coverImage: {
+    top: Math.round((Math.round((CARD_WIDTH * 16) / 9) - (CARD_WIDTH * 5) / 4) / 2),
+    width: CARD_WIDTH,
+    height: Math.round((CARD_WIDTH * 5) / 4),
+  },
+  seasonTop: {
+    height: "50%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   seasonHook: {
     fontFamily: Face.bold,
     fontWeight: "700",

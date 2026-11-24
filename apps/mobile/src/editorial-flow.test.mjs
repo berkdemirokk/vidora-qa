@@ -15,7 +15,11 @@ import {
 } from "./editorial-flow.ts";
 import { requestShots } from "./cloud-net.ts";
 import { CloudError, SHOT_STYLES, cloudErrorText } from "./cloud-rules.ts";
-import { buildEditorialSpec } from "./recipes/editorial.ts";
+import { buildEditorialSpec as buildRawSpec } from "./recipes/editorial.ts";
+import { whole } from "./test-support/look-v2.mjs";
+
+// The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
+const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
 import { specProblems } from "./product-templates.ts";
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
@@ -72,7 +76,10 @@ test("Home hero sample: the signature editorial cut; the classic editor stays be
   assert.equal(startCutId(hero), "signature");
   // Classic: the link without `editorial`, and a recipe card's sample.
   assert.equal(editorialStart({ sample: "1" }, false).editorial, false);
-  assert.match(home, /params: \{ sample: "1", variant: variant\.id \}/);
+  // Look v2: the card's sheet opens its variant on the product its poster shows ("1" = the lavender set).
+  assert.match(home, /params: \{ sample: product\?\.id \?\? "1", variant: variant\.id \}/);
+  assert.equal(editorialStart({ sample: "canta", variant: "indirim-1" }, false).editorial, false);
+  assert.equal(editorialStart({ sample: "canta" }, false).editorial, true);
   // Maestro: the first-run flow follows the hero into the editorial editor; the flows that need
   // the classic editor open it by link (alert handled as in the qa-all flows).
   const flow = (name) => read("../.maestro/" + name + ".yaml");
@@ -310,7 +317,7 @@ test("Home: the Editoryal shelf comes first, picks up to 8 photos, sample opens 
   assert.match(read("./studio/cut-loop.tsx"), /useEditorialPoster\(cut, draw\)/);
   const posters = read("./gallery-posters.ts");
   assert.match(posters, /buildEditorialSpec\(/);
-  assert.match(posters, /at: cut\.poster/);
+  assert.match(posters, /at: posterProductForCut\(cut\) \? onePhotoPosterTime\(cut\) : cut\.poster/);
 });
 
 test("CI: qa_editorial input and the qa-editorial flow", () => {
