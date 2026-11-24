@@ -302,7 +302,7 @@ test("9:16 output is unchanged by the ratio support (snapshot taken before it)",
   // and the one-photo cases play the re-blocked films (the frame kit as a photo card). Was a6135a05 / 397e1eda.
   assert.equal(
     sha(buildRaw()),
-    "88a1a71592da694af92e0eaafe4752a4e8ec1b8052fd5b17259af7cbc1e2f586",
+    "8d7b4632026110209f17f72e2131648f8c8bc79412476a077fd1693b4b6a9e6d",
   );
   const cases = [AI, [null, AI[1], AI[2]], [null, null, null]].flatMap((ai) =>
     [1, 6].map((n) => buildRaw({ ai, photos: photos(n) })),
@@ -315,7 +315,7 @@ test("9:16 output is unchanged by the ratio support (snapshot taken before it)",
   // switched off this set still hashed 5a5a65d8 (checked once).
   assert.equal(
     sha(cases),
-    "9372d92bc0e0ff5c22fb86281f70716f6f93ae5a4d82708179d7b0f3779aa97f",
+    "dc92b170d6083903e5de50f4f55b8c5c86c7bff2382854c1c5aa981f2fe730cb",
   );
   assert.deepEqual(build({ ratio: "9:16" }), build());
 });

@@ -330,7 +330,9 @@ test("moves (9.2): every scene before the end card moves, with linear, out or ba
       assert.ok(s.keys.some((k) => !sameKey(k, s.keys[0])), `${tag} scene ${i} does not move`);
       if (last) {
         // The end card settles in 0.4 s and then stands still to the last frame (8.2).
-        assert.equal(s.keys.at(-1).t, 0.4, tag);
+        // (then it grows from 0.88 to its full size to the last frame: no frozen end hold)
+        const settle = s.keys.at(-1).t > 0.4 ? s.keys.at(-2) : s.keys.at(-1);
+        assert.equal(settle.t, 0.4, tag);
         assert.equal(s.keys.at(-1).rotation, 0, tag);
       } else assert.ok(Math.abs(s.keys.at(-1).t - (sceneEnd(spec, i) - s.start)) < 1e-3, `${tag} scene ${i} holds still at its end`);
       assert.ok((s.shots?.length ?? 0) <= 8, tag);

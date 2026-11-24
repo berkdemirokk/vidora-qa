@@ -876,21 +876,23 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       let z = Math.min(1.6, zD);
       const second = scenes.some((s) => s.mode === "cutout" && (s.shots?.[0]?.zoom ?? 1) > 1.2);
       const want = second ? { focusX: 0.25, focusY: 0.15 } : { focusX: -0.22, focusY: -0.18 };
-      // At least 70 % of the product stays in the frame: the focus moves back to its centre, then the camera
+      // The whole product stays in the frame (97 %: a crop of 70 % read as an accident, cut by the frame's edge): the focus moves back to its centre, then the camera
       // steps back (a punch that framed the gap between a jar and its lid, the jar cut by the frame's edge).
-      const box = productBox(keys[0], g);
+      // (the largest key: pop opens each scene with a half-size pop-in, which is not the product the camera frames)
+      const ref = keys.reduce((m, k) => (k.scale > m.scale ? k : m), keys[0]);
+      const box = productBox(ref, g);
       const seen = (zoom: number, f: number) => {
         const half = 0.5 / zoom;
         const part = (centre: number, lo: number, hi: number) => {
           const mid = clamp(centre, half, 1 - half);
           return Math.max(0, Math.min(mid + half, hi) - Math.max(mid - half, lo)) / Math.max(1e-6, hi - lo);
         };
-        return part(keys[0].x + want.focusX * f * box.w, box.left, box.right) * part(keys[0].y + want.focusY * f * box.h, box.top, box.bottom);
+        return part(ref.x + want.focusX * f * box.w, box.left, box.right) * part(ref.y + want.focusY * f * box.h, box.top, box.bottom);
       };
       const top2 = () => Math.min(1.06 * z, zD, 2.5);
       let f = 1;
-      while (f > 0.05 && seen(top2(), f) < 0.7) f = r4(f - 0.1);
-      while (z > 1.25 && seen(top2(), f) < 0.7) z = r4(z - 0.05);
+      while (f > 0.05 && seen(top2(), f) < 0.97) f = r4(f - 0.1);
+      while (z > 1.25 && seen(top2(), f) < 0.97) z = r4(z - 0.05);
       const focus = { focusX: r4(want.focusX * f), focusY: r4(want.focusY * f) };
       shots = [{ t: 0, zoom: r4(z), ...focus }, { t: r4(len / 2), zoom: r4(top2()), ...focus }];
     }
@@ -951,6 +953,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       box: card.box,
       from: lastKey && c.stands ? { ...lastKey, rotation: clamp(lastKey.rotation, -2, 2) } : lastKey,
       join: at.joinEnd ?? (fadeEnd ? "fade" : undefined),
+      until: r4(at.duration - e0),
       // (side by side the product may be as tall as its box: only its sharpness and its column cap it)
       cap: card.box.fill ? scaleCap(at.cutoutSize, at.frame, card.box.wide ?? 0.42, 0.7) : g.hero,
       aspect: g.aspect,

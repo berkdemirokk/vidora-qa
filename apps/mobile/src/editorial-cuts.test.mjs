@@ -106,7 +106,7 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
   // re-blocked films (the frame kit as a photo card). Was 7593c15f.
   assert.equal(
     sha(cases),
-    "094a490c9428db5ca9b0078f34546fb8504b642e1fe41e3d0dcfa651f9a9fc35",
+    "45a3052a5c77d2a06845becb2c920e8ca8292e6b14e93e953236e9990c83dafa",
   );
   assert.deepEqual(build({}, SIGNATURE), build());
 });

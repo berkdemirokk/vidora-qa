@@ -17,6 +17,8 @@ import {
   boxOf,
   chip,
   captionPlate,
+  ctaAnimation,
+  ctaSize,
   fitLine,
   flatGround,
   groundFor,
@@ -133,7 +135,8 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
       scenes.push(photo(src0, r, { z: 1.2, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 1 }, { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 0 }));
     } else if (r.code === "B") {
       // A close detail, the subject a little above the middle, drifting left to right.
-      scenes.push(photo(src0, r, { z: detail * 0.87, sx: s.x, sy: s.y - 0.03, tx: 0.45, ty: 0.5, r: -1 }, { z: detail * 0.97, sx: s.x, sy: s.y - 0.03, tx: 0.55, ty: 0.5, r: 1 }));
+      // (the upper left of the subject, set low and to the right: a different place in the picture than the second detail's)
+      scenes.push(photo(src0, r, { z: detail * 0.9, sx: s.x - 0.04, sy: s.y - 0.1, tx: 0.54, ty: 0.6, r: -1 }, { z: detail * 1.0, sx: s.x - 0.04, sy: s.y - 0.1, tx: 0.5, ty: 0.56, r: 1 }));
     } else if (r.code === "P") {
       // A full colour ground; the product is invisible (opacity 0), the picture only feeds the scene.
       main = groundFor("dark", pal);
@@ -147,7 +150,8 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
       );
     } else {
       // The second detail: the lower part of the subject, drifting right to left.
-      scenes.push(photo(src0, r, { z: detail * 0.97, sx: s.x, sy: s.y + 0.06, tx: 0.55, ty: 0.5, r: 1 }, { z: detail * 0.87, sx: s.x, sy: s.y + 0.06, tx: 0.45, ty: 0.5, r: -1 }));
+      // (the lower right of the subject, set high and to the left)
+      scenes.push(photo(src0, r, { z: detail * 1.0, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.4, ty: 0.42, r: 1 }, { z: detail * 0.9, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.48, ty: 0.46, r: -1 }));
     }
   }
 
@@ -155,11 +159,14 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
   // subject, a soft dim under the pills.
   const endKeys = [key(src0, frame, 0, { z: 1.1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5 }), key(src0, frame, 0.9, { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5 })];
   endKeys[1].ease = "out";
+  // A slow push to the last frame: the held card is never a frozen frame.
+  endKeys.push({ ...key(src0, frame, at.duration - e0, { z: 1.06, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5 }), ease: "linear" });
   scenes.push({ start: e0, image: src0.uri, mode: "photo", keys: endKeys, transition: { ...CUT }, shade: 0.3 });
 
   // Texts.
   const A = rows[0];
-  const hook = hookTexts(c, { start: 0, end: A.end, ground: null });
+  // Frame 1 needs a reason to care: without a season line or badge the saving ("%19 INDIRIM") is the kicker pill.
+  const hook = hookTexts(c.kicker || !c.saving ? c : { ...c, kicker: c.saving }, { start: 0, end: A.end, ground: null });
   const P = row("P");
   const landing = P ? r4(Math.min(onGrid(P.start + 0.45, at.bpm), P.end - 0.6)) : e0;
   const price = P ? priceTexts(c, { start: P.start, end: P.end, landing, ground: main }) : null;
@@ -230,7 +237,7 @@ function endTexts(c: LookContext, start: number, end: number) {
   }
   let cta: ProductText | null = null;
   if (c.cta) {
-    cta = styledText(c.cta, start + 0.4, end, 0, { font: LABEL_FACE, size: fitLine(c.cta, LABEL_FACE, 0, true, SZ(SIZES.cta), SIZE_FLOOR), animation: "rise", fill: pal.ink, color: pal.cream });
+    cta = styledText(c.cta, start + 0.4, end, 0, { font: LABEL_FACE, size: ctaSize(layout, c.cta, SZ(SIZES.cta)), animation: ctaAnimation(c), fill: pal.ink, color: pal.cream });
     cta.y = r4(Math.min(Y(0.75), Y(ZONE.productBottom) - boxOf(cta, layout, c.logo).h / 2));
   }
   return { name, price, cta, old };

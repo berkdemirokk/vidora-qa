@@ -1670,6 +1670,7 @@ export function buildEditorialSpec(
           ? poseAt(before.scene.keys, before.end - before.start)
           : null,
         join: look.joinEnd,
+        until: r4(duration - e0),
         // (side by side the product may be as tall as its box: its sharpness and its column cap it)
         ...(endCard.box.fill
           ? { cap: scaleCap(input.sizes?.cutout, frame, endCard.box.wide ?? 0.42, 0.7), aspect: geo?.aspect ?? 1, frame: frame.width / frame.height }

@@ -313,7 +313,7 @@ test("end card: name, price and call line to the last frame, built by +0.6 s, th
     assert.equal(Math.max(...end.map((t) => t.start)), Math.round((e0 + 0.4) * 10000) / 10000, `${tag} last entrance`);
     const card = spec.scenes.at(-1);
     assert.ok(isStage(card) && Math.abs(card.start - e0) < 1e-6, tag);
-    assert.ok(card.keys.at(-1).t <= 0.6, `${tag} last product key`);
+    assert.ok((card.keys.at(-1).t > 0.6 ? card.keys.at(-2) : card.keys.at(-1)).t <= 0.6, `${tag} last product key`);
     const layout = ratioLayout(spec.ratio);
     const bottom = cta.y + boxOf(cta, layout).h / 2;
     assert.ok(bottom <= (layout.box ? 0.92 : 0.78) + 2e-3, `${tag} call pill bottom ${bottom.toFixed(3)}`);

@@ -15,6 +15,8 @@ import {
   SIZE_FLOOR,
   ZONE,
   boxOf,
+  ctaAnimation,
+  ctaSize,
   fitLine,
   marked,
   nameStyle,
@@ -107,16 +109,31 @@ export type EndCard = {
  * (old price beside the price pill). Name +0 `cut`, price +0.15 `pop`, old price +0.3, call line
  * +0.4 `rise`; everything stays to the last frame. `ground` null = over the darkened photo (8.4).
  */
-export function endCardLayout(
-  c: LookContext,
-  at: {
+export function endCardLayout(c: LookContext, at: CardAt): EndCard {
+  // The big call pill first; where it costs the card a text (the old price), the name its size or the product its room,
+  // a smaller pill (down to the old size) is tried.
+  const small = layCard(c, { ...at, cta: 1 });
+  if (!c.cta) return small;
+  const room = (k: EndCard) => k.box.bottom - k.box.top;
+  for (const k of [CTA_BIG, 1.25, 1.1]) {
+    const big = layCard(c, { ...at, cta: k });
+    const lost = room(big) < Math.min(0.26, room(small)) - 1e-6 || (!big.old && !!small.old) || (!big.name2 && !!small.name2) || (small.name && big.name ? small.name.size > big.name.size + 1e-6 : false);
+    if (!lost) return big;
+  }
+  return small;
+}
+/** The call pill's start size, as a factor on SIZES.cta (ctaSize grows it further for a short line). */
+const CTA_BIG = 1.5;
+type CardAt = {
     start: number;
     duration: number;
     ground: string | null;
     /** The cut-out's width / height: a tall product (under 0.75) stands beside the texts, not under them. */
     aspect?: number;
-  },
-): EndCard {
+    /** Call pill factor (default CTA_BIG). */
+    cta?: number;
+};
+function layCard(c: LookContext, at: CardAt): EndCard {
   // A tall product (a bottle) under a stack of type is the smallest thing on its own card: side by side.
   if (at.ground !== null && (at.aspect ?? 1) < 0.75) return laySide(c, { ...at, ground: at.ground });
   let card = layEnd(c, at, false, 1);
@@ -141,7 +158,7 @@ const roomy = (card: EndCard) => card.box.bottom - card.box.top > 0.26 - 1e-6 ||
  * The side-by-side card (a tall product): the product at its full box height on one side (left; right
  * with `mirror`), name, old price and price stacked on the other, the call pill centred under both.
  */
-function laySide(c: LookContext, at: { start: number; duration: number; ground: string }): EndCard {
+function laySide(c: LookContext, at: { start: number; duration: number; ground: string; cta?: number }): EndCard {
   const { look, pal, layout } = c,
     fam = look.family,
     num = numberFace(fam, c.s4 && !c.layout.box),
@@ -232,7 +249,7 @@ function laySide(c: LookContext, at: { start: number; duration: number; ground: 
   let bottom = Y(ZONE.productBottom);
   if (c.cta) {
     const colours = fam === "quiet" ? pillOn(ground, pal.accent, pal.onAccent, pal) : type === pal.cream ? { fill: pal.cream, color: pal.ink } : { fill: pal.ink, color: pal.cream };
-    cta = text(c.cta, 0.4, { size: fitLine(c.cta, LABEL_FACE, 0, true, SZ(SIZES.cta), SIZE_FLOOR), animation: "rise", ...colours, x: 0.5 });
+    cta = text(c.cta, 0.4, { size: ctaSize(layout, c.cta, SZ(SIZES.cta), at.cta), animation: ctaAnimation(c), ...colours, x: 0.5 });
     delete cta.x;
     const h = boxOf(cta, layout, c.logo).h;
     cta.y = r4(Math.min(Y(0.75), Y(ZONE.productBottom) - h / 2));
@@ -254,7 +271,7 @@ function laySide(c: LookContext, at: { start: number; duration: number; ground: 
 
 function layEnd(
   c: LookContext,
-  at: { start: number; duration: number; ground: string | null },
+  at: { start: number; duration: number; ground: string | null; cta?: number },
   oneLine: boolean,
   /** Factor on the name's size range. */
   scale: number,
@@ -329,8 +346,8 @@ function layEnd(
           ? { fill: pal.cream, color: pal.ink }
           : { fill: pal.ink, color: pal.cream };
     cta = text(c.cta, 0.4, {
-      size: fitLine(c.cta, LABEL_FACE, 0, true, SZ(SIZES.cta), SIZE_FLOOR),
-      animation: "rise",
+      size: ctaSize(layout, c.cta, SZ(SIZES.cta), at.cta),
+      animation: ctaAnimation(c),
       ...colours,
     });
     const h = boxOf(cta, layout, c.logo).h;
@@ -446,13 +463,17 @@ export function endCardScene(at: {
   /** Cut-out width / height and frame width / height: a box with `wide` keeps the product that narrow. */
   aspect?: number;
   frame?: number;
+  /** The card's length: with it the product keeps growing slowly to its full size to the last frame (no frozen end hold). */
+  until?: number;
 }): ProductScene {
   const h = at.box.bottom - at.box.top;
   const width = at.box.wide && at.aspect && at.frame ? (at.box.wide * at.frame) / at.aspect : 9;
   const scale = r4(Math.min(at.box.fill ? h : 0.42, h, at.cap ?? 1, width));
   const y = r4((at.box.top + at.box.bottom) / 2);
   const hold = at.join === "fade" && at.from ? 0.27 : 0;
-  const rest: ProductKey = { t: r4(hold + 0.4), x: at.box.x ?? 0.5, y, scale, rotation: 0, opacity: 1, yaw: 0, ease: "out" };
+  // Drift: it settles at 0.88 of its box size and ends at the full size, so the last two sampled frames differ.
+  const drift = at.until !== undefined && at.until > hold + 0.4 + 0.8;
+  const rest: ProductKey = { t: r4(hold + 0.4), x: at.box.x ?? 0.5, y, scale: drift ? r4(scale * 0.88) : scale, rotation: 0, opacity: 1, yaw: 0, ease: "out" };
   const first: ProductKey = at.from
     ? { ...at.from, t: 0, ease: "linear" }
     : { ...rest, t: 0, scale: r4(Math.min(1.08 * scale, at.box.fill ? 9 : 0.45)), rotation: -6, ease: "linear" };
@@ -460,7 +481,7 @@ export function endCardScene(at: {
     start: at.start,
     image: at.image,
     mode: "cutout",
-    keys: hold ? [first, { ...first, t: hold }, rest] : [first, rest],
+    keys: [...(hold ? [first, { ...first, t: hold }, rest] : [first, rest]), ...(drift ? [{ ...rest, t: r4(at.until!), scale, ease: "linear" as const }] : [])],
     transition:
       at.join === "flash" ? { kind: "flash", duration: 0 } : at.join === "fade" ? { kind: "fade", duration: 0.27 } : { kind: "cut", duration: 0 },
     background: at.ground,

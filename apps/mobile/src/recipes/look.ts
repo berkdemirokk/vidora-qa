@@ -606,6 +606,23 @@ export function look2Texts(c: LookContext, texts: ProductText[], stage: boolean)
   }));
 }
 
+/**
+ * The end card's call pill: its size grown from SIZES.cta until the pill is about 0.45 W wide (a short
+ * line like "Hemen al" was a 0.3 W speck), at most 1.6 times that size and 0.56 W wide.
+ */
+export function ctaSize(layout: RatioLayout, text: string, base: number, k = 1.5): number {
+  const wide = (s: number) => boxOf(styledText(text, 0, 1, 0, { font: LABEL_FACE, size: s, animation: "cut", fill: "#000000", color: "#FFFFFF" }), layout).w;
+  // Start `k` times SIZES.cta; a long line shrinks back (never under SIZES.cta) to 0.6 W.
+  // k = 1: the small pill (what a card too tight for the big one falls back to).
+  if (k <= 1) return fitLine(text, LABEL_FACE, 0, true, base, SIZE_FLOOR);
+  let size = fitLine(text, LABEL_FACE, 0, true, r4(base * k), SIZE_FLOOR);
+  while (size > base && wide(size) > 0.6) size = Math.max(base, r4(size - 0.0025));
+  while (size < base * 1.8 && wide(size) < 0.45 && wide(size + 0.0025) <= 0.6) size = r4(size + 0.0025);
+  return size;
+}
+/** The call pill's entrance: the renderer's default fade is 0.5 s (a greyed button); only with the timing gate does it rise. */
+export const ctaAnimation = (c: Pick<LookContext, "l2">) => (c.l2?.timing ? "rise" : "cut") as "rise" | "cut";
+
 const Y = (c: LookContext, y: number) => (c.layout.box ? c.layout.y(y) : y);
 /** A 9:16 size in this shape: the shape's text factor, never under the floor (5.2). */
 const SZ = (c: LookContext, size: number) => Math.max(SIZE_FLOOR, r4(size * c.layout.text));
@@ -1056,7 +1073,8 @@ export function chip(c: LookContext, start: number, end: number): ProductText {
   const t = styledText(c.price, start, end, Y(c, ZONE.chipY), {
     font: LABEL_FACE,
     size: fitLine(c.price, LABEL_FACE, 0, true, SZ(c, SIZES.chip), SIZE_FLOOR),
-    animation: "pop",
+    // (without the timing gate the renderer's own 0.5 s fade left the chip half-transparent in sampled frames: it stands whole at once)
+    animation: c.l2?.timing ? "pop" : "cut",
     fill: c.pal.accent,
     color: c.pal.onAccent,
   });
