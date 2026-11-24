@@ -685,7 +685,11 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
   const free = { top: Y(c, 0.24), bottom: Y(c, ZONE.productBottom) };
   // A tall product (a bottle, a bag of coffee) is narrow: it gets 0.38 H where the type leaves less, and may
   // stand down to 0.86 (its base may enter the platform's zone; a text may not).
-  const foot = (top: number) => (g.aspect < 0.8 ? Math.max(free.bottom, Math.min(Y(c, 0.86), top + 0.38)) : free.bottom);
+  // A slim one (a bottle, aspect under 0.6) owns its zone: the type band ends at 0.40, the product gets 0.50 H down to 0.88.
+  const slim = g.aspect < 0.6;
+  const typeBottom = Y(c, slim ? 0.4 : ZONE.typeBottom);
+  const foot = (top: number) =>
+    slim ? Math.max(free.bottom, Math.min(Y(c, 0.88), top + 0.5)) : g.aspect < 0.8 ? Math.max(free.bottom, Math.min(Y(c, 0.86), top + 0.38)) : free.bottom;
   const tilt = c.stands ? 2 : 99;
 
   for (const [i, row0] of rows.entries()) {
@@ -729,7 +733,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
 
     // The texts that start with this scene.
     if (i === 0 && row.code !== "P") {
-      hook = hookTexts(c, { start: 0, end: nameEnd, ground: main, maxBottom: Y(c, ZONE.typeBottom) });
+      hook = hookTexts(c, { start: 0, end: nameEnd, ground: main, maxBottom: typeBottom });
       // (December: a cream / ink kicker pill flips with the name, so it does not hold a ground either)
       hold(flipsKicker ? null : hook.kicker, ...hook.name);
     }
@@ -739,7 +743,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       const room = Math.max(stackTop(c), Y(c, ZONE.kicker));
       let top0 = i === 0 && c.hookAbove ? room : stackTop(c);
       // A tall product: the price sits high in its band, and the zone under it grows.
-      const lay = (top: number) => priceTexts(c, { start: p.start, end: p.end, landing, ground: main, high: g.aspect < 0.8, top });
+      const lay = (top: number) => priceTexts(c, { start: p.start, end: p.end, landing, ground: main, high: g.aspect < 0.8, top, ...(slim ? { bottom: Y(c, 0.42) } : {}) });
       // A season line sits above the price as it does above a name (14), unless the pill would cost
       // the price its size (a short band under a brand logo): then the line is the plain one above the stack.
       let kick = i === 0 ? kickerPill(c, { start: 0, end: nameEnd, ground: main, top: top0 }) : null;
@@ -940,6 +944,12 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       : endLower
         ? { ...flatGround(endMain), bottom: endLower, panel: r4(Y(c, 0.54)) }
         : flatGround(endMain);
+  // The call pill stands off the ground it sits on: under a panel that is the panel's colour, not the card's (a cream
+  // pill on a cream panel read as plain text).
+  if (card.cta?.fill) {
+    const under = endGround.panel !== undefined && endGround.bottom && card.cta.y >= endGround.panel ? endGround.bottom : endGround.top;
+    Object.assign(card.cta, pillOn(under, card.cta.fill, card.cta.color, pal));
+  }
   // The dissolve into Quiet's card (December): only out of a scene that leaves the product as the card
   // takes it (no camera zoom, no bleed), and only with the type cross-fading too (`textTiming`).
   const lastScene = scenes.at(-1);

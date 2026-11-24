@@ -24,7 +24,7 @@ export const VITRIN_CUT: EditorialCut = {
   shots: [
     // The hook's slot: the stage (with no cut-out, the first picture under the name plate).
     { start: 0, end: 1.2, source: "photo", pick: 0, crop: c(1), motion: { to: c(1.06), style: "glide" } },
-    { start: 1.2, end: 5.4, source: "photo", layout: "grid", cards: 4, grid: { gap: 0.03, corner: 0.06, stagger: 0.3 }, crop: c(1), motion: { to: c(1) } },
+    { start: 1.2, end: 5.4, source: "photo", layout: "grid", cards: 4, grid: { gap: 0.03, corner: 0.06, stagger: 0.07 }, crop: c(1), motion: { to: c(1.04) } },
     // The four pictures of the collage, full frame: in and out in turn.
     { start: 5.4, end: 6, source: "photo", pick: 0, crop: c(1), motion: { to: c(1.08), style: "glide" } },
     { start: 6, end: 6.6, source: "photo", pick: 1, crop: c(1.08), motion: { to: c(1), style: "glide" } },

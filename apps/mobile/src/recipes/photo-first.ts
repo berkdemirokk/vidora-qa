@@ -166,7 +166,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
   // Texts.
   const A = rows[0];
   // Frame 1 needs a reason to care: without a season line or badge the saving ("%19 INDIRIM") is the kicker pill.
-  const hook = hookTexts(c.kicker || !c.saving ? c : { ...c, kicker: c.saving }, { start: 0, end: A.end, ground: null });
+  const hook = hookTexts(c.kicker || !c.saving ? c : { ...c, kicker: c.saving }, { start: 0, end: A.end, ground: null, chip: true });
   const P = row("P");
   const landing = P ? r4(Math.min(onGrid(P.start + 0.45, at.bpm), P.end - 0.6)) : e0;
   const price = P ? priceTexts(c, { start: P.start, end: P.end, landing, ground: main }) : null;

@@ -963,7 +963,7 @@ export function cutWindows(
   if (p1 > e0 - 0.5) p1 = e0;
   // The price lands 0.3 s into its scene at the latest: until then the frame holds a small struck old
   // price over a small product.
-  let landing = p0 + (onGrid(0.3, cut.bpm) || 0.3);
+  let landing = p0 + (cutLook(cut.id).landsAt ?? (onGrid(0.3, cut.bpm) || 0.3));
   // The peak lands between 30 % and 56 % of the film (4, rule 3).
   while (landing < 0.3 * duration - 1e-6) landing += beat / 2;
   return { hook: h1, price: [p0, p1], landing: r4(Math.min(landing, p1 - 1)), end: e0 };
@@ -1274,6 +1274,7 @@ export function buildEditorialSpec(
   // A tall product (a bottle): the price sits high in its band and the product fills the room under it.
   const high = !!geo && geo.aspect < 0.8;
   if (high) ctx.tall = true;
+  if (geo && geo.aspect < 0.6) ctx.slim = true;
   const fam = look.family;
   // A ground the price chip (an accent pill) stands off from (3.2 rule 5).
   const chipReads = (g: string) => contrast(pal.accent, g) >= 1.3;
@@ -1486,7 +1487,7 @@ export function buildEditorialSpec(
           ? pal.deep
           : groundFor("light", pal);
   const cap = Math.min(LIMITS.maxTexts, textCap()) - (input.reserve ?? 0);
-  const priceAt = { start: p0, end: p1, landing, ground: priceGround, high: high && !!priceGround };
+  const priceAt = { start: p0, end: p1, landing, ground: priceGround, high: high && !!priceGround, ...(ctx.slim ? { bottom: layout.box ? layout.y(0.42) : 0.42 } : {}) };
   const endAtCard = { start: e0, duration, ground: endGround, ...(geo && endGround ? { aspect: geo.aspect } : {}) };
   const cardCtx = { ...ctx, price: hero || price };
 
@@ -1637,6 +1638,7 @@ export function buildEditorialSpec(
           top: priceParts.bottom,
           join: look.joinPrice,
           high,
+          ...(cutLook(cut.id).priceBeat ? { again: true } : {}),
         }),
       );
     else {

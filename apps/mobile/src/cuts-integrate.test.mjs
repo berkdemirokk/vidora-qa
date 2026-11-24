@@ -188,7 +188,7 @@ for (const ratio of RATIOS)
       // Bright tiles on a pale ground.
       assert.equal(grid.shade, undefined);
       assert.ok(luminance(grid.background.top) >= 0.7 && grid.background.top === grid.background.bottom);
-      assert.deepEqual([grid.gridGap, grid.gridCorner, grid.gridStagger], [0.03, 0.06, 0.3]);
+      assert.deepEqual([grid.gridGap, grid.gridCorner, grid.gridStagger], [0.03, 0.06, 0.07]);
       // The four pictures of the collage, full frame, on hard cuts, never closer than 1.08 of the shape's zoom.
       assert.deepEqual(spec.scenes.slice(3, 7).map((s) => s.image), grid.images);
       for (const s of spec.scenes.slice(3, 7)) {

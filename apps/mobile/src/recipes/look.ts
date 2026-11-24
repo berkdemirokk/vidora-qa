@@ -305,6 +305,10 @@ export type CutLook = {
   priceGround?: GroundRole;
   endGround?: GroundRole;
   mirror?: boolean;
+  /** Seconds into the price scene the price lands at (absent = 0.3 s on the grid; 0 = in on the cut: stok, no near-empty frame). */
+  landsAt?: number;
+  /** A second move half way through a long price scene (karusel: the product slides left and tilts over). */
+  priceBeat?: boolean;
 };
 
 const RETAIL = { family: "retail", font: "impact", upper: true, tracking: -0.04, max: 0.2, min: 0.12, wide: 0.3 } as const;
@@ -319,7 +323,7 @@ const SOCIAL = { family: "social", font: "modern", max: 0.13, min: 0.085, wide: 
  * the stage (12, F1).
  */
 export const CUT_LOOK: Readonly<Record<string, CutLook>> = {
-  stok: { ...RETAIL, font: "poster", tracking: 0, max: 0.16, min: 0.1, wide: 0.24, open: "stage", badge: "stock" },
+  stok: { ...RETAIL, font: "poster", tracking: 0, max: 0.16, min: 0.1, wide: 0.24, open: "stage", badge: "stock", landsAt: 0 },
   fiyat: { ...RETAIL, open: "stage", endGround: "light", mirror: true },
   kargo: { ...RETAIL, open: "stage", badge: "ship", priceGround: "light", endGround: "darkest" },
   doruk: { ...RETAIL, open: "stage", joinEnd: "flash", priceGround: "dark", mirror: true },
@@ -334,7 +338,7 @@ export const CUT_LOOK: Readonly<Record<string, CutLook>> = {
   ritim: { ...SOCIAL, upper: true, open: "stage", joinPrice: "flash" },
   pop: { ...SOCIAL, upper: true, open: "stage", priceGround: "dark", endGround: "accent", mirror: true },
   renk: { ...SOCIAL, open: "stage", priceGround: "tone", endGround: "light2" },
-  karusel: { ...SOCIAL, max: 0.09, min: 0.07, open: "own", endGround: "darkest" },
+  karusel: { ...SOCIAL, max: 0.09, min: 0.07, open: "own", endGround: "darkest", priceBeat: true },
   yorum: { ...SOCIAL, font: "script", max: 0.15, min: 0.11, alt: "modern", wide: undefined, open: "stage", mirror: true },
   kaydirma: { ...SOCIAL, open: "stage", priceGround: "dark", endGround: "darkest", mirror: true },
   kanit: { ...SOCIAL, open: "stage", endGround: "tone" },
@@ -576,6 +580,8 @@ export type LookContext = {
   stands?: boolean;
   /** A tall cut-out (width / height under 0.8), in a photo-led film's stage scenes. */
   tall?: boolean;
+  /** A slim cut-out (width / height under 0.6, a bottle): its stage zone runs 0.50 H, the price stack ends at 0.42. */
+  slim?: boolean;
   /**
    * LOOK V2 native additions this film may use (16; native-gate look2): `timing` = entrance lengths,
    * stamp, shadow-free dark type; `shapes` = band, block, seal, panels; `shake`; `fade` = dissolves
@@ -736,6 +742,8 @@ export function hookTexts(
     low?: boolean;
     /** A stage film: the stack ends by here (the type band's foot), and a plate keeps the side margins and stands off its ground. */
     maxBottom?: number;
+    /** Over a photo: the kicker is the chip's pill (accent, 1.1 x its size), not the small cream label that vanished on a pale picture. */
+    chip?: boolean;
   },
 ): HookTexts {
   const { look, pal } = c;
@@ -837,18 +845,20 @@ export function nameColor(c: LookContext, line: number, ground: string): string 
  */
 export function kickerPill(
   c: LookContext,
-  at: { start: number; end: number; ground: string | null; top: number },
+  at: { start: number; end: number; ground: string | null; top: number; chip?: boolean },
 ): { item: ProductText; bottom: number } | null {
   if (!c.kicker) return null;
   const text = upperFor(c.kicker, c.lang).slice(0, 60);
   const item = styledText(text, at.start, at.end, 0, {
     font: LABEL_FACE,
-    size: fitLine(text, LABEL_FACE, 0.04, true, SZ(c, SIZES.kicker), SIZE_FLOOR),
+    size: fitLine(text, LABEL_FACE, 0.04, true, SZ(c, at.chip ? 1.1 * SIZES.chip : SIZES.kicker), SIZE_FLOOR),
     tracking: 0.04,
     animation: "cut",
     ...(c.kickerFill && /^#[0-9a-f]{6}$/i.test(c.kickerFill)
       ? { fill: c.kickerFill.toUpperCase(), color: bestOn(c.kickerFill, c.pal.ink, c.pal.cream) }
-      : pillOn(at.ground, c.pal.cream, c.pal.ink, c.pal)),
+      : at.chip
+        ? { fill: c.pal.accent, color: c.pal.onAccent }
+        : pillOn(at.ground, c.pal.cream, c.pal.ink, c.pal)),
   });
   return { item, bottom: under(c, item, at.top) + GAP.text * c.layout.tall };
 }
@@ -875,7 +885,7 @@ export type PriceTexts = {
  */
 export function priceTexts(
   c: LookContext,
-  at: { start: number; end: number; landing: number; ground: string | null; top?: number; high?: boolean },
+  at: { start: number; end: number; landing: number; ground: string | null; top?: number; high?: boolean; bottom?: number },
 ): PriceTexts {
   const tall = numberFace(c.look.family, c.s4 && !c.layout.box);
   const out = priceTexts0(c, at, tall);
@@ -886,13 +896,13 @@ export function priceTexts(
 }
 function priceTexts0(
   c: LookContext,
-  at: { start: number; end: number; landing: number; ground: string | null; top?: number; high?: boolean },
+  at: { start: number; end: number; landing: number; ground: string | null; top?: number; high?: boolean; bottom?: number },
   num: { font: FontStyle; tracking: number },
 ): PriceTexts {
   const { look, pal, layout } = c, fam = look.family;
   const kit = at.ground === null, tag = fam === "retail" || kit;
   // The tag's turned corners and Quiet's saving pill may use the gap above the product zone.
-  const top0 = at.top ?? stackTop(c), bottom = Y(c, ZONE.typeBottom + (fam === "social" ? 0 : 0.02));
+  const top0 = at.top ?? stackTop(c), bottom = at.bottom ?? Y(c, ZONE.typeBottom + (fam === "social" ? 0 : 0.02));
   const gap = GAP.price * layout.tall;
   const plainColor = at.ground ? typeOn(at.ground, pal) : pal.cream;
   // December (7.2): Retail's tag is plain digits on a tilted accent band; landings are stamps.
@@ -1073,8 +1083,8 @@ export function chip(c: LookContext, start: number, end: number): ProductText {
   const t = styledText(c.price, start, end, Y(c, ZONE.chipY), {
     font: LABEL_FACE,
     size: fitLine(c.price, LABEL_FACE, 0, true, SZ(c, SIZES.chip), SIZE_FLOOR),
-    // (without the timing gate the renderer's own 0.5 s fade left the chip half-transparent in sampled frames: it stands whole at once)
-    animation: c.l2?.timing ? "pop" : "cut",
+    // (the renderer's own 0.5 s fade, and December's 0.27 s pop, left the chip half-transparent in sampled frames: it stands whole at once)
+    animation: "cut",
     fill: c.pal.accent,
     color: c.pal.onAccent,
   });
@@ -1115,7 +1125,11 @@ const CUT = { kind: "cut", duration: 0 } as const;
 export function productZone(c: LookContext, top: number, max = 0.44): { y: number; scale: number } {
   // A tall product is narrow: it gets 0.38 H where the type leaves less, and may stand down to 0.86
   // (its base may enter the platform's zone; a text may not).
-  const bottom = c.tall ? Math.max(Y(c, ZONE.productBottom), Math.min(Y(c, 0.86), top + 0.38)) : Y(c, ZONE.productBottom);
+  const bottom = c.slim
+    ? Math.max(Y(c, ZONE.productBottom), Math.min(Y(c, 0.88), top + 0.5))
+    : c.tall
+      ? Math.max(Y(c, ZONE.productBottom), Math.min(Y(c, 0.86), top + 0.38))
+      : Y(c, ZONE.productBottom);
   const room = Math.max(0.12, bottom - top);
   const scale = r4(Math.min(max, room, c.heroCap ?? max));
   return { y: r4(top + room / 2), scale };
@@ -1157,6 +1171,8 @@ export function priceScene(
     join?: "flash";
     /** A tall product: its zone starts right under the type (the price sits high in its band), and it may fill it. */
     high?: boolean;
+    /** A second move half way through the scene (Social): the product slides left and tilts over to the other side. */
+    again?: boolean;
   },
 ): ProductScene {
   const len = at.end - at.start, fam = c.look.family;
@@ -1173,7 +1189,10 @@ export function priceScene(
     const hop = at.landing - at.start;
     keys = [K(0, 0.5, y, 0.6 * s, -4), K(Math.min(0.33, len / 3), 0.5, y, s, -4, "back")];
     if (hop > 0.4 && hop + 0.3 < len) keys.push(K(hop - 0.02, 0.5, y, s, -4), K(hop, 0.5, y - 0.015, s, -4), K(hop + 0.23, 0.5, y, s, -4, "back"));
-    keys.push(K(len, 0.5, y, s, -1));
+    // (the flip waits for the middle of what is left, and for the hop to settle)
+    const t2 = r4(Math.max(hop + 0.35, 0.33 + (len - 0.33) / 2));
+    if (at.again && len > 2 && t2 + 0.3 < len) keys.push(K(t2 - 0.02, 0.5, y, s, -4), K(t2 + 0.23, 0.4, y, s, 4, "back"));
+    keys.push(at.again && t2 + 0.3 < len && len > 2 ? K(len, 0.38, y, s, 2) : K(len, 0.5, y, s, -1));
   }
   return {
     start: at.start,
