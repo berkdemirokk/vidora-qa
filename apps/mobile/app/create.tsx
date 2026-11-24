@@ -1248,8 +1248,6 @@ export default function CreateProductVideo() {
       independent: Math.max(1, photos.filter((p, i) => i === 0 || !derived.includes(p.source)).length),
       // A product that stands (a jar, a bottle) is not tilted (look-v2 fix).
       stands: standsUpright(category),
-      // A sample whose cut-out cannot stand on a ground plays as a photo card (its tight crop).
-      ...(sampleProduct?.card ? { card: true } : {}),
       sizes: {
         photos: photos.map((p, i) =>
           i === 0 && sourceSize && sourceSize.uri === p.source
@@ -1258,7 +1256,14 @@ export default function CreateProductVideo() {
               ? sampleProduct.card
               : null,
         ),
-        cutout: photos[0]?.cutout ? { width: photos[0].cutout.width, height: photos[0].cutout.height } : null,
+        // (a sample's mask facts too: stage.ts cutoutTrusted routes a mask that cannot stand on a ground to the photo-first film)
+        cutout: photos[0]?.cutout
+          ? {
+              width: photos[0].cutout.width,
+              height: photos[0].cutout.height,
+              ...(sampleProduct ? { fill: sampleProduct.cutout.fill, ...(sampleProduct.cutout.x !== undefined ? { x: sampleProduct.cutout.x, y: sampleProduct.cutout.y } : {}) } : {}),
+            }
+          : null,
       },
     }),
     [photos, derived, sourceSize, category, sampleProduct],

@@ -6,7 +6,7 @@ import { setLook2Native, setSprint4Native } from "./native-gate.ts";
 import { ratioLayout } from "./recipes/build.ts";
 import { EDITORIAL_CUTS, buildEditorialSpec, cutById, editorialRoute } from "./recipes/editorial.ts";
 import { boxOf, carries, cutLook, palFromBands } from "./recipes/look.ts";
-import { STAGE_FILMS, productBox, punchedBox, stageGeo } from "./recipes/stage.ts";
+import { STAGE_FILMS, cutoutTrusted, productBox, punchedBox, stageGeo } from "./recipes/stage.ts";
 import { frameSize, specProblems } from "./product-templates.ts";
 import { EDITORIAL_PHOTO, LAVENDER_CUTOUT, LAVENDER_LOOK, SAMPLE_PRODUCTS, sampleSources } from "./sample-products.ts";
 
@@ -95,7 +95,7 @@ test("a punch moves a product off the frame's middle toward it: the punched box,
 
 test("a name plate keeps the side margins: the pill's padding counts, also where the renderer may keep one line", () => {
   gate(true, false, () => {
-    for (const p of SAMPLE_PRODUCTS.filter((x) => !x.card))
+    for (const p of SAMPLE_PRODUCTS.filter((x) => cutoutTrusted(sampleSources(x).sizes.cutout, x.photo)))
       for (const cut of EDITORIAL_CUTS.filter((c) => cutLook(c.id).family === "social"))
         for (const ratio of ["9:16", "4:5", "1:1"]) {
           const spec = buildEditorialSpec(sample(p, { ratio }), cut);
@@ -196,11 +196,11 @@ test("full material: pictures carry the film; pop, kaydirma and doruk show their
 
 test("one-photo films: a detail keeps 70 % of the product in frame; a product that stands tilts 2 degrees at most; the seal is off the product", () => {
   gate(true, true, () => {
-    for (const p of SAMPLE_PRODUCTS)
+    for (const p of SAMPLE_PRODUCTS.filter((x) => cutoutTrusted(sampleSources(x).sizes.cutout, x.photo)))
       for (const cut of EDITORIAL_CUTS) {
         const input = sample(p), spec = buildEditorialSpec(input, cut), tag = `${cut.id} ${p.id}`;
         assert.notEqual(editorialRoute(input, cut).route, "photo", tag);
-        const g = stageGeo({ cutoutSize: p.card ?? p.cutout, frame: frameSize("9:16", "720p") });
+        const g = stageGeo({ cutoutSize: p.cutout, frame: frameSize("9:16", "720p") });
         spec.scenes.forEach((s, i) => {
           if (s.mode !== "cutout") return;
           if (input.stands) for (const k of s.keys) assert.ok(Math.abs(k.rotation) <= 2 + 1e-9, `${tag} scene ${i} tilts ${k.rotation}`);
@@ -228,20 +228,34 @@ test("one-photo films: a detail keeps 70 % of the product in frame; a product th
   });
 });
 
-test("the frame kit and the card samples: the photo is a card on the grounds; taki and mum never stage their cut-outs", () => {
+test("photo-first: taki and mum (a mask that cannot stand on a ground) play the photo big, never a card, in every cut and shape", () => {
   for (const s4 of [false, true])
     gate(s4, s4, () => {
       for (const id of ["taki", "mum"]) {
         const p = by(id);
-        assert.ok(p.card);
-        for (const cut of EDITORIAL_CUTS) {
-          const spec = buildEditorialSpec(sample(p), cut);
-          assert.equal(editorialRoute(sample(p), cut).route, "kit", `${cut.id} ${id}`);
-          assert.deepEqual(specProblems(spec), [], `${cut.id} ${id}`);
-          // The card is the tight crop; the photo beat the whole photo; the cut-out file is never drawn.
-          for (const s of spec.scenes) assert.equal(s.image, s.mode === "cutout" ? id + "-2.jpg" : id + ".jpg", `${cut.id} ${id}`);
-          assert.ok(spec.scenes.every((s) => s.shade === undefined) && spec.insets === undefined, `${cut.id} ${id}`);
-        }
+        for (const cut of EDITORIAL_CUTS)
+          for (const ratio of ["9:16", "4:5", "1:1"]) {
+            const inp = sample(p, { ratio }), spec = buildEditorialSpec(inp, cut), tag = `${cut.id} ${id} ${ratio} s4=${s4}`;
+            assert.equal(editorialRoute(inp, cut).route, "lead", tag);
+            assert.deepEqual(specProblems(spec), [], tag);
+            // The pictures are the photo and its sharp crop; the cut-out file is never drawn; no inset cards.
+            for (const s of spec.scenes) assert.ok([id + ".jpg", id + "-2.jpg"].includes(s.image), `${tag} ${s.image}`);
+            assert.equal(spec.insets, undefined, tag);
+            // Photo scenes carry the film; the only cut-out scene is the colour ground, its product invisible.
+            const ground = spec.scenes.filter((s) => s.mode === "cutout");
+            assert.ok(ground.length <= 1 && ground.every((s) => s.keys.every((k) => k.opacity === 0)), tag);
+            assert.ok(spec.scenes.filter((s) => s.mode === "photo").length >= 4, tag);
+            // The end hold: the last scene starts 2.5 to 3.0 s before the end.
+            const hold = spec.duration - spec.scenes.at(-1).start;
+            assert.ok(hold >= 2.4 && hold <= 3.1, `${tag} end card ${hold}`);
+            // No photo is drawn above 1.5 frame pixels per source pixel.
+            const frame = frameSize(ratio, "720p");
+            const px = { [id + ".jpg"]: p.photo, [id + "-2.jpg"]: p.card };
+            for (const s of spec.scenes.filter((x) => x.mode === "photo")) {
+              const size = px[s.image], cover = Math.max(frame.width / size.width, frame.height / size.height);
+              for (const k of s.keys) assert.ok(cover * k.scale <= 1.5 + 1e-3, `${tag} ${s.image} zoom ${k.scale} = ${(cover * k.scale).toFixed(2)} px per px`);
+            }
+          }
       }
     });
 });

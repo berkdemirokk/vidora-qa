@@ -45,6 +45,8 @@ function matrix(fn, over = {}) {
         for (const given of EDITORIAL_CUTS)
           for (const ratio of RATIOS) {
             const inp = input(p, { ratio, ...over });
+            // (taki and mum: the photo leads, no cut-out stage: photo-first.test.mjs)
+            if (editorialRoute(inp, given).route === "lead") continue;
             const cut = editorialRoute(inp, given).cut;
             fn(buildEditorialSpec(inp, given), { p, cut, ratio, s4, inp, tag: `${given.id} ${p.id} ${ratio} s4=${s4}` });
           }
@@ -54,8 +56,8 @@ function matrix(fn, over = {}) {
   }
 }
 const frameOf = (ratio, quality = "720p") => frameSize(ratio, quality);
-/** What stands on the grounds: the cut-out, or the photo card of a sample whose cut-out cannot (taki, mum). */
-const standing = (p) => p.card ?? p.cutout;
+/** What stands on the grounds: the cut-out. */
+const standing = (p) => p.cutout;
 const geoOf = (p, ratio, quality = "720p") => stageGeo({ cutoutSize: standing(p), frame: frameOf(ratio, quality) });
 const sceneEnd = (spec, i) => spec.scenes[i + 1]?.start ?? spec.duration;
 const groundId = (s) => (s.mode === "cutout" ? JSON.stringify([s.background.top, s.background.bottom, s.background.glow, s.background.split ?? 0]) : "photo");

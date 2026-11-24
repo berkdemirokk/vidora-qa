@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { SAMPLE_PRODUCTS, sampleProductById, sampleSources } from "./sample-products.ts";
+import { cutoutTrusted } from "./recipes/stage.ts";
 import { editorialStart } from "./editorial-flow.ts";
 import { specProblems } from "./product-templates.ts";
 import {
@@ -105,14 +106,14 @@ test("LOOK V2: a sample is one photo; its default cut is a one-photo film of its
     assert.equal(sources.independent, 1, p.id);
     // The sizes the caps are computed from are the bundled files' own.
     const png = fs.readFileSync(new URL(p.id + "-cutout.png", dir));
-    assert.deepEqual(sources.sizes.cutout, { width: png.readUInt32BE(16), height: png.readUInt32BE(20) }, p.id);
+    assert.deepEqual({ width: sources.sizes.cutout.width, height: sources.sizes.cutout.height }, { width: png.readUInt32BE(16), height: png.readUInt32BE(20) }, p.id);
     const jpg = fs.readFileSync(new URL(p.id + ".jpg", dir));
     let at = 2;
     while (at < jpg.length && !(jpg[at] === 0xff && (jpg[at + 1] === 0xc0 || jpg[at + 1] === 0xc2))) at += 2 + jpg.readUInt16BE(at + 2);
     assert.deepEqual(sources.sizes.photos[0], { width: jpg.readUInt16BE(at + 7), height: jpg.readUInt16BE(at + 5) }, p.id);
     const inp = input({ ...sources, look: p.look });
-    // (taki and mum: the cut-out cannot stand on a ground, so the photo plays as a card: the frame kit)
-    assert.equal(editorialRoute(inp, cutById(p.cut)).route, p.card ? "kit" : "stage", p.id);
+    // (taki and mum: the mask cannot stand on a ground, so the photo leads: photo-first.ts)
+    assert.equal(editorialRoute(inp, cutById(p.cut)).route, cutoutTrusted(sources.sizes.cutout, p.photo) ? "stage" : "lead", p.id);
     assert.equal(editorialRoute(inp, cutById(p.cut)).cut.id, p.cut, p.id);
     // Every cut on a sample: its own length, no grid, carousel, split or card.
     for (const cut of EDITORIAL_CUTS) {

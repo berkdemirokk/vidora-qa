@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { look2, setLook2Native, setSprint4Native, textCap } from "./native-gate.ts";
-import { EDITORIAL_CUTS, buildEditorialSpec as buildRawSpec, cutById } from "./recipes/editorial.ts";
+import { EDITORIAL_CUTS, buildEditorialSpec as buildRawSpec, cutById, editorialRoute } from "./recipes/editorial.ts";
 import { whole } from "./test-support/look-v2.mjs";
 
 // The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
@@ -70,7 +70,7 @@ const build = (inp, id) => buildEditorialSpec(inp, cutById(id));
 /** Every sample x cut (9:16), plus one sample in the feed shapes and the lavender set. */
 function films(fn) {
   for (const cut of EDITORIAL_CUTS) {
-    for (const p of SAMPLE_PRODUCTS) fn(build(input(p), cut.id), `${cut.id} ${p.id}`, p);
+    for (const p of SAMPLE_PRODUCTS) if (editorialRoute(input(p), cutById(cut.id)).route !== "lead") fn(build(input(p), cut.id), `${cut.id} ${p.id}`, p);
     for (const ratio of RATIOS.slice(1)) fn(build(input(SAMPLE_PRODUCTS[0], { ratio }), cut.id), `${cut.id} ${SAMPLE_PRODUCTS[0].id} ${ratio}`, SAMPLE_PRODUCTS[0]);
     fn(build(lavender(), cut.id), `${cut.id} lavender`, null);
   }
@@ -181,11 +181,11 @@ test("all capabilities: valid specs inside the limits; dark plain type has no sh
 test("zones (5.4) with every capability: texts in the safe frame, the product clear of them (the seal sits on its corner)", () => {
   withCaps(CAPS, () => {
     for (const cut of EDITORIAL_CUTS)
-      for (const p of SAMPLE_PRODUCTS)
+      for (const p of SAMPLE_PRODUCTS.filter((x) => editorialRoute(input(x), cutById(cut.id)).route !== "lead"))
         for (const ratio of RATIOS) {
           const spec = build(input(p, { ratio }), cut.id), tag = `${cut.id} ${p.id} ${ratio}`;
           const layout = ratioLayout(ratio), frame = frameSize(ratio, "720p");
-          const g = stageGeo({ cutoutSize: p.card ?? p.cutout, frame });
+          const g = stageGeo({ cutoutSize: p.cutout, frame });
           const disc = (spec.shapes ?? []).find((s) => s.kind === "disc");
           const texts = spec.texts.filter((t) => t.end - t.start > 0.1).map((t) => {
             const b = boxOf(t, layout), x = t.x ?? 0.5;

@@ -408,6 +408,24 @@ export type StageResult = {
   shakes?: ProductShake[];
 };
 
+/**
+ * Can the cut-out stand on a flat ground (LOOK-V2 10.2)? Two measures of the mask, no product id:
+ * `fill`, the opaque share of its box (0.90 or more: the backdrop came with it, a glass keeps its blue
+ * wall), and `share`, its area against the photo's (under 0.17: a small cut of the picture, a ragged
+ * edge on few pixels). The sample masks that stand sit at fill 0.40 to 0.83 and share 0.18 to 0.28; the
+ * two that do not at fill 0.93 and share 0.16. `fill` is known where it was measured (the bundled
+ * samples); the native cut-out does not report it, so a seller's photo meets `share` only.
+ */
+export const MASK_LIMITS = { fill: 0.9, share: 0.17 } as const;
+export function cutoutTrusted(cutout: (Px & { fill?: number }) | null | undefined, photo: Px | null | undefined): boolean {
+  if (!cutout) return true; // (size unknown: nothing to measure; "usable" already needs a cut-out)
+  if (cutout.fill !== undefined && cutout.fill >= MASK_LIMITS.fill) return false;
+  if (!photo || !(photo.width > 0) || !(photo.height > 0)) return true;
+  // (the native cut-out scales the photo to 2048 px on the long side before cropping: the photo gets the same scale)
+  const k = Math.min(1, 2048 / Math.max(photo.width, photo.height));
+  return (cutout.width * cutout.height) / (photo.width * k * photo.height * k) >= MASK_LIMITS.share;
+}
+
 /** The cut-out's geometry for `at`, or null when it is too small for the stage (10.2: the frame kit). */
 export function stageGeo(at: Pick<StageAt, "cutoutSize" | "frame">): Geo | null {
   const hero = scaleCap(at.cutoutSize, at.frame);

@@ -69,7 +69,8 @@ import {
   type Px,
   type RawBands,
 } from "./look.ts";
-import { REASONS_FILM, STAGE_FILMS, buildStageFilm, poseScene, stageFilm, stageGeo, type Geo } from "./stage.ts";
+import { REASONS_FILM, STAGE_FILMS, buildStageFilm, cutoutTrusted, poseScene, stageFilm, stageGeo, type Geo } from "./stage.ts";
+import { buildPhotoFilm } from "./photo-first.ts";
 import { KARUSEL_CUT } from "./cuts/karusel.ts";
 import { KAYDIRMA_CUT } from "./cuts/kaydirma.ts";
 import { VITRIN_CUT } from "./cuts/vitrin.ts";
@@ -146,7 +147,7 @@ export type EditorialInput = {
    * Pixel sizes of `photos` (same order; null = unknown) and of the first cut-out: no source is
    * drawn above its own sharpness (LOOK-V2 10.2). The editor measures both; absent = no caps.
    */
-  sizes?: { photos: (Px | null)[]; cutout?: Px | null };
+  sizes?: { photos: (Px | null)[]; cutout?: (Px & { fill?: number; x?: number; y?: number }) | null };
   /**
    * How many of `photos` are pictures of their own, counted from the first (a sample product's
    * second and third files are crops of its first: 1). Default: all of them.
@@ -154,12 +155,6 @@ export type EditorialInput = {
   independent?: number;
   /** The product stands upright (cosmetics, food, home): the cut-out never tilts past 2 degrees. */
   stands?: boolean;
-  /**
-   * The cut-out cannot carry a stage (a glass that shows its backdrop, a ragged mask): the photo plays
-   * as a card on the grounds instead (the frame kit). With one picture of its own, `photos[1]` (a
-   * tight crop of the first) is the card.
-   */
-  card?: boolean;
 };
 
 /**
@@ -872,9 +867,9 @@ export function cutShortfall(
  * needs the next native build plays as the signature cut on an older binary.
  */
 export function editorialRoute(
-  input: Pick<EditorialInput, "photos" | "ai" | "cutouts" | "independent" | "sizes" | "quality" | "ratio" | "lines" | "card">,
+  input: Pick<EditorialInput, "photos" | "ai" | "cutouts" | "independent" | "sizes" | "quality" | "ratio" | "lines">,
   given: EditorialCut = SIGNATURE,
-): { route: "photo" | "stage" | "kit"; cut: EditorialCut } {
+): { route: "photo" | "stage" | "kit" | "lead"; cut: EditorialCut } {
   const gated = given.needs === "sprint4" && !sprint4Native();
   const cut = gated ? (given.kitFont ? { ...SIGNATURE, kitFont: given.kitFont } : SIGNATURE) : given;
   const sources =
@@ -885,7 +880,6 @@ export function editorialRoute(
   const split = sources === 2 && cut.shots.some((s) => s.layout === "split") && !cutShortfall(cut, input);
   const size = input.sizes?.cutout ?? null;
   const usable =
-    !input.card &&
     !!input.cutouts.find(Boolean) &&
     !(size && isWholePhotoCutout(size, input.sizes?.photos[0])) &&
     stageGeo({ cutoutSize: size, frame: frameSize(input.ratio, input.quality) }) !== null;
@@ -893,7 +887,10 @@ export function editorialRoute(
   const reasons = usable && input.photos.length >= 1 && stageFilm(cut.id, cleanLines(input.lines), sprint4Native()) === REASONS_FILM;
   if (reasons) return { route: "stage", cut };
   if (input.photos.length < 1 || sources >= 3 || split || !STAGE_FILMS[cut.id]) return { route: "photo", cut: given };
-  return { route: usable ? "stage" : "kit", cut };
+  // A cut-out that cannot stand on a ground (its backdrop came with it, a small ragged mask): the photo
+  // leads the film, big, instead of a card on a poster (photo-first.ts).
+  const trusted = cutoutTrusted(size, input.sizes?.photos[0]);
+  return { route: usable ? (trusted ? "stage" : "lead") : "kit", cut };
 }
 
 /**
@@ -1866,7 +1863,7 @@ export function buildEditorialSpec(
  * A one-photo film (LOOK-V2 10, 11): the cut-out through the cut's stage film, or the frame kit
  * when the cut-out cannot carry it. The cut's tempo, length and music stay; its shot list is not used.
  */
-function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "kit"): ProductVideoSpec {
+function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "kit" | "lead"): ProductVideoSpec {
   const layout = ratioLayout(input.ratio);
   const { ctx, look, hero, l2 } = lookContext(input, cut, layout);
   const duration = cutDuration(cut),
@@ -1893,14 +1890,31 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
   const cutout = input.cutouts.find(Boolean);
   const cutoutSize = input.sizes?.cutout ?? null;
   const geo = stageGeo({ cutoutSize, frame });
+  if (route === "lead") {
+    // The cut-out cannot stand on a ground: the photo leads, big (photo-first.ts). A tight crop of it plays
+    // as a second picture when its size is known and it is sharp enough for the frame.
+    const sources = [{ uri: input.photos[0], size: input.sizes?.photos[0] ?? null }];
+    if (own === 1 && input.photos[1] && input.sizes?.photos[1]) sources.push({ uri: input.photos[1], size: input.sizes.photos[1] });
+    const subject = cutoutSize && cutoutSize.x !== undefined && cutoutSize.y !== undefined ? { x: cutoutSize.x, y: cutoutSize.y } : undefined;
+    const lead = buildPhotoFilm(
+      { ...ctx, ...(l2 ? { l2 } : {}) },
+      { duration, bpm: cut.bpm, endAt: at.endAt, frame, cap: at.cap, sources, ...(subject ? { subject } : {}), ...(at.lines.length ? { lines: at.lines } : {}) },
+    );
+    return finishSpec(input, cut, layout, {
+      ...lead,
+      leaks: [],
+      shadow: true,
+      grade: { warmth: 0, saturation: 0, contrast: 0.04, fade: 0, blackPoint: 0, match: 0, sharpen: 0.7 },
+      look: { grain: 0, vignette: 0 },
+    });
+  }
   if (route === "kit" || !cutout || !geo) {
     // The frame kit (11): no cut-out can stand on a ground, so the photo itself does, as a card. It
     // plays the cut's stage film: the name, the price and the end card stand on the ground beside the
     // card, never on the picture (plates over the photo landed on the product, and the dim behind
     // them greyed it), and the photo beat shows it full frame, clean.
-    const tight = input.card && own === 1 && input.photos[1] ? 1 : 0;
-    const card = input.photos[tight],
-      cardSize = input.sizes?.photos[tight] ?? null;
+    const card = input.photos[0],
+      cardSize = input.sizes?.photos[0] ?? null;
     const kitGeo = stageGeo({ cutoutSize: cardSize, frame }) ?? (stageGeo({ cutoutSize: null, frame }) as Geo);
     const kit = buildStageFilm(
       { ...ctx, price: hero, heroCap: kitGeo.hero, ...(l2 ? { l2 } : {}) },

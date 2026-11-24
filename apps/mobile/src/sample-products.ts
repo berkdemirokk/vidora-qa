@@ -23,7 +23,16 @@ export type SampleProduct = {
   /** The cut the product opens with (an EDITORIAL_CUTS id that works on photos alone). */
   cut: string;
   /** Pixel size and mean brightness (0...1) of its bundled cut-out PNG. */
-  cutout: { width: number; height: number; brightness: number };
+  cutout: {
+    width: number;
+    height: number;
+    brightness: number;
+    /** Opaque share of its box (measured on the PNG's alpha): 0.90 or more = the backdrop came with it (stage.ts cutoutTrusted). */
+    fill: number;
+    /** Where the subject's centre stands in the photo (fractions; template match of the cut-out on the photo): the photo-first film's camera. */
+    x?: number;
+    y?: number;
+  };
   /** Pixel size of its main photo (assets/samples/<id>.jpg): the stage films cap their zoom by it. */
   photo: { width: number; height: number };
   /**
@@ -31,11 +40,7 @@ export type SampleProduct = {
    * cluster), measured with docs/look-v2/tools/palette_bands.py: the film's palette (palFromBands).
    */
   look: RawBands;
-  /**
-   * The cut-out cannot stand on a ground (the candle's glass shows its blue backdrop, the ring's mask
-   * is ragged and small): the product plays as a photo card (EditorialInput.card). The pixel size of
-   * the card's picture, its tight crop (assets/samples/<id>-2.jpg).
-   */
+  /** Pixel size of its tight crop (assets/samples/<id>-2.jpg), a second sharp picture for the photo-first film. */
   card?: { width: number; height: number };
 };
 
@@ -51,10 +56,9 @@ export const EDITORIAL_PHOTO = { width: 768, height: 1344 } as const;
 export const sampleSources = (product: SampleProduct) => ({
   independent: 1,
   stands: standsUpright(product.category),
-  ...(product.card ? { card: true } : {}),
   sizes: {
     photos: [product.photo, product.card ?? null, null],
-    cutout: { width: product.cutout.width, height: product.cutout.height },
+    cutout: { width: product.cutout.width, height: product.cutout.height, fill: product.cutout.fill, ...(product.cutout.x !== undefined ? { x: product.cutout.x, y: product.cutout.y } : {}) },
   },
 });
 
@@ -69,7 +73,7 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     oldPrice: { tr: "1.499 TL", en: "$49" },
     category: "fashion",
     cut: "stok",
-    cutout: { width: 798, height: 574, brightness: 0.664 },
+    cutout: { width: 798, height: 574, brightness: 0.664, fill: 0.83 },
     photo: { width: 1280, height: 1600 },
     look: ["#381207", "#5D230E", "#9B4F2E", "#C48262", "#D0AB97", "#C1683D"],
   },
@@ -80,7 +84,7 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     oldPrice: { tr: "1.099 TL", en: "$39" },
     category: "fashion",
     cut: "pop",
-    cutout: { width: 910, height: 625, brightness: 0.839 },
+    cutout: { width: 910, height: 625, brightness: 0.839, fill: 0.40 },
     photo: { width: 1280, height: 1600 },
     look: ["#3C0101", "#760405", "#C4090A", "#C52D25", "#E05854", "#E00D0E"],
   },
@@ -91,7 +95,7 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     oldPrice: { tr: "449 TL", en: "$25" },
     category: "cosmetics",
     cut: "sakin-luks",
-    cutout: { width: 766, height: 485, brightness: 0.692 },
+    cutout: { width: 766, height: 485, brightness: 0.692, fill: 0.67 },
     photo: { width: 1280, height: 1600 },
     look: ["#4C1B01", "#A36220", "#DE994D", "#ECD8B1", "#F3EEE0", "#F0B261"],
   },
@@ -102,7 +106,7 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     oldPrice: { tr: "329 TL", en: "$18" },
     category: "food",
     cut: "kargo",
-    cutout: { width: 536, height: 821, brightness: 0.825 },
+    cutout: { width: 536, height: 821, brightness: 0.825, fill: 0.78 },
     photo: { width: 1280, height: 1600 },
     look: ["#65492B", "#8B6B49", "#F0D8B1", "#F4E0BC", "#F7E8CB", "#F3DDB6"],
   },
@@ -113,7 +117,7 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     oldPrice: { tr: "799 TL", en: "$30" },
     category: "jewellery",
     cut: "signature",
-    cutout: { width: 526, height: 450, brightness: 0.867 },
+    cutout: { width: 526, height: 450, brightness: 0.867, fill: 0.64, x: 0.497, y: 0.641 },
     photo: { width: 1100, height: 1375 },
     card: { width: 720, height: 900 },
     look: ["#0D0802", "#3D301D", "#B8AB8D", "#D9CDAE", "#E4E0CE", "#D0C1A0"],
@@ -125,7 +129,7 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     oldPrice: { tr: "279 TL", en: "$15" },
     category: "home",
     cut: "detay",
-    cutout: { width: 770, height: 844, brightness: 0.575 },
+    cutout: { width: 770, height: 844, brightness: 0.575, fill: 0.93, x: 0.504, y: 0.56 },
     photo: { width: 1280, height: 1600 },
     card: { width: 1024, height: 1280 },
     look: ["#425154", "#677477", "#8A9BA5", "#B4C3C9", "#C6D4D8", "#93ADB9"],
