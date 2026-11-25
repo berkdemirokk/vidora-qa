@@ -41,7 +41,7 @@ export type SampleProduct = {
    */
   look: RawBands;
   /** Pixel size of its tight crop (assets/samples/<id>-2.jpg), a second sharp picture for the photo-first film. */
-  card?: { width: number; height: number };
+  card?: { width: number; height: number; /** The subject's box in that crop (fractions, measured on a render): the card crop's centre and extent. */ box?: { x: number; y: number; w: number; h: number } };
 };
 
 /** Pixel size of the lavender sample's cut-out (assets/sample-product-cutout.png). */
@@ -119,7 +119,7 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     cut: "signature",
     cutout: { width: 526, height: 450, brightness: 0.867, fill: 0.64, x: 0.497, y: 0.641 },
     photo: { width: 1100, height: 1375 },
-    card: { width: 720, height: 900 },
+    card: { width: 720, height: 900, box: { x: 0.48, y: 0.48, w: 0.7, h: 0.47 } },
     look: ["#0D0802", "#3D301D", "#B8AB8D", "#D9CDAE", "#E4E0CE", "#D0C1A0"],
   },
   {
@@ -131,7 +131,7 @@ export const SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     cut: "detay",
     cutout: { width: 770, height: 844, brightness: 0.575, fill: 0.93, x: 0.504, y: 0.56 },
     photo: { width: 1280, height: 1600 },
-    card: { width: 1024, height: 1280 },
+    card: { width: 1024, height: 1280, box: { x: 0.5, y: 0.49, w: 0.78, h: 0.66 } },
     look: ["#425154", "#677477", "#8A9BA5", "#B4C3C9", "#C6D4D8", "#93ADB9"],
   },
 ];

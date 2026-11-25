@@ -149,7 +149,7 @@ export type EditorialInput = {
    * Pixel sizes of `photos` (same order; null = unknown) and of the first cut-out: no source is
    * drawn above its own sharpness (LOOK-V2 10.2). The editor measures both; absent = no caps.
    */
-  sizes?: { photos: (Px | null)[]; cutout?: (Px & { fill?: number; x?: number; y?: number }) | null };
+  sizes?: { photos: ((Px & { box?: { x: number; y: number; w: number; h: number } }) | null)[]; cutout?: (Px & { fill?: number; x?: number; y?: number }) | null };
   /**
    * How many of `photos` are pictures of their own, counted from the first (a sample product's
    * second and third files are crops of its first: 1). Default: all of them.
@@ -1921,11 +1921,13 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
     // The cut-out cannot stand on a ground: the photo leads, big (photo-first.ts). A tight crop of it plays
     // as a second picture when its size is known and it is sharp enough for the frame.
     const sources = [{ uri: input.photos[0], size: input.sizes?.photos[0] ?? null }];
-    if (own === 1 && input.photos[1] && input.sizes?.photos[1]) sources.push({ uri: input.photos[1], size: input.sizes.photos[1] });
+    if (own === 1 && input.photos[1] && input.sizes?.photos[1]) sources.push({ uri: input.photos[1], size: input.sizes.photos[1], ...(input.sizes.photos[1].box ? { box: input.sizes.photos[1].box } : {}) });
     const subject = cutoutSize && cutoutSize.x !== undefined && cutoutSize.y !== undefined ? { x: cutoutSize.x, y: cutoutSize.y } : undefined;
+    const p0 = sources[0].size;
+    const extent = cutoutSize && p0 && p0.width > 0 && p0.height > 0 ? { w: Math.min(1, cutoutSize.width / p0.width), h: Math.min(1, cutoutSize.height / p0.height) } : undefined;
     const lead = buildPhotoFilm(
       { ...ctx, ...(l2 ? { l2 } : {}) },
-      { duration, bpm: cut.bpm, endAt: at.endAt, frame, cap: at.cap, sources, ...(subject ? { subject } : {}), ...(at.lines.length ? { lines: at.lines } : {}) },
+      { duration, bpm: cut.bpm, endAt: at.endAt, frame, cap: at.cap, sources, ...(subject ? { subject } : {}), ...(extent ? { extent } : {}), ...(at.lines.length ? { lines: at.lines } : {}) },
     );
     return finishSpec(input, cut, layout, {
       ...lead,

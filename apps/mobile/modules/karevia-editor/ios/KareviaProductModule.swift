@@ -364,6 +364,9 @@ struct ProductSceneSpec: Record {
   /// LOOK V2 "fade": cut-out scenes only: the product may run past the frame's sides (no 0.9 W fit),
   /// up to 1.5 frame pixels per source pixel.
   @Field var bleed: Bool = false
+  /// LOOK V2 "productCrop": cut-out scenes only: normalized [x, y, w, h] of the image that is the product
+  /// (the rest is dropped before the product is placed). nil = the whole image.
+  @Field var productCrop: [Double]? = nil
 }
 
 /// LOOK V2 "shapes": a flat shape over the finished scene and the inset cards, under the texts.
@@ -466,6 +469,8 @@ struct ProductVideoSpec: Record {
   @Field var shakes: [ProductShakeSpec] = []
   /// LOOK V2 "fade": set by sceneSpec from the scene's `bleed`; not read from JS.
   @Field var bleed: Bool = false
+  /// LOOK V2 "productCrop": set by sceneSpec from the scene's `productCrop`; not read from JS.
+  @Field var productCrop: [Double]? = nil
 }
 
 // MARK: - One render at a time
@@ -806,7 +811,7 @@ public class KareviaProductModule: Module {
 
     /// LOOK V2 additions this build draws; JS gates each on its name.
     Function("look2Features") { () -> [String] in
-      return ["textTiming", "shapes", "shake", "palette", "fade"]
+      return ["textTiming", "shapes", "shake", "palette", "fade", "productCrop"]
     }
 
     /// Short ad copy from Apple's on-device model (iOS 26, Apple Intelligence).
@@ -2679,6 +2684,11 @@ private enum ProductRenderer {
     guard spec.fps == 30 || spec.fps == 60 else { throw ProductFailure.invalid("Unsupported frame rate.") }
     guard spec.quality == "720p" || spec.quality == "1080p" else { throw ProductFailure.invalid("Unsupported quality.") }
     guard !spec.keys.isEmpty, spec.keys.count <= 12 else { throw ProductFailure.invalid("Invalid product animation.") }
+    if let crop = spec.productCrop {
+      guard crop.count == 4, crop.allSatisfy({ $0.isFinite }), crop[2] >= 0.05, crop[3] >= 0.05 else {
+        throw ProductFailure.invalid("Invalid product crop.")
+      }
+    }
     var last = -1.0
     for key in spec.keys {
       guard [key.t, key.x, key.y, key.scale, key.rotation, key.opacity, key.yaw].allSatisfy({ $0.isFinite }),
@@ -4685,8 +4695,21 @@ private enum ProductRenderer {
   static func prepare(_ spec: ProductVideoSpec, size: CGSize) throws -> PreparedScene {
     try validate(spec)
     let productURL = try fileURL(spec.product)
-    guard let productUI = UIImage(contentsOfFile: productURL.path), let original = productUI.cgImage else {
+    guard let productUI = UIImage(contentsOfFile: productURL.path), let whole = productUI.cgImage else {
       throw ProductFailure.coded("product-unreadable", "The product image could not be read.")
+    }
+    // LOOK V2 "productCrop": the product is the cropped region (clamped to the image); the cache keys carry the crop.
+    var original = whole
+    var cacheKey = productURL.path
+    if let crop = spec.productCrop {
+      let x0 = max(0, min(1, crop[0])), y0 = max(0, min(1, crop[1]))
+      let x1 = max(x0, min(1, crop[0] + crop[2])), y1 = max(y0, min(1, crop[1] + crop[3]))
+      let rect = CGRect(x: (x0 * CGFloat(whole.width)).rounded(), y: (y0 * CGFloat(whole.height)).rounded(),
+                        width: ((x1 - x0) * CGFloat(whole.width)).rounded(), height: ((y1 - y0) * CGFloat(whole.height)).rounded())
+      if rect.width >= 2, rect.height >= 2, let part = whole.cropping(to: rect) {
+        original = part
+        cacheKey += "|crop\(crop)"
+      }
     }
     let finish = ProductFinish(spec.look)
     let W = size.width, H = size.height
@@ -4717,7 +4740,7 @@ private enum ProductRenderer {
       spec.background, size: bgSize, finish: finish,
       sharpY: (restRect.maxY + offset.y) / bgSize.height)
     // Outline cleanup first (cached), then colour match: same path for preview and final.
-    let refined = ProductComposite.refineEdges(working, strength: finish.edge, key: productURL.path) ?? working
+    let refined = ProductComposite.refineEdges(working, strength: finish.edge, key: cacheKey) ?? working
     let product = ProductComposite.harmonize(
       refined, background: background, rest: restRect.offsetBy(dx: offset.x, dy: offset.y),
       strength: finish.harmonize) ?? refined
@@ -4753,7 +4776,7 @@ private enum ProductRenderer {
       sparkles: sparkles,
       texts: spec.texts.compactMap { textImage($0, frame: size) },
       watermark: spec.watermark ? watermarkImage(frame: size) : nil,
-      depth: spec.relief > 0.01 ? ProductDepth.field(for: original, key: productURL.path) : nil,
+      depth: spec.relief > 0.01 ? ProductDepth.field(for: original, key: cacheKey) : nil,
       finish: finish,
       vignette: vignette)
   }
@@ -4796,6 +4819,7 @@ private enum ProductRenderer {
     out.shots = scene.shots
     out.look = spec.look
     out.bleed = scene.bleed
+    out.productCrop = scene.productCrop
     return out
   }
 
@@ -4808,7 +4832,7 @@ private enum ProductRenderer {
     for key in s.keys { parts.append("\(key.x),\(key.y),\(key.scale)") }
     for shot in s.shots { parts.append("\(shot.zoom)") }
     // LOOK V2: two scenes that differ only in the panel or the bleed must not share a prepared product.
-    parts.append("\(bg.panel),\(s.bleed)")
+    parts.append("\(bg.panel),\(s.bleed),\(s.productCrop.map { "\($0)" } ?? "")")
     return parts.joined(separator: "|")
   }
 

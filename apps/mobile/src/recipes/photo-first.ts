@@ -34,13 +34,14 @@ import {
   type LookContext,
   type Px,
 } from "./look.ts";
+import { look2 } from "../native-gate.ts";
 import type { StageResult } from "./stage.ts";
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const CUT = { kind: "cut", duration: 0 } as const;
 
-export type PhotoSource = { uri: string; size: Px | null };
+export type PhotoSource = { uri: string; size: Px | null; /** The subject's box in this picture (fractions), when measured. */ box?: { x: number; y: number; w: number; h: number } };
 export type PhotoAt = {
   duration: number;
   bpm: number;
@@ -53,6 +54,8 @@ export type PhotoAt = {
   sources: PhotoSource[];
   /** The subject's centre in the original (fractions); absent = a little under the middle. */
   subject?: { x: number; y: number };
+  /** The cut-out box in the original (fractions of its width and height), when known: how much of a card crop the product fills. */
+  extent?: { w: number; h: number };
   /** The seller's key points: a caption plate in each detail scene. Next build only. */
   lines?: readonly string[];
 };
@@ -92,6 +95,17 @@ function cardScale(size: Px | null, frame: Px): number {
   if (!size || !(size.width > 0) || !(size.height > 0)) return 0.5;
   const wide = (0.76 * (frame.width / frame.height) * size.height) / size.width;
   return r4(Math.min(0.62, wide, (1.5 * size.height) / frame.height));
+}
+
+/**
+ * The card's crop of the original ([x, y, w, h], fractions) with the product at about 0.75 of it, centred on the
+ * subject and kept inside the picture. null = the whole picture (nothing to gain).
+ */
+export function cardCrop(subject: { x: number; y: number }, extent?: { w: number; h: number }, fill = 0.75): [number, number, number, number] | null {
+  const w = clamp((extent?.w ?? 0.45) / fill, 0.5, 1);
+  const h = clamp((extent?.h ?? 0.45) / fill, 0.5, 1);
+  if (w > 0.97 && h > 0.97) return null;
+  return [r4(clamp(subject.x - w / 2, 0, 1 - w)), r4(clamp(subject.y - h / 2, 0, 1 - h)), r4(w), r4(h)];
 }
 
 type Row = { code: "A" | "B" | "P" | "C" | "D" | "E"; start: number; end: number };
@@ -158,11 +172,15 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
       cardGround = ground;
       // The card is big (about 0.75 W) and holds the tight crop when there is one: the product reads in it.
       const cs = src1 ?? src0;
-      const h = cardScale(cs.size, frame) * (second ? 0.94 : 1);
+      // With the productCrop build the card shows the region round the product (a second photo only with a measured subject box).
+      // (a tight second photo is cropped only where its subject box is known, tighter: it is already close)
+      const crop = !look2("productCrop") ? null : cs === src0 ? cardCrop(subject, at.extent) : cs.box ? cardCrop(cs.box, cs.box, 0.88) : null;
+      const size = crop && cs.size ? { width: cs.size.width * crop[2], height: cs.size.height * crop[3] } : cs.size;
+      const h = cardScale(size, frame) * (second ? 0.94 : 1);
       const pose = (t: number, x: number, y: number, rot: number, k: number): ProductKey => ({ t: r4(t), x, y, scale: r4(h * k), rotation: rot, opacity: 1, yaw: 0, ease: "linear" });
       const len = r4(r.end - r.start);
       const keys = second ? [pose(0, 0.57, 0.56, 6, 0.94), pose(len, 0.54, 0.54, -2, 1)] : [pose(0, 0.53, 0.5, -3, 0.94), pose(len, 0.47, 0.5, 2, 1)];
-      scenes.push({ start: r.start, image: cs.uri, mode: "cutout", keys, transition: { ...CUT }, background: flatGround(ground) });
+      scenes.push({ start: r.start, image: cs.uri, mode: "cutout", keys, transition: { ...CUT }, background: flatGround(ground), ...(crop ? { productCrop: crop } : {}) });
     } else {
       // The second detail, on the other side than the first and rolled hard: the lower part of the subject, drifting right to left.
       scenes.push(photo(src0, r, { z: detail * 1.0, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.4, ty: 0.42, r: 5 }, { z: detail * 0.9, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.48, ty: 0.46, r: -5 }));

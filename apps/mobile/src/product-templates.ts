@@ -515,6 +515,8 @@ export type ProductScene = {
   mask?: string;
   /** Cut-out scenes: the product may run past the frame's sides, up to 1.5 frame pixels per source pixel. look2("fade"). */
   bleed?: boolean;
+  /** Cut-out scenes: [x, y, w, h] (fractions of the image) that is the product; the rest is dropped. look2("productCrop"). */
+  productCrop?: [number, number, number, number];
 };
 
 export const MAX_SCENES = 16;
@@ -3260,6 +3262,11 @@ function sceneProblems(scenes: ProductScene[], duration: number, insetUris: stri
     if (splitBad(sc.background?.split)) out.push(n + " background split");
     if (splitBad(sc.background?.panel)) out.push(n + " background panel");
     if (sc.bleed !== undefined && (typeof sc.bleed !== "boolean" || sc.mode !== "cutout")) out.push(n + " bleed");
+    if (sc.productCrop !== undefined) {
+      const c = sc.productCrop;
+      if (sc.mode !== "cutout" || !Array.isArray(c) || c.length !== 4 || !c.every(fin) || c[0] < 0 || c[1] < 0 || c[2] < 0.05 || c[3] < 0.05 || c[0] + c[2] > 1.0001 || c[1] + c[3] > 1.0001)
+        out.push(n + " productCrop");
+    }
     for (const c of [sc.background?.top, sc.background?.bottom, sc.background?.glow])
       if (c !== undefined && !HEX.test(c)) out.push(n + " background");
   });

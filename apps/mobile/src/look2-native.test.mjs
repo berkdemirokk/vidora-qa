@@ -310,7 +310,7 @@ test("validator: the new fields, their ranges, and where they belong", () => {
 
 test("Swift (as text): the records, the capability list, the cut-out key and the validator", () => {
   const swift = fs.readFileSync(new URL("../modules/karevia-editor/ios/KareviaProductModule.swift", import.meta.url), "utf8");
-  assert.match(swift, /Function\("look2Features"\) \{ \(\) -> \[String\] in\s+return \["textTiming", "shapes", "shake", "palette", "fade"\]/);
+  assert.match(swift, /Function\("look2Features"\) \{ \(\) -> \[String\] in\s+return \["textTiming", "shapes", "shake", "palette", "fade", "productCrop"\]/);
   // Sprint 4's flag is untouched.
   assert.match(swift, /Function\("sprint4Features"\) \{ \(\) -> Bool in\s+return true/);
   for (const field of [
@@ -330,6 +330,8 @@ test("Swift (as text): the records, the capability list, the cut-out key and the
   assert.match(swift, /spec\.shapes\.count <= 12, spec\.shakes\.count <= 8/);
   const key = swift.slice(swift.indexOf("static func cutoutKey"), swift.indexOf("static func prepareScenes"));
   assert.ok(key.includes("bg.panel") && key.includes("s.bleed"), "cutoutKey holds panel and bleed");
+  assert.ok(key.includes("s.productCrop"), "cutoutKey holds the crop");
+  assert.ok(swift.includes("@Field var productCrop: [Double]? = nil") && swift.includes("crop.count == 4"), "productCrop field and validator");
   assert.ok(swift.includes('case "stamp":') && swift.includes('kind == "fade"') && swift.includes("!text.noShadow"));
   assert.match(swift, /AsyncFunction\("productPalette"\) \{ \(source: URL\) async throws -> \[String\] in/);
   // A spec without the new fields takes the old paths: the defaults reproduce today's numbers.

@@ -359,9 +359,9 @@ export const NUMBER_FACE: Record<Family, { font: FontStyle; tracking: number }> 
  */
 export const numberFace = (fam: Family, s4: boolean): { font: FontStyle; tracking: number } =>
   fam === "social" && s4 ? { font: "impact", tracking: -0.04 } : NUMBER_FACE[fam];
-/** How much larger the short line of a two-line name may be set than the long one. */
 /** The 9:16 hook's width cap, up from the cut's `wide` (the feed shapes keep it). */
 const WIDE_UP = 1.2;
+/** How much larger the short line of a two-line name may be set than the long one. */
 const LINE_HERO = 1.6, LINE_HERO_QUIET = 1.9;
 /** Line pitch in ems of a name set one item per line (capital height plus a little air). */
 export const LINE_PITCH: Partial<Record<FontStyle, number>> = { impact: 1.02, poster: 0.95, editorial: 0.95, script: 1.1 };
