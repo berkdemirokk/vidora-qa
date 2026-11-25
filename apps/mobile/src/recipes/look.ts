@@ -307,6 +307,17 @@ export type CutLook = {
   mirror?: boolean;
   /** Seconds into the price scene the price lands at (absent = 0.3 s on the grid; 0 = in on the cut: stok, no near-empty frame). */
   landsAt?: number;
+  /**
+   * The cut's price scene and end card, so no two cuts of a family share both: `priceForm` band = tilted accent band,
+   * seal = plain numeral with the saving disc, giant = plain numeral with the struck old price at display size first,
+   * plain = plain numeral with the saving pill, split = plain numeral on a two-colour panel ground (absent = the family's own);
+   * `endForm` stack = name, price tag, product, call pill; row = old price beside the price pill; under = the price under the product;
+   * side = product on one side (`mirror`), the texts on the other (absent = the family's, side for a tall product).
+   */
+  priceForm?: "band" | "seal" | "giant" | "plain" | "split";
+  endForm?: "stack" | "row" | "under" | "side";
+  /** The card a wide product plays where `endForm` is "side" (a side card needs a tall product). */
+  endWide?: "stack" | "row" | "under";
   /** A second move half way through a long price scene (karusel: the product slides left and tilts over). */
   priceBeat?: boolean;
 };
@@ -323,25 +334,25 @@ const SOCIAL = { family: "social", font: "modern", max: 0.13, min: 0.085, wide: 
  * the stage (12, F1).
  */
 export const CUT_LOOK: Readonly<Record<string, CutLook>> = {
-  stok: { ...RETAIL, font: "poster", tracking: 0, max: 0.16, min: 0.1, wide: 0.24, open: "stage", badge: "stock", landsAt: 0 },
-  fiyat: { ...RETAIL, open: "stage", endGround: "light", mirror: true },
-  kargo: { ...RETAIL, open: "stage", badge: "ship", priceGround: "light", endGround: "darkest" },
-  doruk: { ...RETAIL, open: "stage", joinEnd: "flash", priceGround: "dark", mirror: true },
-  neden: { ...RETAIL, open: "stage", priceGround: "tone", endGround: "light" },
-  vitrin: { ...RETAIL, open: "stage", endGround: "darkest", mirror: true },
+  stok: { ...RETAIL, font: "poster", tracking: 0, max: 0.16, min: 0.1, wide: 0.24, open: "stage", badge: "stock", landsAt: 0, priceForm: "band", endForm: "stack" },
+  fiyat: { ...RETAIL, open: "stage", endGround: "light", mirror: true, priceForm: "giant", endForm: "side", endWide: "stack" },
+  kargo: { ...RETAIL, open: "stage", badge: "ship", priceGround: "light", endGround: "darkest", priceForm: "split", endForm: "row" },
+  doruk: { ...RETAIL, open: "stage", joinEnd: "flash", priceGround: "dark", mirror: true, priceForm: "giant", endForm: "row" },
+  neden: { ...RETAIL, open: "stage", priceGround: "tone", endGround: "light", priceForm: "band", endForm: "row" },
+  vitrin: { ...RETAIL, open: "stage", endGround: "darkest", mirror: true, priceForm: "split", endForm: "stack" },
   // (Playfair capitals, lightly tracked: the thin tracked Cormorant read small and faint in the frames)
-  signature: { ...QUIET, upper: true, tracking: 0.04, max: 0.16, min: 0.11, open: "photo" },
-  "sakin-luks": { ...QUIET, open: "photo", priceGround: "tone", mirror: true },
-  detay: { ...QUIET, font: "modern", max: 0.16, min: 0.1, wide: 0.26, open: "stage", priceGround: "darkest" },
-  kutu: { ...QUIET, font: "script", min: 0.13, alt: "elegant", open: "stage", endGround: "tone", mirror: true },
-  lookbook: { ...QUIET, open: "photo", priceGround: "darkest", endGround: "darkest" },
-  ritim: { ...SOCIAL, upper: true, open: "stage", joinPrice: "flash" },
-  pop: { ...SOCIAL, upper: true, open: "stage", priceGround: "dark", endGround: "accent", mirror: true },
-  renk: { ...SOCIAL, open: "stage", priceGround: "tone", endGround: "light2" },
-  karusel: { ...SOCIAL, max: 0.09, min: 0.07, open: "own", endGround: "darkest", priceBeat: true },
-  yorum: { ...SOCIAL, font: "script", max: 0.15, min: 0.11, alt: "modern", wide: undefined, open: "stage", mirror: true },
-  kaydirma: { ...SOCIAL, open: "stage", priceGround: "dark", endGround: "darkest", mirror: true },
-  kanit: { ...SOCIAL, open: "stage", endGround: "tone" },
+  signature: { ...QUIET, upper: true, tracking: 0.04, max: 0.16, min: 0.11, open: "photo", priceForm: "plain", endForm: "under" },
+  "sakin-luks": { ...QUIET, open: "photo", priceGround: "tone", mirror: true, priceForm: "giant", endForm: "stack" },
+  detay: { ...QUIET, font: "modern", max: 0.16, min: 0.1, wide: 0.26, open: "stage", priceGround: "darkest", priceForm: "split", endForm: "row" },
+  kutu: { ...QUIET, font: "script", min: 0.13, alt: "elegant", open: "stage", endGround: "tone", mirror: true, priceForm: "band", endForm: "side", endWide: "under" },
+  lookbook: { ...QUIET, open: "photo", priceGround: "darkest", endGround: "darkest", priceForm: "seal", endForm: "stack" },
+  ritim: { ...SOCIAL, upper: true, open: "stage", joinPrice: "flash", priceForm: "seal", endForm: "row" },
+  pop: { ...SOCIAL, upper: true, open: "stage", priceGround: "dark", endGround: "accent", mirror: true, priceForm: "band", endForm: "side", endWide: "row" },
+  renk: { ...SOCIAL, open: "stage", priceGround: "tone", endGround: "light2", priceForm: "giant", endForm: "stack" },
+  karusel: { ...SOCIAL, max: 0.11, min: 0.08, open: "own", endGround: "darkest", priceBeat: true, priceForm: "split", endForm: "under" },
+  yorum: { ...SOCIAL, font: "script", max: 0.15, min: 0.11, alt: "modern", wide: undefined, open: "stage", mirror: true, priceForm: "plain", endForm: "row" },
+  kaydirma: { ...SOCIAL, open: "stage", priceGround: "dark", endGround: "darkest", mirror: true, priceForm: "band", endForm: "stack" },
+  kanit: { ...SOCIAL, open: "stage", endGround: "tone", priceForm: "seal", endForm: "side", endWide: "stack" },
 };
 export const cutLook = (id: string): CutLook => CUT_LOOK[id] ?? CUT_LOOK.signature;
 
@@ -361,6 +372,8 @@ export const numberFace = (fam: Family, s4: boolean): { font: FontStyle; trackin
   fam === "social" && s4 ? { font: "impact", tracking: -0.04 } : NUMBER_FACE[fam];
 /** The 9:16 hook's width cap, up from the cut's `wide` (the feed shapes keep it). */
 const WIDE_UP = 1.2;
+/** Social's stacked name plates: the largest size a plate line may take. */
+const SOCIAL_PLATE_MAX = 0.19;
 /** How much larger the short line of a two-line name may be set than the long one. */
 const LINE_HERO = 1.6, LINE_HERO_QUIET = 1.9;
 /** Line pitch in ems of a name set one item per line (capital height plus a little air). */
@@ -767,6 +780,31 @@ export function hookTexts(
     ? pillOn(at.ground, pal.ink, pal.cream, pal, at.maxBottom !== undefined ? 2.2 : 1.3)
     : { fill: "", color: typeOn(at.ground as string, pal) };
   const words = n.text.split(/\s+/).filter(Boolean);
+  if (plate && c.s4 && look.family === "social" && look.font !== "script" && !at.low && c.layout.ratio === "9:16" && words.length >= 2 && words.length <= 4) {
+    // Social's name over a mid ground: two stacked plates, one per line, as big as the type band allows (the retail family's two huge lines, in plates).
+    const half = Math.ceil(words.length / 2);
+    const lines = [words.slice(0, half).join(" "), words.slice(half).join(" ")];
+    const limit = at.maxBottom ?? Y(c, ZONE.typeBottom);
+    const make = (size: number) => {
+      let at0 = top;
+      return lines.map((line) => {
+        const item = styledText(line, at.start, at.end, 0, { font: n.font, size, tracking: n.font === "script" ? 0 : n.tracking, animation: "cut", ...fill });
+        at0 = under(c, item, at0) + 0.35 * GAP.text * c.layout.tall;
+        return item;
+      });
+    };
+    const size = largest(SZ(c, SOCIAL_PLATE_MAX), SZ(c, look.min), (x) => {
+      const items = make(x);
+      return items.every((t) => boxOf(t, c.layout, c.logo).w <= 1 - 2 * ZONE.side) && items[1].y + boxOf(items[1], c.layout, c.logo).h / 2 <= limit + 1e-9;
+    });
+    // (a name already set bigger one-line than this stack keeps the one plate)
+    if (size > n.size + 1e-9) {
+      const items = make(size);
+      out.name.push(...items);
+      out.bottom = items[1].y + boxOf(items[1], c.layout, c.logo).h / 2;
+      return out;
+    }
+  }
   const two = c.s4 && !plate && !!look.wide && words.length >= 2 && words.length <= 4;
   if (c.s4 && !plate && look.wide && words.length <= 4) {
     // Next build: one item per line, each as wide as the band allows (5.2).
@@ -900,7 +938,10 @@ export function priceTexts(
   at: { start: number; end: number; landing: number; ground: string | null; top?: number; high?: boolean; bottom?: number },
 ): PriceTexts {
   const tall = numberFace(c.look.family, c.s4 && !c.layout.box);
-  const out = priceTexts0(c, at, tall);
+  let out = priceTexts0(c, at, tall);
+  // A cut's plain-numeral price form must keep the hero 0.60 W wide (a short type band under a brand logo does not: the family's own form there).
+  if (c.look.priceForm && c.look.priceForm !== "band" && c.look.family === "retail" && boxWidth({ ...out.hero, fitWidth: undefined }) < 0.6)
+    out = priceTexts0({ ...c, look: { ...c.look, priceForm: undefined } }, at, tall);
   // Social's tall figures (Anton) only where they keep the price 0.60 W wide: in a short type band
   // (under a brand logo, beside a season line) the wide face does.
   const wide = NUMBER_FACE[c.look.family];
@@ -912,7 +953,11 @@ function priceTexts0(
   num: { font: FontStyle; tracking: number },
 ): PriceTexts {
   const { look, pal, layout } = c, fam = look.family;
-  const kit = at.ground === null, tag = fam === "retail" || kit;
+  // (the forms need the next build's fitted numerals: 1.2.0 keeps the family's own)
+  const form = c.s4 && look.priceForm && (look.priceForm === "band" ? look.family === "retail" || c.layout.ratio === "9:16" : at.ground === null || plainOn(c, at.ground)) ? look.priceForm : undefined;
+  const kit = at.ground === null, tag = (form ? form === "band" : fam === "retail") || kit;
+  // Quiet's slot (the old price in the price's place until it lands) is the plain form's; the others show the old price as Retail does.
+  const slotted = fam === "quiet" && (!form || form === "plain");
   // The tag's turned corners and Quiet's saving pill may use the gap above the product zone.
   const top0 = at.top ?? stackTop(c), bottom = at.bottom ?? Y(c, ZONE.typeBottom + (fam === "social" ? 0 : 0.02));
   const gap = GAP.price * layout.tall;
@@ -938,10 +983,10 @@ function priceTexts0(
   // The band: 1.30 W wide, one and a half capital heights tall; its tilt lifts its ends by 0.65 W x tan 4.
   const bandH = (s: number) => r4(1.5 * 0.86 * s * perH(c));
   const bandRise = layout.ratio !== "1:1" ? 0.045 * perH(c) : 0;
-  const old = c.oldPrice && fam !== "quiet"
+  const old = c.oldPrice && !slotted
     ? styledText(c.oldPrice, at.start, at.end, 0, {
         font: LABEL_FACE,
-        size: fitLine(c.oldPrice, LABEL_FACE, 0, kit, SZ(c, kit ? 0.05 : SIZES.old), SIZE_FLOOR),
+        size: fitLine(c.oldPrice, LABEL_FACE, 0, kit, SZ(c, kit ? 0.05 : form === "giant" ? 0.065 : SIZES.old), SIZE_FLOOR),
         animation: "cut",
         strike: true,
         ...(kit
@@ -954,7 +999,7 @@ function priceTexts0(
   let savingAt = at.start + 3 * c.beat;
   if (savingAt >= at.end - 0.4) while (savingAt > at.end - 1 && savingAt - c.beat / 2 > at.landing + 0.3) savingAt -= c.beat / 2;
   // December (7.2): Social's saving is a round seal, the figure over its word.
-  const seal = fam === "social" && !kit && backed(c) && !!c.saving && /\d/.test(c.saving);
+  const seal = (form ? form === "seal" : fam === "social") && !kit && backed(c) && !!c.saving && /\d/.test(c.saving);
   let saving = c.saving && c.s4 && !seal
     ? styledText(c.saving, r4(savingAt), at.end, 0, {
         font: LABEL_FACE,
@@ -1018,7 +1063,7 @@ function priceTexts0(
       if (saving.x === 0.5) delete saving.x;
       end = saving.y + sb.h / 2;
     } else if (saving && !row) saving = null;
-    if (fam === "quiet" && !kit && c.oldPrice) {
+    if (slotted && !kit && c.oldPrice) {
       // The slot: the old price in the price's place until it lands, at 0.45 of its size at most
       // (at the price's own size the largest type of the film said the old price for half a second).
       const slot = styledText(c.oldPrice, at.start, at.landing, hero.y, {
@@ -1046,7 +1091,9 @@ function priceTexts0(
         animation: "stamp",
         enter: 0.13,
       };
-      // The old price at display size, struck, until the band lands on it (canta, shot 4).
+    }
+    if (band || (form === "giant" && !kit)) {
+      // The old price at display size, struck, until the band (or the giant numeral) lands on it (canta, shot 4).
       if (old && c.l2?.timing && at.landing - at.start >= 0.3) {
         out.bigOld = styledText(c.oldPrice, at.start, at.landing, hero.y, {
           font: LABEL_FACE,

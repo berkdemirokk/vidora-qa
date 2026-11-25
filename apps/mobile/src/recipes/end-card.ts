@@ -133,9 +133,16 @@ type CardAt = {
     /** Call pill factor (default CTA_BIG). */
     cta?: number;
 };
+/** The cut's end-card arrangement for a product of this width / height (next build only; absent = the family's own). */
+function endFormOf(c: LookContext, aspect?: number): "stack" | "row" | "under" | "side" | undefined {
+  const form = c.s4 ? c.look.endForm : undefined;
+  return form === "side" && (aspect ?? 1) >= 0.75 ? c.look.endWide : form;
+}
 function layCard(c: LookContext, at: CardAt): EndCard {
   // A tall product (a bottle) under a stack of type is the smallest thing on its own card: side by side.
-  if (at.ground !== null && (at.aspect ?? 1) < 0.75) return laySide(c, { ...at, ground: at.ground });
+  // (CutLook.endForm "side" is the tall product's natural card; a wide product plays the cut's `endWide` card instead)
+  const form = endFormOf(c, at.aspect);
+  if (at.ground !== null && (form ? form === "side" : (at.aspect ?? 1) < 0.75)) return laySide(c, { ...at, ground: at.ground });
   let card = layEnd(c, at, false, 1);
   if (at.ground === null) return card;
   // A two-line name that squeezes the product: the name on one line, down to its smallest size.
@@ -271,16 +278,19 @@ function laySide(c: LookContext, at: { start: number; duration: number; ground: 
 
 function layEnd(
   c: LookContext,
-  at: { start: number; duration: number; ground: string | null; cta?: number },
+  at: { start: number; duration: number; ground: string | null; cta?: number; aspect?: number },
   oneLine: boolean,
   /** Factor on the name's size range. */
   scale: number,
 ): EndCard {
   const { look, pal, layout } = c;
-  const fam = at.ground === null ? "retail" : look.family;
+  // The arrangement (CutLook.endForm: stack = Retail's, row = Social's, under = Quiet's); the type is the family's own.
+  const face = at.ground === null ? "retail" : look.family;
+  const form = endFormOf(c, (at as CardAt).aspect);
+  const fam = at.ground === null ? "retail" : form === "stack" ? "retail" : form === "row" ? "social" : form === "under" && plainOn(c, at.ground) ? "quiet" : look.family;
   const Y = (y: number) => (layout.box ? layout.y(y) : y);
   const SZ = (size: number) => Math.max(SIZE_FLOOR, r4(size * layout.text));
-  const num = numberFace(fam, c.s4 && !c.layout.box);
+  const num = numberFace(face, c.s4 && !c.layout.box);
   const text = (
     t: string,
     delay: number,

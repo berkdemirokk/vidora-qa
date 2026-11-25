@@ -16,6 +16,7 @@ import {
   ZONE,
   boxOf,
   chip,
+  contrast,
   captionPlate,
   ctaAnimation,
   ctaSize,
@@ -168,7 +169,10 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
       // The photo as a framed card on its own colour ground (not the price's, and the second one not the first's):
       // a different look than the full-bleed scenes around it. The second sits low right, tilted the other way, straight after the first (two card looks, then a full-bleed one).
       const second = r.code === "D";
-      const ground = second ? groundFor("accent", pal, cardGround) : groundFor("light", pal, main || undefined);
+      // The card's photo keeps its own backdrop (a lead film: the mask came with it), about the palette's cream: the ground must part
+      // from it by 1.25:1 or the card has no edge (a white photo on a cream ground). The first of the role's tones that does.
+      const parts = (g: string) => contrast(g, pal.cream) >= 1.25 && g !== main && g !== cardGround;
+      const ground = [...(second ? [pal.tone, pal.accent, pal.light] : [pal.accent, pal.light, pal.tone]), pal.deep, pal.ink].find(parts) ?? groundFor(second ? "accent" : "light", pal, cardGround ?? main);
       cardGround = ground;
       // The card is big (about 0.75 W) and holds the tight crop when there is one: the product reads in it.
       const cs = src1 ?? src0;

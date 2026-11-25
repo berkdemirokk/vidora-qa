@@ -300,9 +300,10 @@ test("9:16 output is unchanged by the ratio support (snapshot taken before it)",
   // that ends on a scene start ends half a frame earlier (no one-frame ghost on the next scene), the price lands
   // 0.25 s into its scene, signature's name is Playfair capitals in a one-line plate, the hue guard on the grounds,
   // and the one-photo cases play the re-blocked films (the frame kit as a photo card). Was a6135a05 / 397e1eda.
+  // Re-pinned for the depth camera (docs/_snap/depth, on purpose): full-bleed photo scenes are depth scenes, the stage gets relief, reflection and family sweeps. Was 8d7b4632 / ca15f03e.
   assert.equal(
     sha(buildRaw()),
-    "8d7b4632026110209f17f72e2131648f8c8bc79412476a077fd1693b4b6a9e6d",
+    "94388e52c52765ce2a771c4e70604db17b9e09537dda274f17961fb0495e2bb0",
   );
   const cases = [AI, [null, AI[1], AI[2]], [null, null, null]].flatMap((ai) =>
     [1, 6].map((n) => buildRaw({ ai, photos: photos(n) })),
@@ -315,7 +316,7 @@ test("9:16 output is unchanged by the ratio support (snapshot taken before it)",
   // switched off this set still hashed 5a5a65d8 (checked once).
   assert.equal(
     sha(cases),
-    "ca15f03e3c20cbe9a46bcbc7a0fae442b19a04dc2dae5558b3ec9f73fa0f11a1",
+    "35c7708e4338c90874093725a4c9e6c026ad839c435039126d2d580146112cfb",
   );
   assert.deepEqual(build({ ratio: "9:16" }), build());
 });

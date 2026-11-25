@@ -129,7 +129,7 @@ test("kaydirma: one photo and no AI shot is too little: its one-photo film, neve
   withGate(true, () => {
     const spec = build(cutById("kaydirma"), { photos: ["photo-0.jpg"], ai: [null, null, null] });
     assert.equal(spec.duration, cutDuration(cutById("kaydirma")));
-    assert.ok(spec.scenes.every((s) => s.mode === "photo" || s.mode === "cutout"));
+    assert.ok(spec.scenes.every((s) => s.mode === "photo" || s.mode === "depth" || s.mode === "cutout"));
     assert.deepEqual(cutShortfall(cutById("kaydirma"), { photos: ["photo-0.jpg"], ai: [null, null, null] }), { need: "images", count: 2 });
     // two photos, no AI: still the split
     const two = build(cutById("kaydirma"), { ai: [null, null, null] });
@@ -143,7 +143,7 @@ for (const ratio of RATIOS)
       assert.deepEqual(specProblems(spec), []);
       const s = spec.scenes[1];
       // 2.7 s of collage, then (no cut-out here) its last picture full frame: nothing stands frozen.
-      assert.deepEqual([s.start, s.mode, spec.scenes[2].start, spec.scenes[2].mode, spec.scenes[2].image], [1.2, "grid", 3.9, "photo", s.images[3]]);
+      assert.deepEqual([s.start, s.mode, spec.scenes[2].start, spec.scenes[2].mode, spec.scenes[2].image], [1.2, "grid", 3.9, "depth", s.images[3]]);
       assert.equal(s.images.length, 4);
       // With a price per cell the cells come in half a second apart, each with its price.
       assert.equal(s.gridStagger, 0.5);
@@ -161,7 +161,7 @@ for (const ratio of RATIOS)
       // With a cut-out the product takes the rest of the slot (no price scene without a hero price).
       const staged = build(cutById("vitrin"), { ratio, price: "199 / 249 / 299 / 349", cutouts: ["cutout.png"] });
       assert.deepEqual(specProblems(staged), []);
-      assert.deepEqual(staged.scenes.slice(1, 4).map((x) => [x.start, x.mode]), [[1.2, "grid"], [3.9, "cutout"], [5.4, "photo"]]);
+      assert.deepEqual(staged.scenes.slice(1, 4).map((x) => [x.start, x.mode]), [[1.2, "grid"], [3.9, "cutout"], [5.4, "depth"]]);
       for (const t of staged.texts.filter((x) => x.fill === "#101010")) assert.equal(t.end, 3.9);
       // Several prices: no single price line, no hero, no chip, no plate over the pills.
       assert.ok(!spec.texts.some((t) => t.text.includes("/")));
@@ -182,7 +182,7 @@ for (const ratio of RATIOS)
       assert.equal(l.hero.start, 3.3);
       assert.deepEqual(
         spec.scenes.map((s) => [s.start, s.mode]),
-        [[0, "cutout"], [1.2, "grid"], [3, "cutout"], [5.4, "photo"], [6, "photo"], [6.6, "photo"], [7.2, "photo"], [7.5, "cutout"]],
+        [[0, "cutout"], [1.2, "grid"], [3, "cutout"], [5.4, "depth"], [6, "depth"], [6.6, "depth"], [7.2, "depth"], [7.5, "cutout"]],
       );
       const grid = spec.scenes[1];
       // Bright tiles on a pale ground.

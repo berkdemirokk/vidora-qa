@@ -61,7 +61,7 @@ for (const [label, ai] of AI_SETS)
             // In the film the hook already pops the cut-out on its ground: the pictures take this slot, as hard
             // cuts (9 of the film's 10 s were the cut-out on a flat ground, one of six pictures shown).
             const slot = built.scenes.filter((s) => s.start >= 1.5 - 1e-6 && s.start < 3 - 1e-6);
-            assert.ok(slot.length >= 1 && slot.every((s) => s.mode === "photo" && s.transition.kind === "cut"), "pictures in the pop's slot");
+            assert.ok(slot.length >= 1 && slot.every((s) => (s.mode === "photo" || s.mode === "depth") && s.transition.kind === "cut"), "pictures in the pop's slot");
             assert.ok(slot.every((s) => [...ai, ...input.photos].includes(s.image)));
             assert.equal(built.scenes[0].mode, "cutout");
           } else assert.equal(pop.mode, "photo");

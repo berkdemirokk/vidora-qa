@@ -129,7 +129,7 @@ test("routing (10.1): one photo plays the stage film, three sources stay photo-l
     // The cut's own tempo and length; never a grid, a carousel, a split or a card from one picture.
     const drawn = editorialRoute(one, cut).cut;
     assert.equal(spec.duration, cutDuration(drawn), cut.id);
-    assert.ok(spec.scenes.every((s) => s.mode === "cutout" || s.mode === "photo"), cut.id);
+    assert.ok(spec.scenes.every((s) => s.mode === "cutout" || s.mode === "photo" || s.mode === "depth"), cut.id);
     assert.equal(spec.insets, undefined, cut.id);
     assert.deepEqual(specProblems(spec), [], cut.id);
   }
@@ -155,8 +155,8 @@ test("routing (10.1): one photo plays the stage film, three sources stay photo-l
   assert.equal(editorialRoute(input(canta, { ai: ["a.jpg", null, null] }), cutById("signature")).route, "stage");
   // Two photos of their own: the stage film, and the photo beat shows the second one.
   const two = buildEditorialSpec(input(canta, { independent: 2 }), cutById("stok"));
-  assert.equal(two.scenes.find((s) => s.mode === "photo").image, "canta-2.jpg");
-  assert.equal(buildEditorialSpec(input(canta), cutById("stok")).scenes.find((s) => s.mode === "photo").image, "canta.jpg");
+  assert.equal(two.scenes.find((s) => s.mode === "photo" || s.mode === "depth").image, "canta-2.jpg");
+  assert.equal(buildEditorialSpec(input(canta), cutById("stok")).scenes.find((s) => s.mode === "photo" || s.mode === "depth").image, "canta.jpg");
 });
 
 test("posters: a one-photo film shows its price a second after it lands; a photo-led video keeps the cut's own moment", () => {
@@ -192,7 +192,7 @@ test("frame kit (11): no cut-out, the whole photo as the cut-out, or one too sma
             const spec = buildEditorialSpec(inp, cut);
             assert.deepEqual(specProblems(spec), [], tag);
             // The photo plays the cut's stage film as a card (cut-out scenes of the photo itself), and once full frame.
-            assert.ok(spec.scenes.every((s) => (s.mode === "cutout" || s.mode === "photo") && s.image === "canta.jpg"), tag);
+            assert.ok(spec.scenes.every((s) => (s.mode === "cutout" || s.mode === "photo" || s.mode === "depth") && s.image === "canta.jpg"), tag);
             assert.ok(spec.scenes.filter((s) => s.mode === "cutout").length >= 3, tag);
             // No dim and no card over the picture: nothing darkens the photo, no inset.
             assert.ok(spec.scenes.every((s) => s.shade === undefined) && spec.insets === undefined, tag);
@@ -201,7 +201,7 @@ test("frame kit (11): no cut-out, the whole photo as the cut-out, or one too sma
             spec.scenes.forEach((s, i) => {
               const end = sceneEnd(spec, i);
               const on = spec.texts.filter((t) => steady(t) && t.start < end - 1e-6 && t.end > s.start + 1e-6);
-              if (s.mode === "photo") return on.forEach((t) => assert.ok(t.fill, `${tag} plain "${t.text}" over the photo`));
+              if (s.mode === "photo" || s.mode === "depth") return on.forEach((t) => assert.ok(t.fill, `${tag} plain "${t.text}" over the photo`));
               if (isDetail(s)) return;
               const zoom = Math.max(1, ...(s.shots ?? []).map((x) => x.zoom));
               const rest = s.keys.slice(i === spec.scenes.length - 1 || s.keys[0].y > s.keys[1].y + 0.05 ? 1 : 0).map((k) => punchedBox(k, g, zoom));
@@ -304,7 +304,8 @@ test("sharpness (10.2): no cut-out key above its caps, no photo above its zoom, 
         const zF = photoZoom(p.photo, frame);
         for (const s of spec.scenes) {
           const top = Math.max(...s.keys.map((k) => k.scale));
-          if (s.mode === "photo") assert.ok(top <= Math.max(1, zF) + 1e-6, `${tag} ${quality} photo at ${top}, cap ${zF}`);
+          if (s.mode === "depth") assert.ok(top <= Math.max(1, zF / 1.06) + 1e-6, `${tag} ${quality} depth dolly ${top}, cap ${zF}`);
+          else if (s.mode === "photo") assert.ok(top <= Math.max(1, zF) + 1e-6, `${tag} ${quality} photo at ${top}, cap ${zF}`);
           else {
             assert.ok(top <= big + 1e-6, `${tag} ${quality} cut-out at ${top}, cap ${big}`);
             // The renderer's own fit (0.9 W on the widest key) never rescales a scene: match cuts stay matched.

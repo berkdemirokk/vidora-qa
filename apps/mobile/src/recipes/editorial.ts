@@ -30,6 +30,7 @@ import {
 } from "../product-templates.ts";
 import type { Lang } from "../i18n/lang.ts";
 import { keysForRatio, mixHex, ratioLayout } from "./build.ts";
+import { depthify, stageLight } from "./camera.ts";
 import { look2, sprint4Native, textCap } from "../native-gate.ts";
 import { endCardLayout, endCardScene } from "./end-card.ts";
 import {
@@ -1622,6 +1623,9 @@ export function buildEditorialSpec(
   const shown = (t: ProductText | null | undefined) => !!t && dry.includes(t);
   const priceCtx = { ...ctx, oldPrice: shown(dryPrice?.old) ? ctx.oldPrice : "", saving: shown(dryPrice?.saving) ? ctx.saving : "" };
 
+  // The "split" price form (CutLook.priceForm): the ground's lower part from 0.56 H in a second colour that carries the product (December panels only).
+  const panelUnder = priceGround && look.priceForm === "split" && ctx.l2?.shapes && ctx.l2.timing ? [pal.accent, pal.tone, pal.deep, pal.light].find((g) => carries(g, pal) && contrast(g, priceGround) >= 1.3) : undefined;
+  const priceBg = (g: string) => (panelUnder ? { ...flatGround(g), bottom: panelUnder, panel: r4(layout.box ? layout.y(0.56) : 0.56) } : flatGround(g));
   // Price scene (F3).
   let priceParts: ReturnType<typeof priceTexts> | null = null;
   if (hero) {
@@ -1639,7 +1643,7 @@ export function buildEditorialSpec(
           end: pm,
           landing,
           image: cutoutUri,
-          ground: flatGround(ground),
+          ground: priceBg(ground),
           top: priceParts.bottom,
           join: look.joinPrice,
           high,
@@ -1662,7 +1666,7 @@ export function buildEditorialSpec(
           pieces.sort((x, y) => x.start - y.start);
         } else if (first) {
           // (no second ground that holds the type: the one scene, as before)
-          pieces.splice(pieces.indexOf(first), 1, { ...first, end: p1, scene: priceScene(ctx, { start: p0, end: p1, landing, image: cutoutUri, ground: flatGround(ground), top: priceParts.bottom, join: look.joinPrice, high, again: true }) });
+          pieces.splice(pieces.indexOf(first), 1, { ...first, end: p1, scene: priceScene(ctx, { start: p0, end: p1, landing, image: cutoutUri, ground: priceBg(ground), top: priceParts.bottom, join: look.joinPrice, high, again: true }) });
         }
       }
     }     else {
@@ -1855,6 +1859,8 @@ export function buildEditorialSpec(
   const hasStage = stage(0, duration);
   return finishSpec(input, cut, layout, {
     scenes: built,
+    lit: hasStage,
+    calm: pieces.filter((p) => p.zone).map((p) => p.scene.start),
     texts: look2Texts(ctx, texts, false),
     // The hit as the price stamps onto its ground (16, S4).
     ...(ctx.l2?.shake && priceParts?.hero.animation === "stamp" && landing > 0.05 ? { shakes: [{ t: r4(landing + 0.133), amount: 0.015 }] } : {}),
@@ -1961,6 +1967,7 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
   const film = buildStageFilm({ ...ctx, heroCap: geo.hero, ...(l2 ? { l2 } : {}) }, { ...at, cutout, cutoutSize }, geo);
   return finishSpec(input, cut, layout, {
     ...film,
+    lit: true,
     leaks: [],
     shadow: true,
     // Neutral: the grade is drawn over the grounds and would shift the product's own colours (3.2 rule 6).
@@ -1976,6 +1983,10 @@ function finishSpec(
   layout: ReturnType<typeof ratioLayout>,
   film: {
     scenes: ProductScene[];
+    /** Scene starts whose picture leaves a band free for a text: a smaller dolly. */
+    calm?: number[];
+    /** A cut-out stands on a designed ground in the film (not the frame kit or the photo-led film): it gets the stage light. */
+    lit?: boolean;
     texts: ProductText[];
     sweeps: { start: number; duration: number }[];
     leaks: LightLeak[];
@@ -1987,8 +1998,12 @@ function finishSpec(
     look: { grain: number; vignette: number };
   },
 ): ProductVideoSpec {
-  const built = film.scenes,
+  // The photo scenes play as depth scenes: a dolly or a truck with parallax instead of a flat push.
+  const sizes = new Map(input.photos.map((u, i) => [u, input.sizes?.photos[i] ?? null] as const));
+  const sharpFrame = frameSize(layout.ratio, input.quality);
+  const built = depthify(film.scenes, layout, { sharp: (u) => photoZoom(sizes.get(u), sharpFrame), calm: new Set(film.calm), shift: [...cut.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 4 }),
     duration = cutDuration(cut);
+  const light = film.lit ? stageLight(cutLook(cut.id).family, built, film.sweeps, duration, !!input.stands) : null;
   const baseSpec = buildSpec({
     template: "campaign",
     palette: input.palette,
@@ -2022,13 +2037,13 @@ function finishSpec(
     keys: [hold(0), hold(duration)],
     shadow: film.shadow ? true : baseSpec.shadow,
     ...(film.shadow ? { shadowStyle: "contact" as const } : {}),
-    reflection: false,
-    sweeps: film.sweeps,
+    reflection: !!light,
+    sweeps: light ? light.sweeps : film.sweeps,
     sparkles: null,
     texts: film.texts.map((t) => (hard(t) ? early(t) : t)),
     watermark: input.watermark === true,
     music: input.music ?? null,
-    relief: 0,
+    relief: light ? light.relief : 0,
     ratio: layout.ratio,
     shots: [],
     scenes: built,
@@ -2039,6 +2054,7 @@ function finishSpec(
       // A strong ground must not tint the product; a still end card needs a still backdrop.
       harmonize: 0.12,
       parallax: 0,
+      ...(light ? { reflectionStrength: light.reflectionStrength } : {}),
     },
     grade: film.grade,
     ...(film.leaks.length ? { leaks: film.leaks.map((l) => ({ ...l })) } : {}),

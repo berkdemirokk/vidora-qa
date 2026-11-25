@@ -28,7 +28,7 @@ export function assertOnePhotoFilm(spec, input, given, { name, price }, cap = 6,
   const e0 = endAt(cut);
   assert.ok(Math.abs(spec.scenes.at(-1).start - e0) < 1e-6, `${label} end card at ${spec.scenes.at(-1).start}`);
   // (the frame kit plays the stage film too: its photo is the card on the ground)
-  assert.ok(spec.scenes.every((s) => s.mode === "cutout" || s.mode === "photo"), `${label} scene modes`);
+  assert.ok(spec.scenes.every((s) => s.mode === "cutout" || s.mode === "photo" || s.mode === "depth"), `${label} scene modes`);
   const texts = spec.texts.filter((t) => t.end - t.start > 0.1);
   assert.ok(texts.some((t) => t.start === 0 && t.animation === "cut"), `${label} a word on frame 0`);
   for (const t of texts.filter((x) => x.start >= e0 - 1e-6)) assert.equal(t.end, spec.duration, `${label} ${t.text} stays to the end`);

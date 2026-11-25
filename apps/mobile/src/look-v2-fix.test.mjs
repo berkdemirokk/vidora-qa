@@ -114,18 +114,21 @@ test("end card: a tall product stands beside the texts at its box height; a wide
     gate(true, look2, () => {
       for (const cut of EDITORIAL_CUTS)
         for (const ratio of ["9:16", "4:5", "1:1"]) {
-          // The bottle (0.40 wide for its height): side by side.
-          const tall = buildEditorialSpec(lavender({ ratio }), cut), card = tall.scenes.at(-1), rest = card.keys.at(-1);
           const tag = `${cut.id} ${ratio} look2=${look2}`;
-          assert.equal(card.mode, "cutout", tag);
-          assert.ok(rest.scale >= (ratio === "9:16" ? 0.34 : 0.4) - 1e-6, `${tag} bottle ${rest.scale} H`);
-          assert.ok(Math.abs(rest.x - 0.5) > 0.2, `${tag} bottle at x ${rest.x}`);
-          const g = stageGeo({ cutoutSize: LAVENDER_CUTOUT, frame: frameSize(ratio, "720p") }), box = productBox(rest, g);
-          const layout = ratioLayout(ratio);
-          for (const t of tall.texts.filter((x) => x.start >= card.start - 1e-6)) {
-            const b = boxOf({ ...t, rotation: 0 }, layout), x = t.x ?? 0.5;
-            const meets = box.left < x + b.w / 2 && box.right > x - b.w / 2 && box.top < t.y + b.h / 2 - 2e-3 && box.bottom > t.y - b.h / 2 + 2e-3;
-            assert.ok(!meets, `${tag} "${t.text}" on the bottle`);
+          // (a cut whose own end card is the stack, the row or the price under the product, CutLook.endForm, is not this card)
+          if (!["stack", "row", "under"].includes(cutLook(cut.id).endForm ?? "")) {
+            // The bottle (0.40 wide for its height): side by side.
+            const tall = buildEditorialSpec(lavender({ ratio }), cut), card = tall.scenes.at(-1), rest = card.keys.at(-1);
+            assert.equal(card.mode, "cutout", tag);
+            assert.ok(rest.scale >= (ratio === "9:16" ? 0.34 : 0.4) - 1e-6, `${tag} bottle ${rest.scale} H`);
+            assert.ok(Math.abs(rest.x - 0.5) > 0.2, `${tag} bottle at x ${rest.x}`);
+            const g = stageGeo({ cutoutSize: LAVENDER_CUTOUT, frame: frameSize(ratio, "720p") }), box = productBox(rest, g);
+            const layout = ratioLayout(ratio);
+            for (const t of tall.texts.filter((x) => x.start >= card.start - 1e-6)) {
+              const b = boxOf({ ...t, rotation: 0 }, layout), x = t.x ?? 0.5;
+              const meets = box.left < x + b.w / 2 && box.right > x - b.w / 2 && box.top < t.y + b.h / 2 - 2e-3 && box.bottom > t.y - b.h / 2 + 2e-3;
+              assert.ok(!meets, `${tag} "${t.text}" on the bottle`);
+            }
           }
           // The bag (wider than tall): under the texts, never the smallest thing on its card.
           const wide = buildEditorialSpec(sample(by("canta"), { ratio }), cut);
@@ -142,6 +145,13 @@ test("inside a family no two cuts share price ground and end ground (CutLook.pri
       return [l.priceGround ?? "", l.endGround ?? "", l.mirror ? "m" : "", l.font, l.upper ? "U" : "", l.open, l.badge ?? ""].join("|");
     });
     assert.equal(new Set(forms).size, cuts.length, `${fam}: ${forms.join("  ")}`);
+  }
+  // The price scene and the end card (CutLook.priceForm / endForm): no two cuts of a family share both, for a tall product and for a wide one.
+  for (const fam of ["retail", "quiet", "social"]) {
+    const cuts = EDITORIAL_CUTS.filter((c) => cutLook(c.id).family === fam).map((c) => cutLook(c.id));
+    const tallPairs = cuts.map((l) => `${l.priceForm}|${l.endForm}`), widePairs = cuts.map((l) => `${l.priceForm}|${l.endForm === "side" ? l.endWide : l.endForm}`);
+    assert.equal(new Set(tallPairs).size, cuts.length, `${fam} tall: ${tallPairs.join(" ")}`);
+    assert.equal(new Set(widePairs).size, cuts.length, `${fam} wide: ${widePairs.join(" ")}`);
   }
   // And no two one-photo films of a family share their blocking (the scene codes in order).
   for (const fam of ["retail", "quiet", "social"]) {
@@ -245,16 +255,16 @@ test("photo-first: taki and mum (a mask that cannot stand on a ground) play the 
             // photo itself as a framed card on a second ground.
             const ground = spec.scenes.filter((s) => s.mode === "cutout");
             assert.ok(ground.length <= 3 && ground.filter((s) => s.keys.every((k) => k.opacity === 0)).length <= 1, tag);
-            assert.ok(spec.scenes.filter((s) => s.mode === "photo").length >= 4, tag);
+            assert.ok(spec.scenes.filter((s) => s.mode === "photo" || s.mode === "depth").length >= 4, tag);
             // The end hold: the last scene starts 2.5 to 3.0 s before the end.
             const hold = spec.duration - spec.scenes.at(-1).start;
             assert.ok(hold >= 2.4 && hold <= 3.1, `${tag} end card ${hold}`);
             // No photo is drawn above 1.5 frame pixels per source pixel.
             const frame = frameSize(ratio, "720p");
             const px = { [id + ".jpg"]: p.photo, [id + "-2.jpg"]: p.card };
-            for (const s of spec.scenes.filter((x) => x.mode === "photo")) {
+            for (const s of spec.scenes.filter((x) => x.mode === "photo" || x.mode === "depth")) {
               const size = px[s.image], cover = Math.max(frame.width / size.width, frame.height / size.height);
-              for (const k of s.keys) assert.ok(cover * k.scale <= 1.5 + 1e-3, `${tag} ${s.image} zoom ${k.scale} = ${(cover * k.scale).toFixed(2)} px per px`);
+              for (const k of s.keys) assert.ok(cover * k.scale * (s.mode === "depth" ? 1.06 : 1) <= 1.5 + 1e-3, `${tag} ${s.image} zoom ${k.scale} = ${(cover * k.scale).toFixed(2)} px per px`);
             }
           }
       }

@@ -696,7 +696,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
 
   for (const [i, row0] of rows.entries()) {
     // The cut's own price ground (CutLook.priceGround): the price beat is not the family's picture again.
-    const row = row0.code === "P" && row0.role && c.look.priceGround ? { ...row0, role: c.look.priceGround } : row0;
+    const row = row0.code === "P" && c.look.priceForm === "split" && deco ? { ...row0, role: "split" as const } : row0.code === "P" && row0.role && c.look.priceGround ? { ...row0, role: c.look.priceGround } : row0;
     const len = row.end - row.start;
     // The ground (3.2): by role, never the neighbour's, never one a text on screen cannot be read on.
     let bg: ProductBackground | null = null,
@@ -759,6 +759,24 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       if (i === 0 && c.name) {
         // fiyat: the price is the hook; the name is the small label above it.
         const text = upperFor(c.name, c.lang);
+        const span = (t: ProductText) => boxOf({ ...t, fitWidth: undefined, rotation: 0 }, layout).w;
+        // The name first as a big one-line title in the family's face (the price keeps 0.62 of its size and 0.6 W), else the small label below.
+        let titled = false;
+        for (const cap of [0.12, 0.1, 0.085, 0.07, 0.055]) {
+          const size = fitLine(text, c.look.font, c.look.tracking ?? 0, false, Math.max(SIZE_FLOOR, r4(cap * layout.text)), SIZE_FLOOR);
+          if (size < 0.9 * cap * layout.text) continue;
+          const title = styledText(text, 0, nameEnd, 0, { font: c.look.font, size, tracking: c.look.tracking ?? 0, animation: "cut", color: typeOn(main as string, pal) });
+          const h = boxOf(title, layout, c.logo).h;
+          title.y = r4(top0 + h / 2);
+          const under = lay(top0 + h + GAP.text * tall);
+          if (under.hero.size >= 0.62 * price.hero.size - 1e-9 && (span(under.hero) >= 0.6 || span(under.hero) >= span(price.hero) - 1e-9)) {
+            price = under;
+            hook = { kicker: kick?.item ?? null, name: [title], early: null, bottom: top0 + h };
+            hold(title);
+            titled = true;
+            break;
+          }
+        }
         const size = Math.max(SIZE_FLOOR, r4(0.04 * layout.text));
         const wide = styledText(text, 0, 1, 0, { font: LABEL_FACE, size, tracking: 0.2, animation: "cut", color: pal.cream });
         const tracking = boxOf(wide, layout).lines <= 1 ? 0.2 : 0;
@@ -768,8 +786,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
         const under = lay(top0 + h + GAP.text * tall);
         // The label may cost the price a fifth of its size, no more, and never its 0.60 W (under a brand
         // logo the band is short): then the name waits for the end card.
-        const span = (t: ProductText) => boxOf({ ...t, fitWidth: undefined, rotation: 0 }, layout).w;
-        if (under.hero.size >= 0.8 * price.hero.size - 1e-9 && (span(under.hero) >= 0.6 || span(under.hero) >= span(price.hero) - 1e-9)) {
+        if (!titled && under.hero.size >= 0.8 * price.hero.size - 1e-9 && (span(under.hero) >= 0.6 || span(under.hero) >= span(price.hero) - 1e-9)) {
           price = under;
           hook = { kicker: kick?.item ?? null, name: [label], early: null, bottom: top0 + h };
           hold(label);

@@ -118,7 +118,7 @@ test("LOOK V2: a sample is one photo; its default cut is a one-photo film of its
     // Every cut on a sample: its own length, no grid, carousel, split or card.
     for (const cut of EDITORIAL_CUTS) {
       const spec = buildEditorialSpec(inp, cut);
-      assert.ok(spec.scenes.every((s) => s.mode === "cutout" || s.mode === "photo"), `${p.id} ${cut.id}`);
+      assert.ok(spec.scenes.every((s) => s.mode === "cutout" || s.mode === "photo" || s.mode === "depth"), `${p.id} ${cut.id}`);
     }
   }
   // The editor, the posters and the previewer pass them.

@@ -63,7 +63,7 @@ test("kanit matrix: valid, limits, grid, windows", () => {
           assert.ok(d > 0.15, `${tag} scenes ${i - 1}/${i} alike (${d.toFixed(3)})`);
         });
         // mode photo, no cards/carousel/leaks/strobes in this cut
-        assert.ok(spec.scenes.every((s) => s.mode === "photo"));
+        assert.ok(spec.scenes.every((s) => s.mode === "photo" || s.mode === "depth"));
         assert.equal(spec.leaks, undefined);
         // LOOK V2: the name on frame 0, the hero price, the end card from 7.5 s
         assertLadder(spec, KANIT_CUT, { name: BASE.name, price: BASE.price }, 6, tag);

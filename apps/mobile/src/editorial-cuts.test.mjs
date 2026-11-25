@@ -107,7 +107,7 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
   // re-blocked films (the frame kit as a photo card). Was 7593c15f.
   assert.equal(
     sha(cases),
-    "e657976bb707a4e0bd4066692333281017d05025ff4b6d71f822e5cc7bed05c8",
+    "28f092e59d984b8fcd68f8c14b8344681cb53b765bffd0422b3817eaf3364cd9",
   );
   assert.deepEqual(build({}, SIGNATURE), build());
 });
@@ -170,7 +170,7 @@ for (const cut of CLASSIC)
           spec.scenes.forEach((s, i) => {
             const shot = cut.shots[i];
             assert.equal(s.start, shot.start);
-            assert.equal(s.mode, shot.cards && s.images ? "cards" : (shot.mode ?? "photo"));
+            assert.equal(s.mode === "depth" ? "photo" : s.mode, shot.cards && s.images ? "cards" : ((shot.mode === "depth" ? "photo" : shot.mode) ?? "photo"));
             assert.deepEqual(
               s.transition,
               shot.transition ?? { kind: "cut", duration: 0 },
@@ -182,7 +182,7 @@ for (const cut of CLASSIC)
             assert.equal(s.keys.at(-1).rotation, 0, `scene ${i} level`);
             for (const k of s.keys) {
               assert.ok(Math.abs(k.rotation) <= 8, `scene ${i} roll`);
-              if (s.mode === "photo")
+              if (s.mode === "photo" || s.mode === "depth")
                 assert.ok(k.scale >= 1 && k.scale <= 3, `scene ${i} zoom`);
               if (AI.includes(s.image) && n > 0)
                 assert.ok(k.scale <= 1.3, `scene ${i} AI zoom`);
@@ -325,7 +325,7 @@ test("Lookbook: a cards scene of 2-3 seller photos with 2+ photos, a plain photo
   }
   for (const n of [0, 1]) {
     const spec = build({ photos: photos(n) }, cut);
-    assert.equal(spec.scenes[shot].mode, "photo");
+    assert.ok(["photo", "depth"].includes(spec.scenes[shot].mode));
     assert.equal(spec.scenes[shot].images, undefined);
   }
 });
@@ -481,7 +481,7 @@ test("too little material: with three sources the signature cut stands in, with 
     const spec = build(one, cutById(id));
     assert.equal(spec.duration, cutDuration(cutById(id)), id);
     // (no cut-out: the frame kit, the photo as a card on the grounds and once full frame)
-    assert.ok(spec.scenes.every((s) => s.mode === "photo" || s.mode === "cutout"), id);
+    assert.ok(spec.scenes.every((s) => s.mode === "photo" || s.mode === "depth" || s.mode === "cutout"), id);
     assert.notDeepEqual(spec.scenes, build(one, SIGNATURE).scenes, id);
     assertOnePhotoFilm(spec, { ...BASE, ...one }, cutById(id), { name: BASE.name, price: BASE.price }, 6, id);
   }
@@ -538,7 +538,7 @@ test("engine fields: carousel, pop, strobe, inset and leak colour build a valid 
   const w = cutWindows(ENGINE_CUT);
   assert.deepEqual(w, { hook: 1.5, price: [3, 5], landing: 3.25, end: 7.5 });
   // (the probe's own cut-out shot is pictures in the film: the hook already stands the cut-out on its ground)
-  assert.deepEqual(spec.scenes.map((x) => [x.start, x.mode]), [[0, "cutout"], [1.5, "cards"], [3, "cutout"], [5, "photo"], [5.75, "photo"], [6.75, "photo"], [7.5, "cutout"]]);
+  assert.deepEqual(spec.scenes.map((x) => [x.start, x.mode]), [[0, "cutout"], [1.5, "cards"], [3, "cutout"], [5, "depth"], [5.75, "depth"], [6.75, "depth"], [7.5, "cutout"]]);
   assert.deepEqual([spec.shadow, spec.shadowStyle], [true, "contact"]);
   // The leak (1-2 s) crosses the stage hook: left out. The card leaves before the price scene.
   assert.equal(spec.leaks, undefined);
