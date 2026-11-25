@@ -359,6 +359,10 @@ export const NUMBER_FACE: Record<Family, { font: FontStyle; tracking: number }> 
  */
 export const numberFace = (fam: Family, s4: boolean): { font: FontStyle; tracking: number } =>
   fam === "social" && s4 ? { font: "impact", tracking: -0.04 } : NUMBER_FACE[fam];
+/** How much larger the short line of a two-line name may be set than the long one. */
+/** The 9:16 hook's width cap, up from the cut's `wide` (the feed shapes keep it). */
+const WIDE_UP = 1.2;
+const LINE_HERO = 1.6, LINE_HERO_QUIET = 1.9;
 /** Line pitch in ems of a name set one item per line (capital height plus a little air). */
 export const LINE_PITCH: Partial<Record<FontStyle, number>> = { impact: 1.02, poster: 0.95, editorial: 0.95, script: 1.1 };
 /** LABEL face: old price, saving, chip, call line, kicker, badge. */
@@ -769,31 +773,39 @@ export function hookTexts(
     const half = Math.ceil(words.length / 2);
     const lines = two ? [words.slice(0, half).join(" "), words.slice(half).join(" ")] : [n.text];
     const ground = at.ground as string;
-    // Both lines at one size: the longer line's.
-    let size = Math.min(...lines.map((line) => fitLine(line, n.font, n.tracking, false, SZ(c, look.wide as number), SIZE_FLOOR)));
+    // Each line at its own fit, the short one up to LINE_HERO times the longest's size (the targets' "Nemlendirici / KREM", "LAVANTA / YAĞI").
+    const fits = lines.map((line) => fitLine(line, n.font, n.tracking, false, SZ(c, (look.wide as number) * (c.layout.ratio === "9:16" ? WIDE_UP : 1)), SIZE_FLOOR));
+    const base = Math.min(...fits);
+    let sizes = fits.map((f) => r4(Math.min(f, base * (c.layout.ratio !== "9:16" ? 1 : look.family === "quiet" ? LINE_HERO_QUIET : LINE_HERO))));
     // One item per line is set tighter than the renderer's own leading: the pitch follows the capitals.
     // A second line with a mark above a capital (Ğ, İ, Ö, Ü) needs air for it: the breve touched the line above.
     const perSize = ((LINE_PITCH[n.font] ?? 1.05) + (lines.slice(1).some(marked) ? 0.12 : 0)) * (9 / 16) * c.layout.tall;
     // The stack ends where the type band does (5.4): the product keeps its zone under it.
-    if (at.maxBottom !== undefined) size = r4(Math.max(Math.min(size, SZ(c, look.min)), Math.min(size, (at.maxBottom - top) / (perSize * lines.length))));
-    const pitch = size * perSize;
+    if (at.maxBottom !== undefined) {
+      const total = perSize * sizes.reduce((x, y) => x + y, 0);
+      const f = Math.max((at.maxBottom - top) / total, Math.min(1, SZ(c, look.min) / base));
+      if (f < 1) sizes = sizes.map((x) => r4(x * f));
+    }
+    const pitches = sizes.map((x) => x * perSize);
     // (a kicker pill above a first line with such a mark keeps the same air)
-    if (out.kicker && marked(lines[0])) top += 0.08 * size * (9 / 16) * c.layout.tall;
+    if (out.kicker && marked(lines[0])) top += 0.08 * sizes[0] * (9 / 16) * c.layout.tall;
     // Under a brand logo the first line's whole line box clears the logo's corner.
     if (c.logo)
-      top += Math.max(0, (boxOf(styledText(lines[0], 0, 1, 0, { font: n.font, size, tracking: n.tracking, animation: "cut", color: pal.cream, fitWidth: 0.84 }), c.layout, true).h - pitch) / 2);
+      top += Math.max(0, (boxOf(styledText(lines[0], 0, 1, 0, { font: n.font, size: sizes[0], tracking: n.tracking, animation: "cut", color: pal.cream, fitWidth: 0.84 }), c.layout, true).h - pitches[0]) / 2);
+    let at0 = top;
     lines.forEach((line, i) => {
-      const item = styledText(line, at.start, at.end, r4(top + pitch * (i + 0.5)), {
+      const item = styledText(line, at.start, at.end, r4(at0 + pitches[i] / 2), {
         font: n.font,
-        size,
+        size: sizes[i],
         tracking: n.tracking,
         animation: "cut",
         color: nameColor(c, i, ground),
         fitWidth: 0.84,
       });
+      at0 += pitches[i];
       out.name.push(item);
     });
-    top += pitch * lines.length;
+    top += pitches.reduce((x, y) => x + y, 0);
   } else {
     const item = styledText(n.text, at.start, at.end, 0, { font: n.font, size: n.size, tracking: n.tracking, animation: "cut", ...fill });
     // Over a photo the plate stays one line where the name fits at 0.085 or more: a two-line plate came
@@ -1182,7 +1194,7 @@ export function priceScene(
   let keys: ProductKey[];
   if (fam === "retail")
     // It arrives from below while the old price is read.
-    keys = [K(0, 0.5, Math.min(0.95, y + 0.27), s, 12), K(Math.min(0.47, len / 2), 0.5, y, s, 5, "out"), K(len, 0.53, y, s, 1)];
+    keys = [K(0, 0.5, Math.max(y, Math.min(0.95, y + 0.27, 0.985 - (1.03 * s) / 2)), s, 12), K(Math.min(0.47, len / 2), 0.5, y, s, 5, "out"), K(len, 0.53, y, s, 1)];
   else if (fam === "quiet")
     keys = [K(0, 0.5, y, s, 0, "linear", -8), K(len, 0.5, y, s / 1.12, 0, "out", 4)];
   else {
@@ -1209,6 +1221,21 @@ export function priceScene(
     transition: at.join === "flash" ? { kind: "flash", duration: 0 } : { ...CUT },
     background: at.ground,
   };
+}
+
+/**
+ * karusel's second price pose, a hard cut at the scene's middle (a slide of the product did not read
+ * in sampled frames): another ground, the product on the left, tilted over.
+ */
+export function priceBeatScene(
+  c: LookContext,
+  at: { start: number; end: number; image: string; ground: ProductBackground; top: number; high?: boolean },
+): ProductScene {
+  const len = at.end - at.start;
+  const under = at.top + GAP.product * c.layout.tall;
+  const { y, scale: s } = productZone(c, at.high ? under : Math.max(Y(c, ZONE.productTop), under), at.high ? 0.44 : 0.4);
+  const keys = [K(0, 0.34, y, s, 9), K(Math.min(0.3, len / 3), 0.34, y, s, 7, "back"), K(len, 0.36, y, s, 5)];
+  return { start: at.start, image: at.image, mode: "cutout", keys, transition: { ...CUT }, background: at.ground };
 }
 
 // MARK: The ladder (6)

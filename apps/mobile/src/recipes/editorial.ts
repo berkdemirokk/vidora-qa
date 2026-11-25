@@ -59,6 +59,8 @@ import {
   photoZoom,
   poolGround,
   priceScene,
+  priceBeatScene,
+  carries,
   priceTexts,
   scaleCap,
   splitGround,
@@ -1625,23 +1627,45 @@ export function buildEditorialSpec(
   if (hero) {
     const ground = priceGround;
     priceParts = priceTexts(priceCtx, priceAt);
-    if (cutoutUri && ground)
+    if (cutoutUri && ground) {
+      // karusel: a second price pose as a new scene half way (another ground, the product on the other side).
+      const beat = !!cutLook(cut.id).priceBeat && p1 - p0 > 2.2;
+      const pm = beat ? r4(p0 + 0.5 * (p1 - p0)) : p1;
       replace(
         p0,
         p1,
         priceScene(ctx, {
           start: p0,
-          end: p1,
+          end: pm,
           landing,
           image: cutoutUri,
           ground: flatGround(ground),
           top: priceParts.bottom,
           join: look.joinPrice,
           high,
-          ...(cutLook(cut.id).priceBeat ? { again: true } : {}),
         }),
       );
-    else {
+      if (beat) {
+        const ink = priceParts.hero.color ?? pal.cream;
+        const other = [pal.deep, pal.tone, pal.ink, pal.accent]
+          .filter((g) => g !== ground && carries(g, pal) && contrast(ink, g) >= 4.5 && (!priceParts?.old || contrast(priceParts.old.color ?? ink, g) >= 3))
+          .sort((a, b) => contrast(b, ground) - contrast(a, ground))[0];
+        const first = pieces.find((q) => q.fixed && Math.abs(q.start - p0) < 1e-6);
+        if (other && first) {
+          first.end = pm;
+          pieces.push({
+            start: pm,
+            end: p1,
+            scene: priceBeatScene(ctx, { start: pm, end: p1, image: cutoutUri, ground: flatGround(other), top: priceParts.bottom, high }),
+            fixed: true,
+          });
+          pieces.sort((x, y) => x.start - y.start);
+        } else if (first) {
+          // (no second ground that holds the type: the one scene, as before)
+          pieces.splice(pieces.indexOf(first), 1, { ...first, end: p1, scene: priceScene(ctx, { start: p0, end: p1, landing, image: cutoutUri, ground: flatGround(ground), top: priceParts.bottom, join: look.joinPrice, high, again: true }) });
+        }
+      }
+    }     else {
       // Frame kit (11): the shot's own picture, darkened, under the pills.
       const image = pieces.find((p) => p.start <= p0 + 1e-6 && p0 < p.end)?.scene.image ?? photos[0];
       replace(p0, p1, {

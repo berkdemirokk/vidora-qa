@@ -10,7 +10,6 @@
 import type { ProductKey, ProductScene, ProductText } from "../product-templates.ts";
 import {
   GAP,
-  scaleCap,
   LABEL_FACE,
   SIZES,
   SIZE_FLOOR,
@@ -88,6 +87,13 @@ function key(src: PhotoSource, frame: Px, t: number, f: Frame): ProductKey {
   };
 }
 
+/** A card's scale: 0.76 W wide at most, 0.62 H tall, 1.5 frame pixels per source pixel (a card is not read at pixel level). */
+function cardScale(size: Px | null, frame: Px): number {
+  if (!size || !(size.width > 0) || !(size.height > 0)) return 0.5;
+  const wide = (0.76 * (frame.width / frame.height) * size.height) / size.width;
+  return r4(Math.min(0.62, wide, (1.5 * size.height) / frame.height));
+}
+
 type Row = { code: "A" | "B" | "P" | "C" | "D" | "E"; start: number; end: number };
 /** The scenes' times: weights of the time before the end card, on the cut's half-beat grid. */
 export function photoRows(e0: number, bpm: number, hasPrice: boolean): Row[] {
@@ -150,18 +156,16 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
       const second = r.code === "D";
       const ground = second ? groundFor("accent", pal, cardGround) : groundFor("light", pal, main || undefined);
       cardGround = ground;
-      const h = Math.min(0.6, scaleCap(src0.size, frame, 0.86, 0.6)) * (second ? 0.82 : 1);
+      // The card is big (about 0.75 W) and holds the tight crop when there is one: the product reads in it.
+      const cs = src1 ?? src0;
+      const h = cardScale(cs.size, frame) * (second ? 0.94 : 1);
       const pose = (t: number, x: number, y: number, rot: number, k: number): ProductKey => ({ t: r4(t), x, y, scale: r4(h * k), rotation: rot, opacity: 1, yaw: 0, ease: "linear" });
       const len = r4(r.end - r.start);
-      const keys = second ? [pose(0, 0.62, 0.56, 6, 0.94), pose(len, 0.57, 0.54, -2, 1)] : [pose(0, 0.56, 0.5, -3, 0.94), pose(len, 0.46, 0.5, 2, 1)];
-      scenes.push({ start: r.start, image: src0.uri, mode: "cutout", keys, transition: { ...CUT }, background: flatGround(ground) });
+      const keys = second ? [pose(0, 0.57, 0.56, 6, 0.94), pose(len, 0.54, 0.54, -2, 1)] : [pose(0, 0.53, 0.5, -3, 0.94), pose(len, 0.47, 0.5, 2, 1)];
+      scenes.push({ start: r.start, image: cs.uri, mode: "cutout", keys, transition: { ...CUT }, background: flatGround(ground) });
     } else {
       // The second detail, on the other side than the first and rolled hard: the lower part of the subject, drifting right to left.
-      scenes.push(
-        src1
-          ? photo(src1, r, { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 1 }, { z: 1.1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: -1 })
-          : photo(src0, r, { z: detail * 1.0, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.4, ty: 0.42, r: 5 }, { z: detail * 0.9, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.48, ty: 0.46, r: -5 }),
-      );
+      scenes.push(photo(src0, r, { z: detail * 1.0, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.4, ty: 0.42, r: 5 }, { z: detail * 0.9, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.48, ty: 0.46, r: -5 }));
     }
   }
 

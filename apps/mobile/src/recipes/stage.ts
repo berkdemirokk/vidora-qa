@@ -200,6 +200,8 @@ type Pose = {
   ease?: Ease;
   /** On its way in from outside the zone: not part of the fitted box. */
   off?: boolean;
+  /** A start below the zone stays inside the frame: the rise begins with the whole product in view. */
+  keep?: boolean;
 };
 type Shape = { poses: Pose[]; big?: boolean; max?: number; /** May run past the frame's sides. */ bleed?: boolean };
 
@@ -243,7 +245,7 @@ function place(g: Geo, shape: Shape, zone: { top: number; bottom: number }, zoom
     return {
       t: r4(p.t),
       x: r4(x),
-      y: r4(y + (p.dy ?? 0)),
+      y: r4(y + (p.keep && p.dy ? Math.min(p.dy, Math.max(0, 0.985 - (y + (productBox(unit(p), g, zoom).h * s) / 2))) : (p.dy ?? 0))),
       scale: r4(s * (p.r ?? 1)),
       rotation: p.rot ?? 0,
       opacity: 1,
@@ -330,7 +332,7 @@ function shapeOf0(w: Want): Shape {
         return w.first
           ? { poses: [{ t: 0, r: 0.97, rot: 5 }, { t: mid(0.45), rot: 3, ease: "out" }, { t: len, x: 0.53, rot: 1 }] }
           : // It arrives from below while the old price is read.
-            { poses: [{ t: 0, dy: 0.27, rot: 12, off: true }, { t: mid(0.47), rot: 5, ease: "out" }, { t: len, x: 0.53, rot: 1 }] };
+            { poses: [{ t: 0, dy: 0.27, rot: 12, off: true, keep: true }, { t: mid(0.47), rot: 5, ease: "out" }, { t: len, x: 0.53, rot: 1 }] };
       if (fam === "quiet") return { poses: [{ t: 0, yaw: -8 }, { t: len, r: 1 / 1.12, yaw: 4, ease: "out" }] };
       const poses: Pose[] = [{ t: 0, r: cutId === "pop" ? 0.5 : 0.6, rot: -4 }, { t: mid(0.33, 3), rot: -4, ease: "back" }];
       // A hop when the numeral lands.
