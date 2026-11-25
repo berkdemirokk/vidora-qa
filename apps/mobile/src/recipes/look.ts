@@ -605,7 +605,7 @@ export function look2Texts(c: LookContext, texts: ProductText[], stage: boolean)
   const enter: Partial<Record<TextAnimation, number>> = { pop: 0.27, stamp: 0.13, rise: 0.3 };
   return texts.map((t) => ({
     ...t,
-    ...(l2.timing && enter[t.animation] ? { enter: enter[t.animation] } : {}),
+    ...(l2.timing && enter[t.animation] ? { enter: t.animation === "rise" && (t.text === c.price || t.text === c.cta) ? 0.12 : enter[t.animation] } : {}),
     ...(l2.timing && !t.fill && !t.lockup && (stage || luminance(t.color) < 0.18) ? { noShadow: true } : {}),
     // (0.1 s: an old price never reads as the price, not for half a second either)
     ...(l2.shake && t.strike ? { strikeIn: 0.1 } : {}),
@@ -912,7 +912,7 @@ function priceTexts0(
     font: num.font,
     tracking: num.tracking,
     size,
-    animation: fam === "quiet" && !kit ? "rise" : stamp ? "stamp" : "pop",
+    animation: fam === "quiet" && !kit ? (c.l2?.timing ? "rise" : "cut") : stamp ? "stamp" : "pop",
     ...(band ? { color: pal.onAccent } : tag ? pillOn(at.ground, pal.accent, pal.onAccent, pal) : { color: plainColor }),
     // (level in the square frame: its type band is too short to spend on a tilt)
     ...(c.s4 && tag && !kit && layout.ratio !== "1:1" ? { rotation: -4 } : {}),
@@ -1189,10 +1189,17 @@ export function priceScene(
     const hop = at.landing - at.start;
     keys = [K(0, 0.5, y, 0.6 * s, -4), K(Math.min(0.33, len / 3), 0.5, y, s, -4, "back")];
     if (hop > 0.4 && hop + 0.3 < len) keys.push(K(hop - 0.02, 0.5, y, s, -4), K(hop, 0.5, y - 0.015, s, -4), K(hop + 0.23, 0.5, y, s, -4, "back"));
-    // (the flip waits for the middle of what is left, and for the hop to settle)
-    const t2 = r4(Math.max(hop + 0.35, 0.33 + (len - 0.33) / 2));
-    if (at.again && len > 2 && t2 + 0.3 < len) keys.push(K(t2 - 0.02, 0.5, y, s, -4), K(t2 + 0.23, 0.4, y, s, 4, "back"));
-    keys.push(at.again && t2 + 0.3 < len && len > 2 ? K(len, 0.38, y, s, 2) : K(len, 0.5, y, s, -1));
+    let moved = false;
+    if (at.again && len > 2) {
+      // Three poses the eye can tell apart in sampled frames: centre, then far left tilted over, then far right tilted back.
+      const last = keys[keys.length - 1].t;
+      const t2 = r4(Math.max(last + 0.1, 0.34 * len)), t3 = r4(Math.max(t2 + 0.5, 0.64 * len));
+      if (t3 + 0.25 < len) {
+        keys.push(K(t2 - 0.02, 0.5, y, s, -4), K(t2 + 0.2, 0.3, y, s, 8, "back"), K(t3 - 0.02, 0.3, y, s, 8), K(t3 + 0.2, 0.7, y, s * 0.94, -8, "back"), K(len, 0.69, y, s * 0.94, -6));
+        moved = true;
+      }
+    }
+    if (!moved) keys.push(K(len, 0.5, y, s, -1));
   }
   return {
     start: at.start,

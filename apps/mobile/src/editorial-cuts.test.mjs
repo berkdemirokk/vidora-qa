@@ -99,6 +99,7 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
   // Re-pinned for LOOK V2, work package C (12, F6): two framings of one picture in a row (the cases with few
   // photos, where one photo fills several shots) join with a hard cut, or are one shot when the scale hardly
   // changes. With that one rule switched off the set still hashed 14c42b24 (checked once): nothing else moved.
+  // Re-pinned in run-50 fix (on purpose): without the timing gate Quiet's price is a cut, not a 0.5 s fade (it was caught half transparent). Was 45a3052a.
   // Re-pinned for the LOOK V2 fix pass (docs/look-v2/fix, on purpose; the hash is of the raw spec): a text that
   // ends on a scene start ends half a frame earlier, the price lands 0.25 s into its scene, the name is Playfair
   // capitals in a one-line plate over the opening picture (the stage hook in the feed shapes), the hue guard on
@@ -106,7 +107,7 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
   // re-blocked films (the frame kit as a photo card). Was 7593c15f.
   assert.equal(
     sha(cases),
-    "45a3052a5c77d2a06845becb2c920e8ca8292e6b14e93e953236e9990c83dafa",
+    "e657976bb707a4e0bd4066692333281017d05025ff4b6d71f822e5cc7bed05c8",
   );
   assert.deepEqual(build({}, SIGNATURE), build());
 });

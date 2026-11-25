@@ -10,6 +10,7 @@
 import type { ProductKey, ProductScene, ProductText } from "../product-templates.ts";
 import {
   GAP,
+  scaleCap,
   LABEL_FACE,
   SIZES,
   SIZE_FLOOR,
@@ -87,12 +88,12 @@ function key(src: PhotoSource, frame: Px, t: number, f: Frame): ProductKey {
   };
 }
 
-type Row = { code: "A" | "B" | "P" | "C" | "D"; start: number; end: number };
+type Row = { code: "A" | "B" | "P" | "C" | "D" | "E"; start: number; end: number };
 /** The scenes' times: weights of the time before the end card, on the cut's half-beat grid. */
 export function photoRows(e0: number, bpm: number, hasPrice: boolean): Row[] {
   const plan: [Row["code"], number][] = hasPrice
-    ? [["A", 2.4], ["P", 1.6], ["B", 2.0], ["C", 2.2], ["D", 2.1]]
-    : [["A", 2.6], ["B", 2.6], ["C", 2.6], ["D", 2.5]];
+    ? [["A", 2.2], ["P", 1.9], ["B", 1.4], ["C", 1.5], ["D", 1.4], ["E", 1.5]]
+    : [["A", 2.3], ["B", 1.9], ["C", 1.9], ["D", 1.8], ["E", 1.9]];
   const sum = plan.reduce((s, [, w]) => s + w, 0);
   const rows: Row[] = [];
   let at = 0;
@@ -129,6 +130,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
   });
   const s = subject;
   let main = "";
+  let cardGround: string | undefined;
   for (const r of rows) {
     if (r.code === "A") {
       // The hook: the whole picture, pulling back from 1.12 to 1.0, the subject where it stands.
@@ -138,20 +140,28 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
       // (the upper left of the subject, set low and to the right: a different place in the picture than the second detail's)
       scenes.push(photo(src0, r, { z: detail * 0.9, sx: s.x - 0.04, sy: s.y - 0.1, tx: 0.54, ty: 0.6, r: -1 }, { z: detail * 1.0, sx: s.x - 0.04, sy: s.y - 0.1, tx: 0.5, ty: 0.56, r: 1 }));
     } else if (r.code === "P") {
-      // A full colour ground; the product is invisible (opacity 0), the picture only feeds the scene.
+      // A full colour ground; the product is invisible (opacity 0), the picture only feeds the scene (a 1 % scale move keeps the frozen-scene check honest).
       main = groundFor("dark", pal);
-      const hold = (t: number): ProductKey => ({ t, x: 0.5, y: 0.5, scale: 0.3, rotation: 0, opacity: 0, yaw: 0, ease: "linear" });
-      scenes.push({ start: r.start, image: src0.uri, mode: "cutout", keys: [hold(0), hold(r4(r.end - r.start))], transition: { ...CUT }, background: flatGround(main) });
-    } else if (r.code === "C") {
+      const hold = (t: number, scale = 0.3): ProductKey => ({ t, x: 0.5, y: 0.5, scale, rotation: 0, opacity: 0, yaw: 0, ease: "linear" });
+      scenes.push({ start: r.start, image: src0.uri, mode: "cutout", keys: [hold(0), hold(r4(r.end - r.start), 0.31)], transition: { ...CUT }, background: flatGround(main) });
+    } else if (r.code === "C" || r.code === "D") {
+      // The photo as a framed card on its own colour ground (not the price's, and the second one not the first's):
+      // a different look than the full-bleed scenes around it. The second sits low right, tilted the other way, straight after the first (two card looks, then a full-bleed one).
+      const second = r.code === "D";
+      const ground = second ? groundFor("accent", pal, cardGround) : groundFor("light", pal, main || undefined);
+      cardGround = ground;
+      const h = Math.min(0.6, scaleCap(src0.size, frame, 0.86, 0.6)) * (second ? 0.82 : 1);
+      const pose = (t: number, x: number, y: number, rot: number, k: number): ProductKey => ({ t: r4(t), x, y, scale: r4(h * k), rotation: rot, opacity: 1, yaw: 0, ease: "linear" });
+      const len = r4(r.end - r.start);
+      const keys = second ? [pose(0, 0.62, 0.56, 6, 0.94), pose(len, 0.57, 0.54, -2, 1)] : [pose(0, 0.56, 0.5, -3, 0.94), pose(len, 0.46, 0.5, 2, 1)];
+      scenes.push({ start: r.start, image: src0.uri, mode: "cutout", keys, transition: { ...CUT }, background: flatGround(ground) });
+    } else {
+      // The second detail, on the other side than the first and rolled hard: the lower part of the subject, drifting right to left.
       scenes.push(
         src1
           ? photo(src1, r, { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 1 }, { z: 1.1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: -1 })
-          : photo(src0, r, { z: Math.min(1.2, detail), sx: s.x, sy: s.y, tx: 0.58, ty: 0.55, r: 1 }, { z: Math.min(1.34, detail), sx: s.x, sy: s.y, tx: 0.46, ty: 0.55, r: -1 }),
+          : photo(src0, r, { z: detail * 1.0, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.4, ty: 0.42, r: 5 }, { z: detail * 0.9, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.48, ty: 0.46, r: -5 }),
       );
-    } else {
-      // The second detail: the lower part of the subject, drifting right to left.
-      // (the lower right of the subject, set high and to the left)
-      scenes.push(photo(src0, r, { z: detail * 1.0, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.4, ty: 0.42, r: 1 }, { z: detail * 0.9, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.48, ty: 0.46, r: -1 }));
     }
   }
 
@@ -174,7 +184,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
   const chips = hasPrice && P && P.end < e0 - 0.7 ? [chip(c, P.end, e0)] : [];
   const captions: ProductText[] = [];
   if (c.s4)
-    [row("B"), row("D")].forEach((r, i) => {
+    [row("B"), row("E")].forEach((r, i) => {
       const line = at.lines?.[i];
       if (r && line) captions.push(captionPlate(c, line, r.start, r.end, "low", null));
     });

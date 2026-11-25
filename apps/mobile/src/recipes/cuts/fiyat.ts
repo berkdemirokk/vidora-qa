@@ -2,9 +2,9 @@ import type { SceneTransition } from "../../product-templates.ts";
 import type { CutCrop, EditorialCut } from "../editorial.ts";
 
 const c = (scale: number, x: number, y: number): CutCrop => ({ x, y, scale });
-// A 0.08 s snap: the 0.25 s whip smeared a sampled frame into a blur with a seam.
-const UP: SceneTransition = { kind: "whip", duration: 0.08, direction: "up" };
-const DOWN: SceneTransition = { kind: "whip", duration: 0.08, direction: "down" };
+// A 0.04 s snap (one frame): a longer whip smeared a sampled frame into a blur with a seam.
+const UP: SceneTransition = { kind: "whip", duration: 0.04, direction: "up" };
+const DOWN: SceneTransition = { kind: "whip", duration: 0.04, direction: "down" };
 
 /**
  * Price first: 80 bpm, 10.5 s. The price is the headline: it opens as a big

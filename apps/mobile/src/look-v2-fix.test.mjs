@@ -228,7 +228,7 @@ test("one-photo films: a detail keeps 70 % of the product in frame; a product th
   });
 });
 
-test("photo-first: taki and mum (a mask that cannot stand on a ground) play the photo big, never a card, in every cut and shape", () => {
+test("photo-first: taki and mum (a mask that cannot stand on a ground) play the photo big, a framed card only as one middle scene, in every cut and shape", () => {
   for (const s4 of [false, true])
     gate(s4, s4, () => {
       for (const id of ["taki", "mum"]) {
@@ -241,9 +241,10 @@ test("photo-first: taki and mum (a mask that cannot stand on a ground) play the 
             // The pictures are the photo and its sharp crop; the cut-out file is never drawn; no inset cards.
             for (const s of spec.scenes) assert.ok([id + ".jpg", id + "-2.jpg"].includes(s.image), `${tag} ${s.image}`);
             assert.equal(spec.insets, undefined, tag);
-            // Photo scenes carry the film; the only cut-out scene is the colour ground, its product invisible.
+            // Photo scenes carry the film; the cut-out scenes are the invisible-product colour ground and (run-50 fix) the
+            // photo itself as a framed card on a second ground.
             const ground = spec.scenes.filter((s) => s.mode === "cutout");
-            assert.ok(ground.length <= 1 && ground.every((s) => s.keys.every((k) => k.opacity === 0)), tag);
+            assert.ok(ground.length <= 3 && ground.filter((s) => s.keys.every((k) => k.opacity === 0)).length <= 1, tag);
             assert.ok(spec.scenes.filter((s) => s.mode === "photo").length >= 4, tag);
             // The end hold: the last scene starts 2.5 to 3.0 s before the end.
             const hold = spec.duration - spec.scenes.at(-1).start;
