@@ -437,6 +437,27 @@ export type ProductGrade = {
   sharpen?: number;
 };
 
+/** LOOK V2 "photo3d": a depth scene played as a 3D shot (docs/photo3d/DESIGN.md 2.2). Ranges in specProblems. */
+export type ProductShot3D = {
+  /** File uri of the cut-out made from the scene's `image`. */
+  cutout: string;
+  /** Degrees, signed (the direction); 4...16 in size. */
+  arc: number;
+  /** End distance / start distance, 0.75...1. */
+  push: number;
+  ease: "inOut" | "out" | "linear";
+  /** Product width as a fraction of the frame width, 0.3...0.8. */
+  size: number;
+  /** Product box centre height, fraction of the frame height, 0.3...0.7. */
+  y: number;
+  /** 0...1 */
+  focus: number;
+  /** 0...0.6 */
+  shadow: number;
+  /** 0...0.6 */
+  sweep: number;
+};
+
 export type ProductScene = {
   /** Seconds; scene i ends where scene i+1 starts, the last ends at spec.duration. */
   start: number;
@@ -517,6 +538,8 @@ export type ProductScene = {
   bleed?: boolean;
   /** Cut-out scenes: [x, y, w, h] (fractions of the image) that is the product; the rest is dropped. look2("productCrop"). */
   productCrop?: [number, number, number, number];
+  /** Depth scenes: play as a 3D shot (the keys are the fallback). look2("photo3d"). */
+  shot3d?: ProductShot3D;
 };
 
 export const MAX_SCENES = 16;
@@ -3267,11 +3290,25 @@ function sceneProblems(scenes: ProductScene[], duration: number, insetUris: stri
       if (sc.mode !== "cutout" || !Array.isArray(c) || c.length !== 4 || !c.every(fin) || c[0] < 0 || c[1] < 0 || c[2] < 0.05 || c[3] < 0.05 || c[0] + c[2] > 1.0001 || c[1] + c[3] > 1.0001)
         out.push(n + " productCrop");
     }
+    if (sc.shot3d !== undefined) {
+      const h = sc.shot3d;
+      const inR = (v: unknown, lo: number, hi: number) => fin(v as number) && (v as number) >= lo && (v as number) <= hi;
+      if (
+        sc.mode !== "depth" ||
+        !h || typeof h.cutout !== "string" || !h.cutout ||
+        !fin(h.arc) || Math.abs(h.arc) < 4 || Math.abs(h.arc) > 16 ||
+        !inR(h.push, 0.75, 1) || !["inOut", "out", "linear"].includes(h.ease) ||
+        !inR(h.size, 0.3, 0.8) || !inR(h.y, 0.3, 0.7) || !inR(h.focus, 0, 1) || !inR(h.shadow, 0, 0.6) || !inR(h.sweep, 0, 0.6)
+      )
+        out.push(n + " shot3d");
+    }
     for (const c of [sc.background?.top, sc.background?.bottom, sc.background?.glow])
       if (c !== undefined && !HEX.test(c)) out.push(n + " background");
   });
+  const shots = scenes.filter((sc) => sc.shot3d && typeof sc.shot3d.cutout === "string");
+  if (shots.length > 2 || new Set(shots.map((sc) => sc.image + "|" + sc.shot3d!.cutout)).size > 1) out.push("shot3d count");
   const distinct = new Set(
-    scenes.flatMap((sc) => [sc.image, ...(Array.isArray(sc.images) ? sc.images : [])]),
+    scenes.flatMap((sc) => [sc.image, ...(Array.isArray(sc.images) ? sc.images : []), ...(sc.shot3d?.cutout ? [sc.shot3d.cutout] : [])]),
   );
   for (const u of insetUris) distinct.add(u);
   if (distinct.size > 16) out.push("scenes images count");

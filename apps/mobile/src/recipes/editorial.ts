@@ -30,7 +30,7 @@ import {
 } from "../product-templates.ts";
 import type { Lang } from "../i18n/lang.ts";
 import { keysForRatio, mixHex, ratioLayout } from "./build.ts";
-import { depthify, stageLight } from "./camera.ts";
+import { depthify, shoot3d, shootStage3d, stageLight } from "./camera.ts";
 import { look2, sprint4Native, textCap } from "../native-gate.ts";
 import { endCardLayout, endCardScene } from "./end-card.ts";
 import {
@@ -1958,6 +1958,7 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
     );
     return finishSpec(input, cut, layout, {
       ...kit,
+      flat: true,
       leaks: [],
       shadow: true,
       grade: { warmth: 0, saturation: 0, contrast: 0.04, fade: 0, blackPoint: 0, match: 0, sharpen: 0.7 },
@@ -1965,8 +1966,15 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
     });
   }
   const film = buildStageFilm({ ...ctx, heroCap: geo.hero, ...(l2 ? { l2 } : {}) }, { ...at, cutout, cutoutSize }, geo);
+  // LOOK V2 "photo3d": a trusted cut-out may turn one of its scenes into the 3D shot.
+  const own3 = input.cutouts.indexOf(cutout);
+  const stage3d =
+    film.codes && own3 >= 0 && own3 < own && cutoutTrusted(cutoutSize, input.sizes?.photos[own3])
+      ? { codes: film.codes, geo, photo: input.photos[own3], cutout, cutoutPx: cutoutSize, photoPx: input.sizes?.photos[own3] ?? null, pal: ctx.pal, logo: ctx.logo }
+      : undefined;
   return finishSpec(input, cut, layout, {
     ...film,
+    ...(stage3d ? { stage3d } : {}),
     lit: true,
     leaks: [],
     shadow: true,
@@ -1987,6 +1995,10 @@ function finishSpec(
     calm?: number[];
     /** A cut-out stands on a designed ground in the film (not the frame kit or the photo-led film): it gets the stage light. */
     lit?: boolean;
+    /** No 3D shot in this film (look2 "photo3d"): no cut-out stands (the frame kit). */
+    flat?: boolean;
+    /** A stage film of a trusted cut-out: one of its cut-out scenes may play the shot (camera.ts shootStage3d). */
+    stage3d?: Omit<Parameters<typeof shootStage3d>[3], "layout" | "shift" | "calm">;
     texts: ProductText[];
     sweeps: { start: number; duration: number }[];
     leaks: LightLeak[];
@@ -2001,9 +2013,45 @@ function finishSpec(
   // The photo scenes play as depth scenes: a dolly or a truck with parallax instead of a flat push.
   const sizes = new Map(input.photos.map((u, i) => [u, input.sizes?.photos[i] ?? null] as const));
   const sharpFrame = frameSize(layout.ratio, input.quality);
-  const built = depthify(film.scenes, layout, { sharp: (u) => photoZoom(sizes.get(u), sharpFrame), calm: new Set(film.calm), shift: [...cut.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 4 }),
-    duration = cutDuration(cut);
-  const light = film.lit ? stageLight(cutLook(cut.id).family, built, film.sweeps, duration, !!input.stands) : null;
+  const shift = [...cut.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 4;
+  const duration = cutDuration(cut);
+  const depthed = depthify(film.scenes, layout, { sharp: (u) => photoZoom(sizes.get(u), sharpFrame), calm: new Set(film.calm), shift });
+  // look2 "photo3d": one depth scene of a photo with a cut-out plays as a 3D shot (off = the scenes as before).
+  const own3d = Math.max(1, Math.min(input.photos.length, input.independent ?? input.photos.length));
+  const at3d = (u: string) => input.photos.slice(0, own3d).indexOf(u);
+  // (photo-first films of an untrusted cut-out play it too: the native shot locates the cut-out in the photo, repairs its mask and falls back to the depth scene)
+  let built = look2("photo3d") && !film.flat
+    ? shoot3d(depthed, {
+        duration,
+        ratio: layout.ratio,
+        frameWidth: sharpFrame.width,
+        shift,
+        calm: new Set(film.calm),
+        cutoutOf: (u) => (at3d(u) >= 0 ? input.cutouts[at3d(u)] : null),
+        boxOf: (u) => input.sizes?.photos[at3d(u)]?.box,
+        sizeOf: (u) => input.sizes?.photos[at3d(u)],
+        texts: film.texts,
+        layout,
+        aspect: input.sizes?.cutout && input.sizes.cutout.height > 0 ? input.sizes.cutout.width / input.sizes.cutout.height : 1,
+      })
+    : depthed;
+  let texts = film.texts;
+  let sweeps = film.sweeps;
+  let shapes = film.shapes;
+  if (look2("photo3d") && film.stage3d && !built.some((sc) => sc.shot3d)) {
+    // no depth scene qualified: a run of scenes of the trusted stage film (its photo beat, if it can) turns into the shot
+    const turned = shootStage3d(built, texts, film.shapes ?? [], { ...film.stage3d, layout, shift, calm: new Set(film.calm) });
+    if (turned) {
+      built = turned.scenes;
+      texts = turned.texts;
+      if (shapes) shapes = turned.shapes;
+      // (a light sweep is a cut-out effect: none starts in the shot)
+      const from = built[turned.index].start;
+      const end = built[turned.index + 1].start;
+      sweeps = sweeps.filter((w) => w.start < from - 1e-6 || w.start >= end - 1e-6);
+    }
+  }
+  const light = film.lit ? stageLight(cutLook(cut.id).family, built, sweeps, duration, !!input.stands) : null;
   const baseSpec = buildSpec({
     template: "campaign",
     palette: input.palette,
@@ -2038,9 +2086,9 @@ function finishSpec(
     shadow: film.shadow ? true : baseSpec.shadow,
     ...(film.shadow ? { shadowStyle: "contact" as const } : {}),
     reflection: !!light,
-    sweeps: light ? light.sweeps : film.sweeps,
+    sweeps: light ? light.sweeps : sweeps,
     sparkles: null,
-    texts: film.texts.map((t) => (hard(t) ? early(t) : t)),
+    texts: texts.map((t) => (hard(t) ? early(t) : t)),
     watermark: input.watermark === true,
     music: input.music ?? null,
     relief: light ? light.relief : 0,
@@ -2059,7 +2107,7 @@ function finishSpec(
     grade: film.grade,
     ...(film.leaks.length ? { leaks: film.leaks.map((l) => ({ ...l })) } : {}),
     ...(film.insets.length ? { insets: film.insets.map(early) } : {}),
-    ...(film.shapes?.length ? { shapes: film.shapes.map(early) } : {}),
+    ...(shapes?.length ? { shapes: shapes.map(early) } : {}),
     ...(film.shakes?.length ? { shakes: film.shakes } : {}),
   };
 }

@@ -367,6 +367,35 @@ struct ProductSceneSpec: Record {
   /// LOOK V2 "productCrop": cut-out scenes only: normalized [x, y, w, h] of the image that is the product
   /// (the rest is dropped before the product is placed). nil = the whole image.
   @Field var productCrop: [Double]? = nil
+  /// LOOK V2 "photo3d": depth scenes only: play the photo as a 3D shot (camera arc + push around the
+  /// product, cut-out separated, hole filled, backdrop extended). nil = today's depth scene. If the
+  /// shot cannot be prepared the scene is drawn as a depth scene with its `keys` (never fails).
+  @Field var shot3d: ProductShot3DSpec? = nil
+}
+
+/// LOOK V2 "photo3d". All values are validated in prepareScenes (`shot3dValid`); defaults = the PC proof
+/// plus the judge's fixes. The scene's `keys` are used only by the fallback; the shot ignores them.
+struct ProductShot3DSpec: Record {
+  init() {}
+  /// File URI of the cut-out made from the scene's `image` (ProductCutout output). Required.
+  @Field var cutout: String = ""
+  /// Total camera arc in degrees around the product's vertical axis; the sign is the direction
+  /// (positive: the camera travels to the right). |arc| 4...16.
+  @Field var arc: Double = 12
+  /// End camera distance / start distance (push-in). 0.75...1 (1 = no push).
+  @Field var push: Double = 0.86
+  /// "inOut" | "out" | "linear" (ProductRenderer.ease).
+  @Field var ease: String = "inOut"
+  /// Product box width as a fraction of the frame width at the start of the move. 0.3...0.8.
+  @Field var size: Double = 0.58
+  /// Product box centre height as a fraction of the frame height. 0.3...0.7.
+  @Field var y: Double = 0.54
+  /// Depth of field strength (backdrop blur away from the product). 0...1, 0 = all sharp.
+  @Field var focus: Double = 0.6
+  /// Contact shadow darkness under the base. 0...0.6, 0 = none.
+  @Field var shadow: Double = 0.35
+  /// Light sweep peak over the product. 0...0.6, 0 = none.
+  @Field var sweep: Double = 0.4
 }
 
 /// LOOK V2 "shapes": a flat shape over the finished scene and the inset cards, under the texts.
@@ -811,7 +840,7 @@ public class KareviaProductModule: Module {
 
     /// LOOK V2 additions this build draws; JS gates each on its name.
     Function("look2Features") { () -> [String] in
-      return ["textTiming", "shapes", "shake", "palette", "fade", "productCrop"]
+      return ["textTiming", "shapes", "shake", "palette", "fade", "productCrop", "photo3d"]
     }
 
     /// Short ad copy from Apple's on-device model (iOS 26, Apple Intelligence).
@@ -2149,6 +2178,8 @@ private struct PreparedScenes {
   let depthMasks: [[CGImage]?]
   /// A depth scene without depth: the photo-scene keys it is drawn with; nil otherwise.
   let photoKeys: [[ProductKeySpec]?]
+  /// LOOK V2 "photo3d": depth scenes with a prepared 3D shot; nil = drawn as a depth scene (or photo scene).
+  let shots3d: [PreparedShot3DScene?]
   /// Cards scenes: the decoded cards; nil for other scenes.
   let cards: [PreparedCards?]
   /// Drawn once per frame over whichever scenes are showing.
@@ -2168,6 +2199,16 @@ private struct PreparedScenes {
   let logo: PreparedLogo?
   /// Falling particles over the scenes; nil = none.
   let particles: ProductParticleSpec?
+}
+
+/// A prepared 3D shot with what only this film decides: the scene's length and its ease.
+private struct PreparedShot3DScene {
+  let shot: PreparedShot3D
+  let length: Double
+  let ease: String
+  /// Per-scene values kept out of the prepare cache key (render-time only).
+  let arc: Double
+  let sweep: Double
 }
 
 /// A logo: its spec and the PNG decoded at most 40% of the frame's longer side (alpha kept).
@@ -3856,6 +3897,144 @@ private enum ProductRenderer {
     }
   }
 
+  // MARK: LOOK V2 "photo3d"
+
+  /// A `shot3d` scene's numbers are inside the contract's ranges (see ProductShot3DSpec).
+  static func shot3dValid(_ scene: ProductSceneSpec) -> Bool {
+    guard let s = scene.shot3d else { return true }
+    guard scene.mode == "depth", !s.cutout.isEmpty else { return false }
+    let numbers: [Double] = [s.arc, s.push, s.size, s.y, s.focus, s.shadow, s.sweep]
+    guard numbers.allSatisfy({ (v: Double) -> Bool in v.isFinite }) else { return false }
+    guard abs(s.arc) >= 4, abs(s.arc) <= 16, s.push >= 0.75, s.push <= 1 else { return false }
+    guard s.ease == "inOut" || s.ease == "out" || s.ease == "linear" else { return false }
+    guard s.size >= 0.3, s.size <= 0.8, s.y >= 0.3, s.y <= 0.7 else { return false }
+    guard s.focus >= 0, s.focus <= 1, s.shadow >= 0, s.shadow <= 0.6, s.sweep >= 0, s.sweep <= 0.6 else { return false }
+    return true
+  }
+
+  /// The last prepared shot (one entry): previews and renders of the same film reuse it.
+  private static var shot3dCache: (key: String, shot: PreparedShot3D)? = nil
+  private static let shot3dLock = NSLock()
+
+  /// The 3D shot of a depth scene, or nil (logged as `[Vidora3D] fallback: ...`): the scene is then
+  /// drawn as a depth scene with its own keys, so a render never fails because of the shot.
+  static func prepareShotScene(spec3: ProductShot3DSpec, photoURL: URL, length: Double, size: CGSize,
+                               graded: CGImage? = nil, gradeTag: String = "") -> PreparedShot3DScene? {
+    #if DEBUG
+    assert(Shot3D.selfCheck(), "Shot3D self-check failed")
+    #endif
+    guard length.isFinite, length > 0.2 else {
+      NSLog("[Vidora3D] fallback: scene too short")
+      return nil
+    }
+    guard let cutoutURL = try? fileURL(spec3.cutout) else {
+      NSLog("[Vidora3D] fallback: cut-out file missing")
+      return nil
+    }
+    let frameW = Int(size.width), frameH = Int(size.height)
+    let numbers = "\(spec3.size),\(spec3.y),\(spec3.focus),\(spec3.shadow),\(spec3.push)|" + (graded == nil ? "raw" : "graded\(graded!.width)x\(graded!.height)\(gradeTag)")
+    let key = photoURL.path + "|" + cutoutURL.path + "|\(frameW)x\(frameH)|" + numbers
+    var cached: PreparedShot3D? = nil
+    shot3dLock.lock()
+    if let entry = shot3dCache, entry.key == key { cached = entry.shot }
+    shot3dLock.unlock()
+    if let cached { return PreparedShot3DScene(shot: cached, length: length, ease: spec3.ease, arc: spec3.arc, sweep: spec3.sweep) }
+    let made: PreparedShot3D? = autoreleasepool { () -> PreparedShot3D? in
+      guard let photo = ProductImages.upright(photoURL, maxSide: 2048),
+            let cut = ProductImages.upright(cutoutURL, maxSide: 2048),
+            let photoPixels = ProductImages.pixels(photo, size: CGSize(width: photo.width, height: photo.height)),
+            let cutPixels = ProductImages.pixels(cut, size: CGSize(width: cut.width, height: cut.height)) else {
+        NSLog("[Vidora3D] fallback: image unreadable")
+        return nil
+      }
+      // The same depth the depth scene uses (cached under the same key).
+      guard let field = ProductDepth.field(for: photo, key: "scene-depth|" + photoURL.path) else {
+        NSLog("[Vidora3D] fallback: no depth")
+        return nil
+      }
+      var input = Shot3DInput()
+      input.photo = photoPixels.data
+      input.photoW = photoPixels.width
+      input.photoH = photoPixels.height
+      if let graded, let gp = ProductImages.pixels(graded, size: CGSize(width: photo.width, height: photo.height)),
+         gp.width == photoPixels.width, gp.height == photoPixels.height {
+        input.photoColor = gp.data
+      }
+      input.cutout = cutPixels.data
+      input.cutW = cutPixels.width
+      input.cutH = cutPixels.height
+      input.depth = field.depth
+      input.depthW = field.width
+      input.depthH = field.height
+      // The colour flood-fill foreground (the one the cut-out fallback uses) lets the shot repair a part
+      // the cut-out missed; a busy background just gives no repair.
+      if let found = ProductCutout.plainBackgroundMask(photo) {
+        let k = min(1, 512 / CGFloat(max(photo.width, photo.height)))
+        let small = found.mask.transformed(by: CGAffineTransform(scaleX: k, y: k))
+        if let cg = ciContext.createCGImage(small, from: small.extent.integral, format: .RGBA8,
+                                            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!),
+           let px = ProductImages.pixels(cg, size: CGSize(width: cg.width, height: cg.height)) {
+          var bytes = [UInt8](repeating: 0, count: px.width * px.height)
+          for i in 0..<(px.width * px.height) { bytes[i] = px.data[i * 4] }
+          input.foreground = bytes
+          input.fgW = px.width
+          input.fgH = px.height
+        }
+      }
+      var params = Shot3DParams()
+      params.arc = spec3.arc
+      params.push = spec3.push
+      params.size = spec3.size
+      params.y = spec3.y
+      params.focus = spec3.focus
+      params.shadow = spec3.shadow
+      params.sweep = spec3.sweep
+      let result = Shot3D.prepare(input, params: params, frame: (w: frameW, h: frameH))
+      if result.shot == nil {
+        NSLog("[Vidora3D] fallback: %@", result.note)
+      } else {
+        NSLog("[Vidora3D] ready %@", result.note)
+      }
+      return result.shot
+    }
+    guard let made else { return nil }
+    shot3dLock.lock()
+    shot3dCache = (key: key, shot: made)
+    shot3dLock.unlock()
+    return PreparedShot3DScene(shot: made, length: length, ease: spec3.ease, arc: spec3.arc, sweep: spec3.sweep)
+  }
+
+  /// One frame of a 3D shot: the CPU reprojection writes a frame-size image drawn like a photo scene
+  /// (so push, wipe and the other transitions keep working), then black at `shade`.
+  static func drawShot3D(ctx: CGContext, t: Double, entry: PreparedShot3DScene, shade: Double, size: CGSize) {
+    let shot = entry.shot
+    let W = shot.width, H = shot.height
+    let bytes = W * H * 4
+    guard W > 0, H > 0, let raw = malloc(bytes) else { return }
+    let u: Double = entry.length > 0.001 && t.isFinite ? max(0, min(1, t / entry.length)) : 0
+    Shot3D.render(shot, into: raw.assumingMemoryBound(to: UInt8.self), s: ease(entry.ease, u), u: u, arc: entry.arc, sweep: entry.sweep)
+    guard let provider = CGDataProvider(dataInfo: nil, data: raw, size: bytes, releaseData: { (_, data, _) in
+      free(UnsafeMutableRawPointer(mutating: data))
+    }) else {
+      free(raw)
+      return
+    }
+    guard let image = CGImage(
+      width: W, height: H, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: W * 4,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return }
+    ctx.saveGState()
+    // Rows run top to bottom, so the image is drawn at the context's base (bottom-up) transform.
+    ctx.draw(image, in: CGRect(origin: .zero, size: size))
+    let strength = CGFloat(shade.isFinite ? max(0, min(1, shade)) : 0)
+    if strength > 0.001 {
+      ctx.setFillColor(color("#000000", alpha: strength))
+      ctx.fill(CGRect(origin: .zero, size: size))
+    }
+    ctx.restoreGState()
+  }
+
   /// The previous scene of a "blur" entrance: drawn off-screen at its own time,
   /// then Gaussian-blurred by `radius` pixels (Core Image). Upright, frame size.
   /// With `motionAngle` (radians, 0 = horizontal) the blur is a Core Image motion blur
@@ -4372,7 +4551,9 @@ private enum ProductRenderer {
         drawCardsScene(ctx: ctx, t: t, cards: cards, size: video.size)
       }
     } else if let photo = video.photos[index] {
-      if let masks = video.depthMasks[index] {
+      if let shot = video.shots3d[index] {
+        drawShot3D(ctx: ctx, t: t, entry: shot, shade: scene.shade, size: video.size)
+      } else if let masks = video.depthMasks[index] {
         drawDepthScene(ctx: ctx, t: t, image: photo, masks: masks, keys: scene.keys, shade: scene.shade, size: video.size)
       } else {
         let keys = video.photoKeys[index] ?? scene.keys
@@ -4843,7 +5024,11 @@ private enum ProductRenderer {
     try validate(spec)
     let scenes = spec.scenes
     let distinctImages = Set(
-      scenes.flatMap { (s: ProductSceneSpec) -> [String] in [s.image] + s.images } + spec.insets.map { (i: InsetCardSpec) -> String in i.uri }
+      scenes.flatMap { (s: ProductSceneSpec) -> [String] in
+        var all: [String] = [s.image] + s.images
+        if let shot = s.shot3d { all.append(shot.cutout) }
+        return all
+      } + spec.insets.map { (i: InsetCardSpec) -> String in i.uri }
     ).count
     guard scenes.count <= 16, distinctImages <= 16, spec.insets.count <= 4 else {
       throw ProductFailure.invalid("The template has too many elements.")
@@ -4890,6 +5075,12 @@ private enum ProductRenderer {
         throw ProductFailure.invalid("The particles in the template are invalid.")
       }
     }
+    // LOOK V2 "photo3d": at most 2 shot scenes and one distinct (image, cut-out) pair.
+    let shotScenes = scenes.filter { (s: ProductSceneSpec) -> Bool in s.shot3d != nil }
+    let shotPairs = Set(shotScenes.map { (s: ProductSceneSpec) -> String in s.image + "\n" + (s.shot3d?.cutout ?? "") })
+    guard shotScenes.count <= 2, shotPairs.count <= 1 else {
+      throw ProductFailure.invalid("A scene in the template is invalid.")
+    }
     var lastStart = -1.0
     for scene in scenes {
       let knownMode = scene.mode == "cutout" || scene.mode == "photo" || scene.mode == "depth" || scene.mode == "cards"
@@ -4912,8 +5103,9 @@ private enum ProductRenderer {
           && scene.gridStagger.isFinite && scene.gridStagger >= 0 && scene.gridStagger <= 0.5)
       // A subject mask belongs to a photo scene only.
       let maskOK = scene.mask.isEmpty || scene.mode == "photo"
+      let shotOK = shot3dValid(scene)
       guard scene.start.isFinite, scene.start > lastStart, scene.transition.duration.isFinite,
-            scene.shade.isFinite, knownMode, cardsOK, splitOK, gridOK, maskOK else {
+            scene.shade.isFinite, knownMode, cardsOK, splitOK, gridOK, maskOK, shotOK else {
         throw ProductFailure.invalid("A scene in the template is invalid.")
       }
       lastStart = scene.start
@@ -4944,9 +5136,11 @@ private enum ProductRenderer {
     var subjectMasksList: [CGImage?] = []
     var maskCache: [String: CGImage] = [:]
     var photoKeysList: [[ProductKeySpec]?] = []
+    var shots3dList: [PreparedShot3DScene?] = []
+    var pendingShots: [(index: Int, spec: ProductShot3DSpec, url: URL, length: Double)] = []
     var cardsList: [PreparedCards?] = []
     var cardCache: [String: CGImage] = [:]
-    for scene in scenes {
+    for (sceneIndex, scene) in scenes.enumerated() {
       guard let url = try? fileURL(scene.image), ProductImages.pixelSize(url) != nil else { throw missing }
       if scene.mode == "cards" || scene.mode == "split" || scene.mode == "grid" {
         // Cards decode to at most 70% of the frame's longer side (a card is under 60% of its width);
@@ -4981,6 +5175,7 @@ private enum ProductRenderer {
         depthMasksList.append(nil)
         subjectMasksList.append(nil)
         photoKeysList.append(nil)
+        shots3dList.append(nil)
         continue
       }
       if scene.mode == "photo" || scene.mode == "depth" {
@@ -5038,6 +5233,12 @@ private enum ProductRenderer {
             }
           }
         }
+        if scene.mode == "depth", let shotSpec = scene.shot3d {
+          // Prepared after the loop, from the graded photo (grade.match / grade.sharpen), like every other scene.
+          let end = sceneIndex + 1 < scenes.count ? scenes[sceneIndex + 1].start : spec.duration
+          pendingShots.append((index: shots3dList.count, spec: shotSpec, url: url, length: end - scene.start))
+        }
+        shots3dList.append(nil)
         specs.append(nil)
         prepared.append(nil)
         photos.append(photo)
@@ -5099,6 +5300,7 @@ private enum ProductRenderer {
       depthMasksList.append(nil)
       subjectMasksList.append(nil)
       photoKeysList.append(nil)
+      shots3dList.append(nil)
     }
     var insetList: [PreparedInset] = []
     for inset in spec.insets {
@@ -5130,14 +5332,24 @@ private enum ProductRenderer {
     // Film grain is an explicit opt-in (look.filmGrain), not the single-product `look.grain`: no existing
     // spec gets a crawling grain layer over its texts and photos.
     let filmGrain = unit(spec.look?.filmGrain ?? 0)
+    let gradedPhotos = enhancedPhotos(photos, scenes: scenes, grade: spec.grade, size: size, photoScale: photoScale)
+    let gradeTag = spec.grade.map { "|\($0.match),\($0.sharpen)" } ?? ""
+    for pending in pendingShots {
+      let graded = gradedPhotos.indices.contains(pending.index) ? gradedPhotos[pending.index] : nil
+      let raw = photos.indices.contains(pending.index) ? photos[pending.index] : nil
+      shots3dList[pending.index] = prepareShotScene(
+        spec3: pending.spec, photoURL: pending.url, length: pending.length, size: size,
+        graded: (graded != nil && graded !== raw) ? graded : nil, gradeTag: gradeTag)
+    }
     return PreparedScenes(
       size: size,
       scenes: scenes,
       specs: specs,
       prepared: prepared,
-      photos: enhancedPhotos(photos, scenes: scenes, grade: spec.grade, size: size, photoScale: photoScale),
+      photos: gradedPhotos,
       depthMasks: depthMasksList,
       photoKeys: photoKeysList,
+      shots3d: shots3dList,
       cards: cardsList,
       texts: spec.texts.compactMap { (t: ProductTextSpec) -> PreparedText? in
         guard var prepared = textImage(t, frame: size) else { return nil }

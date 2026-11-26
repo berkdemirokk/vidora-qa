@@ -16,11 +16,11 @@ export const sprint4Native = (): boolean => sprint4;
 /**
  * LOOK V2 native additions (LOOK-V2.md 16), each on its own name so one can be dropped alone:
  * "textTiming" (enter, exitDuration, noShadow, stamp, 24 texts), "shapes" (shapes[], background.panel),
- * "shake" (shakes[], strikeIn), "palette" (productPalette), "fade" (transition "fade", scene bleed), "productCrop" (cut-out scene productCrop).
+ * "shake" (shakes[], strikeIn), "palette" (productPalette), "fade" (transition "fade", scene bleed), "productCrop" (cut-out scene productCrop), "photo3d" (depth scene shot3d: camera arc around the product).
  * product.ts sets the list the native module reports (look2Features); a binary without that
  * function gets none of these fields. Pure code and tests leave it empty unless they call setLook2Native.
  */
-export type Look2Cap = "textTiming" | "shapes" | "shake" | "palette" | "fade" | "productCrop";
+export type Look2Cap = "textTiming" | "shapes" | "shake" | "palette" | "fade" | "productCrop" | "photo3d";
 let look2Caps: ReadonlySet<string> = new Set();
 export const setLook2Native = (caps: readonly string[] | null | undefined): void => {
   look2Caps = new Set(Array.isArray(caps) ? caps.filter((c) => typeof c === "string") : []);

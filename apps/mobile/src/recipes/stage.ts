@@ -408,6 +408,8 @@ export type StageResult = {
   /** December (LOOK-V2 16): flat shapes under the texts, frame jolts. */
   shapes?: ProductShape[];
   shakes?: ProductShake[];
+  /** A stage film: the row code of each scene (H, M, F, D, P, S, N, C, A, B, X, W; "E" the end card). camera.ts shootStage3d reads it. */
+  codes?: string[];
 };
 
 /**
@@ -588,6 +590,7 @@ export function buildStageFilm(c: LookContext, at: StageAt, g: Geo): StageResult
             : t;
   return {
     scenes: film.scenes,
+    codes: film.codes,
     texts: look2Texts(c, texts, true).map(dissolved),
     sweeps: film.sweeps.slice(0, 6),
     insets: [],
@@ -669,6 +672,8 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
   };
 
   const scenes: ProductScene[] = [];
+  /** The row code of each scene (the end card: "E"). */
+  const codes: string[] = [];
   /** The flat ground under each scene (null: a photo). */
   const grounds: (string | null)[] = [];
   const shapes: { shape: ProductShape; of: ProductText }[] = [];
@@ -828,6 +833,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       const z0 = Math.max(1, r4(zF / 1.05));
       const k = (t: number, x: number, scale: number): ProductKey => ({ t: r4(t), x, y: 0.5, scale, rotation: 0, opacity: 1, yaw: 0, ease: "linear" });
       scenes.push({ start: row.start, image: at.photo, mode: "photo", keys: [k(0, 0.42, z0), k(len, 0.58, r4(Math.max(z0, zF)))], transition: { ...CUT } });
+      codes.push(row.code);
       grounds.push(null);
       prevMain = undefined;
       lastKey = null;
@@ -929,6 +935,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       ...(shots.length ? { shots } : {}),
       ...(bleeds ? { bleed: true } : {}),
     });
+    codes.push(row.code);
     grounds.push(main);
     if (i === 0) sweeps.push({ start: 0.3, duration: 0.9 });
     else if (row.code === "N" && len > 1.3) sweeps.push({ start: r4(row.start + 0.3), duration: 0.9 });
@@ -989,6 +996,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       frame: at.frame.width / at.frame.height,
     }),
   );
+  codes.push("E");
   sweeps.push({ start: r4(e0 + 0.3), duration: 0.7 });
   if (card.price) for (const shape of card.shapes ?? []) shapes.push({ shape, of: card.price });
 
@@ -1019,6 +1027,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
   const own = at.own.filter((t) => t.start < e0 - 1e-6 && !(p && t.start >= p.start - 1e-6 && t.start < p.end));
   return {
     scenes,
+    codes,
     sweeps,
     shapes,
     shakes,

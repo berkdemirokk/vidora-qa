@@ -17,8 +17,10 @@ import { LIMITS, MAX_SHAKES, MAX_SHAPES, buildSpec, frameSize, specProblems } fr
 import { EDITORIAL_SAMPLE } from "./editorial-flow.ts";
 import { EDITORIAL_PHOTO, LAVENDER_CUTOUT, LAVENDER_LOOK, SAMPLE_PRODUCTS, sampleSources } from "./sample-products.ts";
 
-const CAPS = ["textTiming", "shapes", "shake", "palette", "fade"];
+const CAPS = ["textTiming", "shapes", "shake", "palette", "fade", "photo3d"];
 const RATIOS = ["9:16", "4:5", "1:1"];
+/** stok films whose Retail hook flip (scene 1) the 3D shot takes in (owner's call, docs/photo3d); set from the build, see the December test. */
+const FLIP_LOST = ["canta 9:16", "ayakkabi 9:16", "ayakkabi 4:5", "krem 9:16", "kahve 9:16"];
 /** A sample product as the editor passes it: one photo, so the cut plays its one-photo film. */
 const input = (p, over = {}) => ({
   ai: [null, null, null],
@@ -223,7 +225,8 @@ test("zones (5.4) with every capability: texts in the safe frame, the product cl
 });
 
 test("the December films: Retail flips its palette over a panel, Quiet floods to a light price, Social seals its saving", () => {
-  withCaps(CAPS, () => {
+  // (the December looks themselves: with "photo3d" the flip of a Retail hook may play the 3D shot, photo3d.test.mjs)
+  withCaps(CAPS.filter((c) => c !== "photo3d"), () => {
     const canta = SAMPLE_PRODUCTS.find((p) => p.id === "canta"), krem = SAMPLE_PRODUCTS.find((p) => p.id === "krem"), shoe = SAMPLE_PRODUCTS.find((p) => p.id === "ayakkabi");
     // Retail (stok): light hook over a panel, the flip at its half, a band under plain digits, a block on the end card.
     const stok = build(input(canta), "stok");
@@ -281,6 +284,18 @@ test("the December films: Retail flips its palette over a panel, Quiet floods to
     assert.ok(full.scenes.every((s) => s.transition.kind !== "fade" && !s.background?.panel));
     assert.ok(full.texts.some((t) => t.enter === 0.27));
   });
+  // The production set (all caps): every stok film that flips without "photo3d" still flips, except the ones whose flip the 3D shot takes in.
+  const flips = (s) => {
+    const [h, m] = s.scenes;
+    // (scene 1 is the hook's second half on another ground: the palette turned)
+    return m.mode === "cutout" && !!(h.background && m.background) && (m.background.top !== h.background.top || m.background.bottom !== h.background.bottom);
+  };
+  const was = withCaps(CAPS.filter((c) => c !== "photo3d"), () => SAMPLE_PRODUCTS.flatMap((p) => RATIOS.map((ratio) => flips(build(input(p, { ratio }), "stok")))));
+  const lost = withCaps(CAPS, () =>
+    SAMPLE_PRODUCTS.flatMap((p) => RATIOS.map((ratio) => ({ s: build(input(p, { ratio }), "stok"), tag: `${p.id} ${ratio}` }))).filter(({ s }, i) => was[i] && !flips(s)).map(({ s, tag }) => (s.scenes.some((x) => x.shot3d) ? tag : tag + " (no shot)")),
+  );
+  assert.ok(was.filter(Boolean).length >= 4, "the flip exists without photo3d");
+  assert.deepEqual(lost, FLIP_LOST);
 });
 
 test("validator: the new fields, their ranges, and where they belong", () => {
@@ -310,7 +325,7 @@ test("validator: the new fields, their ranges, and where they belong", () => {
 
 test("Swift (as text): the records, the capability list, the cut-out key and the validator", () => {
   const swift = fs.readFileSync(new URL("../modules/karevia-editor/ios/KareviaProductModule.swift", import.meta.url), "utf8");
-  assert.match(swift, /Function\("look2Features"\) \{ \(\) -> \[String\] in\s+return \["textTiming", "shapes", "shake", "palette", "fade", "productCrop"\]/);
+  assert.match(swift, /Function\("look2Features"\) \{ \(\) -> \[String\] in\s+return \["textTiming", "shapes", "shake", "palette", "fade", "productCrop", "photo3d"\]/);
   // Sprint 4's flag is untouched.
   assert.match(swift, /Function\("sprint4Features"\) \{ \(\) -> Bool in\s+return true/);
   for (const field of [

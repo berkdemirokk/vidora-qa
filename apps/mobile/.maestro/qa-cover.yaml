@@ -38,7 +38,7 @@ appId: com.berkdemirok.vidora
     text: "İzin Ver|Allow|Tam Erişime İzin Ver|Allow Full Access|Fotoğraf Ekle|Add Photos Only"
     optional: true
 - extendedWaitUntil:
-    visible: "Kapak Fotoğraflar'a kaydedildi|Cover saved to Photos"
+    visible: "Kapak Fotoğraflar'a kaydedildi.*|Cover saved to Photos.*"
     timeout: 120000
 - takeScreenshot: qa-cover-saved
 - tapOn:
