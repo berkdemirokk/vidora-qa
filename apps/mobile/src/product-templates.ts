@@ -446,7 +446,7 @@ export type ProductShot3D = {
   /** End distance / start distance, 0.75...1. */
   push: number;
   ease: "inOut" | "out" | "linear";
-  /** Product width as a fraction of the frame width, 0.3...0.8. */
+  /** Product width as a fraction of the frame width, 0.3...0.85. */
   size: number;
   /** Product box centre height, fraction of the frame height, 0.3...0.7. */
   y: number;
@@ -3298,7 +3298,7 @@ function sceneProblems(scenes: ProductScene[], duration: number, insetUris: stri
         !h || typeof h.cutout !== "string" || !h.cutout ||
         !fin(h.arc) || Math.abs(h.arc) < 4 || Math.abs(h.arc) > 16 ||
         !inR(h.push, 0.75, 1) || !["inOut", "out", "linear"].includes(h.ease) ||
-        !inR(h.size, 0.3, 0.8) || !inR(h.y, 0.3, 0.7) || !inR(h.focus, 0, 1) || !inR(h.shadow, 0, 0.6) || !inR(h.sweep, 0, 0.6)
+        !inR(h.size, 0.3, 0.85) || !inR(h.y, 0.3, 0.7) || !inR(h.focus, 0, 1) || !inR(h.shadow, 0, 0.6) || !inR(h.sweep, 0, 0.6)
       )
         out.push(n + " shot3d");
     }

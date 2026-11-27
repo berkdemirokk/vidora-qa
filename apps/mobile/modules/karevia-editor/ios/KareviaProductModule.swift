@@ -386,7 +386,7 @@ struct ProductShot3DSpec: Record {
   @Field var push: Double = 0.86
   /// "inOut" | "out" | "linear" (ProductRenderer.ease).
   @Field var ease: String = "inOut"
-  /// Product box width as a fraction of the frame width at the start of the move. 0.3...0.8.
+  /// Product box width as a fraction of the frame width at the start of the move. 0.3...0.85.
   @Field var size: Double = 0.58
   /// Product box centre height as a fraction of the frame height. 0.3...0.7.
   @Field var y: Double = 0.54
@@ -3907,7 +3907,7 @@ private enum ProductRenderer {
     guard numbers.allSatisfy({ (v: Double) -> Bool in v.isFinite }) else { return false }
     guard abs(s.arc) >= 4, abs(s.arc) <= 16, s.push >= 0.75, s.push <= 1 else { return false }
     guard s.ease == "inOut" || s.ease == "out" || s.ease == "linear" else { return false }
-    guard s.size >= 0.3, s.size <= 0.8, s.y >= 0.3, s.y <= 0.7 else { return false }
+    guard s.size >= 0.3, s.size <= 0.85, s.y >= 0.3, s.y <= 0.7 else { return false }
     guard s.focus >= 0, s.focus <= 1, s.shadow >= 0, s.shadow <= 0.6, s.sweep >= 0, s.sweep <= 0.6 else { return false }
     return true
   }

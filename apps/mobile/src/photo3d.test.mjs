@@ -136,12 +136,12 @@ test("stage film shot: the cut-out scene became a depth scene of the photo, no c
     assert.ok(b - a >= 2 - 1e-6 && b - a <= 5 + 1e-6, tag);
     for (const f of ["background", "shots", "bleed", "productCrop", "mask"]) assert.equal(sc[f], undefined, tag + " " + f);
     assert.ok(sc.keys.length >= 2 && sc.keys.every((k) => k.opacity === 1 && Math.abs(k.x) <= 1 && Math.abs(k.y) <= 1 && k.scale >= 1 && k.scale <= 1.4), tag);
-    assert.ok(sc.shot3d.size >= 0.3 && sc.shot3d.size <= 0.8 && sc.shot3d.y >= 0.3 && sc.shot3d.y <= 0.7, tag);
+    assert.ok(sc.shot3d.size >= 0.3 && sc.shot3d.size <= 0.85 && sc.shot3d.y >= 0.3 && sc.shot3d.y <= 0.7, tag);
     for (const t of s.texts.filter((x) => x.start < b - 1e-3 && x.end > a + 1e-3)) assert.ok(!!t.fill, tag + " a plate over the photo: " + t.text);
   });
 });
 
-test("shot3d scene: depth, own cut-out, not calm, 2...5 s, arc 8...12, push by length", () => {
+test("shot3d scene: depth, own cut-out, not calm, 2...5 s, arc 10...14, push by length", () => {
   films([...CAPS, "photo3d"], (s, tag) => {
     s.scenes.forEach((sc, i) => {
       if (!sc.shot3d) return;
@@ -149,8 +149,8 @@ test("shot3d scene: depth, own cut-out, not calm, 2...5 s, arc 8...12, push by l
       assert.equal(sc.mode, "depth", tag);
       assert.ok(sc.shot3d.cutout.endsWith("-cutout.png") && sc.image.replace(".jpg", "") === sc.shot3d.cutout.replace("-cutout.png", ""), tag);
       assert.ok(len >= 2 - 1e-6 && len <= 5 + 1e-6, tag);
-      assert.ok(Math.abs(sc.shot3d.arc) >= 8 && Math.abs(sc.shot3d.arc) <= 12, tag);
-      assert.equal(sc.shot3d.push, len >= 3 - 1e-6 ? 0.86 : 0.9, tag);
+      assert.ok(Math.abs(sc.shot3d.arc) >= 10 && Math.abs(sc.shot3d.arc) <= 14, tag);
+      assert.equal(sc.shot3d.push, len >= 3 - 1e-6 ? 0.84 : 0.88, tag);
     });
   });
 });
@@ -179,15 +179,15 @@ test("scene choice: a scene whose text lies over the product box is passed over 
   assert.deepEqual(shoot3d(sc, o([t(0, 8, 0.54)])).map((x) => !!x.shot3d), [false, false]);
 });
 
-test("arc sign alternates with shift; push 0.86 / 0.9; defaults without a box", () => {
+test("arc sign alternates with shift; push 0.84 / 0.88; defaults without a box", () => {
   const a = shoot3d([dscene(0)], opts({ duration: 4, shift: 0 }))[0].shot3d;
   const b = shoot3d([dscene(0)], opts({ duration: 4, shift: 1 }))[0].shot3d;
   const c = shoot3d([dscene(0)], opts({ duration: 2.5 }))[0].shot3d;
-  assert.equal(a.arc, 12);
-  assert.equal(b.arc, -12);
-  assert.equal(a.push, 0.86);
-  assert.equal(c.push, 0.9);
-  assert.equal(c.arc, 8.5);
+  assert.equal(a.arc, 14);
+  assert.equal(b.arc, -14);
+  assert.equal(a.push, 0.84);
+  assert.equal(c.push, 0.88);
+  assert.equal(c.arc, 10.5);
   assert.deepEqual([a.size, a.y, a.focus, a.shadow, a.sweep, a.ease], [0.58, 0.54, 0.6, 0.35, 0.4, "inOut"]);
 });
 
@@ -198,8 +198,9 @@ test("framing: the box under the photo's cover fill (hand-computed) and the shar
   assert.ok(Math.abs(f.cx - 0.5) < 1e-9);
   assert.ok(Math.abs(f.cy - (0.5 + (0.4 - 0.5) * 1)) < 1e-3); // 0.4
   const s = shoot3d([dscene(0)], opts({ duration: 4, boxOf: () => ({ x: 0.25, y: 0.2, w: 0.5, h: 0.4 }), sizeOf: () => ({ width: 1000, height: 1000 }) }))[0].shot3d;
-  assert.equal(s.size, 0.8); // 0.889 clamped to 0.8, cap 1.5*500*0.86/720 = 0.896
-  assert.ok(Math.abs(s.y - 0.4) < 1e-3);
+  // round 5 big framing, square cut-out: end width 0.5 * 1.7778 = 0.889, size 0.889 * 0.84 = 0.7467, base at 0.7 of the height at the end
+  assert.ok(Math.abs(s.size - 0.7467) < 1e-3, String(s.size)); // cap 1.5*500*0.84/720 = 0.875
+  assert.ok(Math.abs(s.y - 0.45) < 1e-3);
   // a small, soft photo: cap 1.5*100*0.86/720 = 0.18 < 0.3 -> no shot
   const soft = shoot3d([dscene(0)], opts({ duration: 4, boxOf: () => ({ x: 0.25, y: 0.2, w: 0.5, h: 0.4 }), sizeOf: () => ({ width: 200, height: 200 }) }));
   assert.equal(soft[0].shot3d, undefined);
@@ -249,9 +250,9 @@ test("shootStage3d: the mid scene turns into the shot; plain type becomes a plat
   assert.deepEqual([sc.mode, sc.image, sc.start, sc.transition.kind], ["depth", "p.jpg", 2, "wipe"]);
   assert.equal(sc.background, undefined);
   assert.equal(sc.shot3d.cutout, "c.png");
-  assert.ok(Math.abs(sc.shot3d.size - 0.5926) < 1e-3 && sc.shot3d.y === 0.5, JSON.stringify(sc.shot3d));
-  assert.equal(sc.shot3d.push, 0.9);
-  assert.equal(sc.shot3d.arc, 8.5);
+  assert.ok(Math.abs(sc.shot3d.size - 0.8096) < 1e-3 && Math.abs(sc.shot3d.y - 0.5059) < 1e-3, JSON.stringify(sc.shot3d));
+  assert.equal(sc.shot3d.push, 0.88);
+  assert.equal(sc.shot3d.arc, 10.5);
   assert.equal(sc.keys[sc.keys.length - 1].t, 2.5);
   assert.deepEqual(out.scenes.filter((_, i) => i !== 1), [film3[0], film3[2]]);
   const [old, cargo] = out.texts;
@@ -294,8 +295,8 @@ test("shootStage3d: fewest cut-out seconds replaced wins, then the fewest charac
   assert.equal(stage([cscene(0), cscene(2), cscene(4.5), cscene(7.5), cscene(11)], [], codes).index, 1); // the shortest
   assert.equal(stage(film3, [], HNE, { cutoutPx: { width: 100, height: 75 } }), null); // too soft for the push
   assert.equal(stage([cscene(0), cscene(2, { keys: keys2(0.07) }), cscene(4.5)], [], HNE), null); // too small (0.17 W)
-  assert.equal(stage([cscene(0), cscene(2, { keys: keys2(0.1) }), cscene(4.5)], [], HNE).scenes[1].shot3d.size, 0.3); // narrow (0.24 W): plays at the floor
-  assert.equal(stage([cscene(0), cscene(2, { keys: keys2(0.4) }), cscene(4.5)], [], HNE).scenes[1].shot3d.size, 0.8); // too wide: held to 0.8
+  assert.equal(stage([cscene(0), cscene(2, { keys: keys2(0.1) }), cscene(4.5)], [], HNE).scenes[1].shot3d.size, 0.8096); // narrow (0.24 W) in a square-aspect film: the big framing (round 5)
+  assert.equal(stage([cscene(0), cscene(2, { keys: keys2(0.4) }), cscene(4.5)], [], HNE).scenes[1].shot3d.size, 0.8096); // round 5: the big framing wins (end width 0.92 W), the stood width only if the big box meets a text
   const d = stage(film3, [], HNE, { cutoutPx: null }).scenes[1].shot3d;
   assert.deepEqual([d.size, d.y], [0.58, 0.54]);
 });
@@ -309,7 +310,7 @@ test("shootStage3d: the photo beat and the cut-out scene after it merge into one
   assert.ok(out);
   assert.equal(out.scenes.length, 4);
   assert.deepEqual([out.scenes[1].start, out.scenes[1].image, out.scenes[1].mode, out.index], [2, "p.jpg", "depth", 1]);
-  assert.equal(out.scenes[1].shot3d.push, 0.9);
+  assert.equal(out.scenes[1].shot3d.push, 0.88);
   assert.deepEqual([out.scenes[0], out.scenes[2], out.scenes[3]], [film[0], film[3], film[4]]);
   // the cut-out scene after the beat alone would follow the same picture: the run takes the beat in
   assert.equal(stage([cscene(0), fscene(2), cscene(2.8), cscene(5), cscene(7)], [], ["H", "F", "N", "P", "E"]).scenes[1].start, 2);
@@ -327,7 +328,7 @@ test("shootStage3d: a run under 2 s takes the rest from the end of the cut-out s
   const out = stage(film, [word("NAME", 1.8, 2.98, 0.2)], ["H", "S", "F", "X", "P", "E"]);
   assert.ok(out);
   assert.deepEqual(out.scenes.map((s) => s.start), [0, 1.8, 2.8, 4.8, 7]);
-  assert.equal(out.scenes[2].shot3d.push, 0.9);
+  assert.equal(out.scenes[2].shot3d.push, 0.88);
   assert.deepEqual(out.scenes[1].keys.map((k) => k.t), [0, 1]);
   assert.equal(out.scenes[1].shots[0].t, 0.5);
   assert.equal(out.texts[0].end, 2.8); // the scene's text ends with it

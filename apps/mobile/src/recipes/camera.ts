@@ -127,6 +127,21 @@ const SHOT_LEN: [number, number] = [2, 5];
 /** Frame pixels per source pixel a shot's product may be drawn at (photoZoom's 1.5). */
 const SHOT_SHARP = 1.5;
 
+/** Round 5 framing: the product box at the END of the push is at most this wide (frame widths), about this tall (frame heights), and its base sits at BASE_END of the frame height. */
+const SHOT_END_W = 0.92;
+const SHOT_SIZE_MAX = 0.85;
+const SHOT_END_H = 0.5;
+const SHOT_BASE_END = 0.7;
+/** The push of a shot `len` s long (>= 12 % scale change in both). */
+const shotPush = (len: number) => (len >= 3 ? 0.84 : 0.88);
+
+/** Big framing of a product with width / height `aspect`: `size` (box width at the start of the push) and `y` (box centre). A wide product is held by the width, a tall one by the height. */
+export function bigFrame(aspect: number, push: number, hw: number): { size: number; y: number } {
+  const a = aspect > 0.05 ? aspect : 1;
+  const endW = Math.min(SHOT_END_W, SHOT_END_H * a * hw);
+  return { size: endW * push, y: SHOT_BASE_END - endW / (a * hw) / 2 };
+}
+
 /** Where the product box lands in the frame (fractions of the frame), from its box in the photo under the photo's cover fill. */
 export function shotBox(box: { x: number; y: number; w: number; h: number }, photo: { width: number; height: number }, ratio: FrameRatio) {
   const hw = ratioHeight(ratio);
@@ -168,20 +183,21 @@ export function shoot3d(
     const end = i + 1 < scenes.length ? scenes[i + 1].start : opts.duration;
     const len = end - sc.start;
     if (len < SHOT_LEN[0] - 1e-6 || len > SHOT_LEN[1] + 1e-6 || len <= (best?.len ?? 0) + 1e-9) return;
-    const push = len >= 3 ? 0.86 : 0.9;
-    let size = 0.58;
-    let y = 0.54;
+    const push = shotPush(len);
+    // candidates, best first: round 5's big framing, then the photo's own size and place (texts stay where they are)
+    const tries: { size: number; y: number }[] = [];
     const box = opts.boxOf?.(sc.image);
     const px = opts.sizeOf?.(sc.image);
     if (box && px && px.width > 0 && px.height > 0) {
+      const cap = (SHOT_SHARP * box.w * px.width * push) / opts.frameWidth; // the push draws the product 1/push larger: never past the photo's sharpness
+      const big = bigFrame(opts.aspect ?? 1, push, ratioHeight(opts.ratio));
+      tries.push({ size: Math.min(big.size, SHOT_SIZE_MAX, cap), y: Math.max(0.3, Math.min(0.7, big.y)) });
       const f = shotBox(box, px, opts.ratio);
-      // the push draws the product 1/push larger: never past the photo's sharpness
-      const cap = (SHOT_SHARP * box.w * px.width * push) / opts.frameWidth;
-      size = Math.min(Math.max(0.3, Math.min(0.8, f.w)), cap);
-      y = Math.max(0.3, Math.min(0.7, f.cy));
-      if (size < 0.3) return; // too soft to play as a shot
-    }
-    if (opts.texts && opts.layout && clashes(opts.texts, opts.layout, sc.start, end, size, y, push, opts.aspect ?? 1)) return;
+      tries.push({ size: Math.min(Math.max(0.3, Math.min(0.8, f.w)), cap), y: Math.max(0.3, Math.min(0.7, f.cy)) });
+    } else tries.push({ size: 0.58, y: 0.54 });
+    const ok = tries.find((t) => t.size >= 0.3 && !(opts.texts && opts.layout && clashes(opts.texts, opts.layout, sc.start, end, t.size, t.y, push, opts.aspect ?? 1)));
+    if (!ok) return; // too soft to play as a shot, or a text over the product
+    const { size, y } = ok;
     best = { i, len, size, y };
   });
   const pick = best as { i: number; len: number; size: number; y: number } | null;
@@ -212,8 +228,8 @@ function clashes(texts: ProductText[], layout: RatioLayout, from: number, end: n
 /** The shot's parameters for a scene `len` s long: the arc alternates with `shift`, the push is shorter in a short scene. */
 function shotOf(cutout: string, len: number, shift: number, size: number, y: number): NonNullable<ProductScene["shot3d"]> {
   const sign = shift % 2 === 0 ? 1 : -1;
-  const arc = sign * Math.max(8, Math.min(12, 3.4 * len));
-  return { cutout, arc: r4(arc), push: len >= 3 ? 0.86 : 0.9, ease: "inOut", size: r4(size), y: r4(y), focus: 0.6, shadow: 0.35, sweep: 0.4 };
+  const arc = sign * Math.max(10, Math.min(14, 4.2 * len));
+  return { cutout, arc: r4(arc), push: shotPush(len), ease: "inOut", size: r4(size), y: r4(y), focus: 0.6, shadow: 0.35, sweep: 0.4 };
 }
 
 /** The longest plate a text turned into one may be (photo-first's end card: 0.11). */
@@ -336,24 +352,29 @@ export function shootStage3d(
       const plated = live.map((c) => (c.fill ? c : plate(c, opts.pal, layout)));
       // where the product stood: the mean of its poses in the run's cut-out scenes
       const boxes = run.flatMap((sc) => (sc.mode === "cutout" ? sc.keys.map((k) => productBox(k, geo)) : []));
-      const push = len >= 3 ? 0.86 : 0.9;
-      let size = 0.58;
-      let y = 0.54;
+      const push = shotPush(len);
+      // candidates, best first: round 5's big framing, then where the product stood (the first whose box clears the texts plays)
+      const tries: { size: number; y: number }[] = [];
       if (opts.cutoutPx && opts.cutoutPx.width > 0) {
         const cx = boxes.reduce((s, x) => s + (x.left + x.right) / 2, 0) / boxes.length;
-        y = boxes.reduce((s, x) => s + (x.top + x.bottom) / 2, 0) / boxes.length;
-        if (Math.abs(cx - 0.5) > 0.08 || y < 0.3 || y > 0.7) continue; // the shot stands on the middle line, 0.3...0.7 H
+        const y0 = boxes.reduce((s, x) => s + (x.top + x.bottom) / 2, 0) / boxes.length;
+        if (Math.abs(cx - 0.5) > 0.08 || y0 < 0.3 || y0 > 0.7) continue; // the shot stands on the middle line, 0.3...0.7 H
         // the cut-out px are already in the 2048 decode: the sharpness the push leaves
         // (a narrow product, 0.2...0.3 W where it stood, plays at 0.3 W: the contract's floor)
         const w = boxes.reduce((s, x) => s + x.w, 0) / boxes.length;
-        size = Math.min(w >= 0.2 ? Math.max(0.3, w) : w, 0.8, (SHOT_SHARP * opts.cutoutPx.width * push) / geo.frame.width);
-        if (size < 0.3) continue; // too small or too soft to play as a shot
-      }
-      // the box the shot draws (the push grows it by 1 / push) clears every text on screen in it
-      const grow = 1 / push + 0.02;
-      const half = (size * grow) / 2;
-      const halfH = (size * grow) / (geo.aspect * hw) / 2;
-      const prod: Rect = { l: 0.5 - half, r: 0.5 + half, t: y - halfH, b: y + halfH };
+        if (w < 0.2) continue; // too small where it stood: not a shot
+        const cap = (SHOT_SHARP * opts.cutoutPx.width * push) / geo.frame.width;
+        const big = bigFrame(geo.aspect, push, hw);
+        tries.push({ size: Math.min(big.size, SHOT_SIZE_MAX, cap), y: Math.max(0.3, Math.min(0.7, big.y)) });
+        tries.push({ size: Math.min(Math.max(0.3, w), 0.8, cap), y: y0 });
+      } else tries.push({ size: 0.58, y: 0.54 });
+      const boxFor = (c: { size: number; y: number }): Rect => {
+        // the box the shot draws (the push grows it by 1 / push)
+        const grow = 1 / push + 0.02;
+        const half = (c.size * grow) / 2;
+        const halfH = (c.size * grow) / (geo.aspect * hw) / 2;
+        return { l: 0.5 - half, r: 0.5 + half, t: c.y - halfH, b: c.y + halfH };
+      };
       const rects = plated.map((t): Rect => {
         const bx = boxOf(t, layout, true);
         const x = t.x ?? 0.5;
@@ -375,7 +396,11 @@ export function shootStage3d(
           if (plated[i] === live[i]) fail = true; // a pill keeps its place
           move(i, rects[j].b + 0.006 - rects[i].t);
         }
-      if (fail || rects.some((r, i) => overlaps(r, prod, 0) ||(plated[i] !== live[i] && r.b > bottom))) continue;
+      if (fail || rects.some((r, i) => plated[i] !== live[i] && r.b > bottom)) continue;
+      // the first framing whose box clears every text on screen in it
+      const framing = tries.find((c) => c.size >= 0.3 && !rects.some((r) => overlaps(r, boxFor(c), 0)));
+      if (!framing) continue; // too small or too soft to play as a shot, or a text over the product
+      const { size, y } = framing;
       // a plate that grew must not run into another text on screen with it
       for (let i = 0; i < plated.length; i++)
         for (let j = i + 1; j < plated.length; j++)

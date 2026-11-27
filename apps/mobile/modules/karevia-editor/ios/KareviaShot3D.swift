@@ -81,7 +81,7 @@ enum Shot3D {
   static let step = 8
   static let fieldScale = 4
   /// Camera rise per unit of turn (render: phi = theta * craneRatio).
-  static let craneRatio = 0.5
+  static let craneRatio = 0.6
 
   // MARK: Pure maths (small, so they can be checked by hand)
 
