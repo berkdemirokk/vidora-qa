@@ -142,6 +142,30 @@ export function bigFrame(aspect: number, push: number, hw: number): { size: numb
   return { size: endW * push, y: SHOT_BASE_END - endW / (a * hw) / 2 };
 }
 
+/** Round 6: the product box may shrink toward the old framing's size (never below) and move up or down this far to clear a text. */
+const FIT_STEPS = 8;
+const FIT_SHIFTS = [0, 0.03, -0.03, 0.06, -0.06, 0.09, -0.09, 0.12, -0.12];
+/** No box in the photo (the default framing): how small it may get to clear a text (the old default was 0.58). */
+const SHOT_DEFAULT_FLOOR = 0.4;
+
+/**
+ * Round 6: the biggest box that clears the texts. `want` (size, y) is tried first; then it shrinks toward `floor`
+ * (never below it nor 0.3) in steps, and at each size moves up or down (nearest first) inside y 0.3...0.7.
+ * `clear(box)` says a box meets no text. null = nothing clears (or `want` is already under 0.3: too soft).
+ */
+export function fitFrame(want: { size: number; y: number }, floor: number, clear: (c: { size: number; y: number }) => boolean): { size: number; y: number } | null {
+  if (want.size < 0.3 - 1e-9) return null;
+  const lo = Math.min(want.size, Math.max(floor, 0.3));
+  for (let k = 0; k <= FIT_STEPS; k++) {
+    const size = r4(want.size - ((want.size - lo) * k) / FIT_STEPS);
+    for (const dy of FIT_SHIFTS) {
+      const y = r4(want.y + dy);
+      if (y >= 0.3 - 1e-9 && y <= 0.7 + 1e-9 && clear({ size, y })) return { size, y };
+    }
+  }
+  return null;
+}
+
 /** Where the product box lands in the frame (fractions of the frame), from its box in the photo under the photo's cover fill. */
 export function shotBox(box: { x: number; y: number; w: number; h: number }, photo: { width: number; height: number }, ratio: FrameRatio) {
   const hw = ratioHeight(ratio);
@@ -177,28 +201,34 @@ export function shoot3d(
     aspect?: number;
   },
 ): ProductScene[] {
-  let best: { i: number; len: number; size: number; y: number } | null = null;
+  let best: { i: number; len: number; size: number; y: number; score: number } | null = null;
   scenes.forEach((sc, i) => {
     if (sc.mode !== "depth" || sc.shot3d || opts.calm?.has(sc.start) || !opts.cutoutOf(sc.image)) return;
     const end = i + 1 < scenes.length ? scenes[i + 1].start : opts.duration;
     const len = end - sc.start;
-    if (len < SHOT_LEN[0] - 1e-6 || len > SHOT_LEN[1] + 1e-6 || len <= (best?.len ?? 0) + 1e-9) return;
+    if (len < SHOT_LEN[0] - 1e-6 || len > SHOT_LEN[1] + 1e-6 || len + (i + 1 < scenes.length ? 10 : 0) <= (best?.score ?? 0) + 1e-9) return;
     const push = shotPush(len);
-    // candidates, best first: round 5's big framing, then the photo's own size and place (texts stay where they are)
-    const tries: { size: number; y: number }[] = [];
+    // candidates, best first: round 5's big framing, then the photo's own size and place (texts stay where they are);
+    // each may shrink (down to `floor`) and move to clear a text (round 6)
+    const tries: { size: number; y: number; floor: number }[] = [];
     const box = opts.boxOf?.(sc.image);
     const px = opts.sizeOf?.(sc.image);
     if (box && px && px.width > 0 && px.height > 0) {
       const cap = (SHOT_SHARP * box.w * px.width * push) / opts.frameWidth; // the push draws the product 1/push larger: never past the photo's sharpness
       const big = bigFrame(opts.aspect ?? 1, push, ratioHeight(opts.ratio));
-      tries.push({ size: Math.min(big.size, SHOT_SIZE_MAX, cap), y: Math.max(0.3, Math.min(0.7, big.y)) });
       const f = shotBox(box, px, opts.ratio);
-      tries.push({ size: Math.min(Math.max(0.3, Math.min(0.8, f.w)), cap), y: Math.max(0.3, Math.min(0.7, f.cy)) });
-    } else tries.push({ size: 0.58, y: 0.54 });
-    const ok = tries.find((t) => t.size >= 0.3 && !(opts.texts && opts.layout && clashes(opts.texts, opts.layout, sc.start, end, t.size, t.y, push, opts.aspect ?? 1)));
+      const old = { size: Math.min(Math.max(0.3, Math.min(0.8, f.w)), cap), y: Math.max(0.3, Math.min(0.7, f.cy)) };
+      tries.push({ size: Math.min(big.size, SHOT_SIZE_MAX, cap), y: Math.max(0.3, Math.min(0.7, big.y)), floor: old.size }, { ...old, floor: old.size });
+    } else tries.push({ size: 0.58, y: 0.54, floor: SHOT_DEFAULT_FLOOR });
+    let ok: { size: number; y: number } | null = null;
+    for (const t of tries) {
+      ok = fitFrame(t, t.floor, (c) => !(opts.texts && opts.layout && clashes(opts.texts, opts.layout, sc.start, end, c.size, c.y, push, opts.aspect ?? 1)));
+      if (ok) break;
+    }
     if (!ok) return; // too soft to play as a shot, or a text over the product
     const { size, y } = ok;
-    best = { i, len, size, y };
+    // (round 6: the closing card is taken only when no other scene qualifies: it should stay still)
+    best = { i, len, size, y, score: len + (i + 1 < scenes.length ? 10 : 0) };
   });
   const pick = best as { i: number; len: number; size: number; y: number } | null;
   if (!pick) return scenes;
@@ -354,7 +384,7 @@ export function shootStage3d(
       const boxes = run.flatMap((sc) => (sc.mode === "cutout" ? sc.keys.map((k) => productBox(k, geo)) : []));
       const push = shotPush(len);
       // candidates, best first: round 5's big framing, then where the product stood (the first whose box clears the texts plays)
-      const tries: { size: number; y: number }[] = [];
+      const tries: { size: number; y: number; floor: number }[] = [];
       if (opts.cutoutPx && opts.cutoutPx.width > 0) {
         const cx = boxes.reduce((s, x) => s + (x.left + x.right) / 2, 0) / boxes.length;
         const y0 = boxes.reduce((s, x) => s + (x.top + x.bottom) / 2, 0) / boxes.length;
@@ -365,9 +395,9 @@ export function shootStage3d(
         if (w < 0.2) continue; // too small where it stood: not a shot
         const cap = (SHOT_SHARP * opts.cutoutPx.width * push) / geo.frame.width;
         const big = bigFrame(geo.aspect, push, hw);
-        tries.push({ size: Math.min(big.size, SHOT_SIZE_MAX, cap), y: Math.max(0.3, Math.min(0.7, big.y)) });
-        tries.push({ size: Math.min(Math.max(0.3, w), 0.8, cap), y: y0 });
-      } else tries.push({ size: 0.58, y: 0.54 });
+        const old = { size: Math.min(Math.max(0.3, w), 0.8, cap), y: y0 };
+        tries.push({ size: Math.min(big.size, SHOT_SIZE_MAX, cap), y: Math.max(0.3, Math.min(0.7, big.y)), floor: old.size }, { ...old, floor: old.size });
+      } else tries.push({ size: 0.58, y: 0.54, floor: SHOT_DEFAULT_FLOOR });
       const boxFor = (c: { size: number; y: number }): Rect => {
         // the box the shot draws (the push grows it by 1 / push)
         const grow = 1 / push + 0.02;
@@ -397,8 +427,12 @@ export function shootStage3d(
           move(i, rects[j].b + 0.006 - rects[i].t);
         }
       if (fail || rects.some((r, i) => plated[i] !== live[i] && r.b > bottom)) continue;
-      // the first framing whose box clears every text on screen in it
-      const framing = tries.find((c) => c.size >= 0.3 && !rects.some((r) => overlaps(r, boxFor(c), 0)));
+      // the biggest framing whose box clears every text on screen in it (round 6: shrunk or moved if it must)
+      let framing: { size: number; y: number } | null = null;
+      for (const t of tries) {
+        framing = fitFrame(t, t.floor, (c) => !rects.some((r) => overlaps(r, boxFor(c), 0)));
+        if (framing) break;
+      }
       if (!framing) continue; // too small or too soft to play as a shot, or a text over the product
       const { size, y } = framing;
       // a plate that grew must not run into another text on screen with it

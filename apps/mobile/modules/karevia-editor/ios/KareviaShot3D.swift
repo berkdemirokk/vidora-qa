@@ -889,6 +889,31 @@ enum Shot3D {
     let nBase = median(baseSamples)
     var zGrid = [Float](repeating: 0, count: gw * gh)
     for i in 0..<(gw * gh) { zGrid[i] = backdropDistance(n: nGrid[i], nBase: nBase) }
+    // 9b. Floor attach (round 6): under every part of the product the floor keeps the base distance zp for a
+    // short stretch (12 % of the box height below the part's lowest solid pixel, 5 % above it), so the sole, the
+    // photo's cast shadow and the contact shadow ride with the product instead of stretching away from it.
+    do {
+      let boxHC = Float(by1 - by0) * k
+      let down = 0.12 * boxHC, up = 0.05 * boxHC
+      var colY = [Float](repeating: .nan, count: gw)
+      for gx in 0..<gw {
+        let px = Int(((Float(gx * fieldScale) - ccx) / k + bcx).rounded())
+        if px < bx0 || px >= bx1 { continue }
+        var y = by1 - 1
+        while y >= by0, alpha[y * pw + px] <= 0.5 { y -= 1 }
+        if y >= by0 { colY[gx] = ccy + (Float(y) + 1 - bcy) * k }
+      }
+      var attach = [Float](repeating: 0, count: gw * gh)
+      for gy in 0..<gh {
+        let Y = Float(gy * fieldScale)
+        for gx in 0..<gw where !colY[gx].isNaN {
+          let dy = Y - colY[gx]
+          attach[gy * gw + gx] = dy >= 0 ? 1 - smoothstep(0, down, dy) : 1 - smoothstep(0, up, -dy)
+        }
+      }
+      attach = blur(attach, gw, gh, sigma: 1.2)
+      for i in 0..<(gw * gh) { zGrid[i] = zp + (zGrid[i] - zp) * (1 - attach[i]) }
+    }
 
     // 10. Contact shadow (baked into the backdrop; it rides with the floor).
     let baseRowsStart = by1 - max(2, Int(0.03 * boxH))
@@ -931,13 +956,26 @@ enum Shot3D {
             }
           }
         }
+        // Round 6: a photo that already shows a shadow here (a dark wedge under the toe) gets less of the baked one,
+        // so the two do not stack into a hard dark blob: the darkening fades with how dark the floor already is
+        // against the lit floor of this band (its 90th percentile).
+        var lumas: [Float] = []
+        for Y in stride(from: y0, to: y1, by: 3) {
+          for X in stride(from: x0, to: x1, by: 3) {
+            let o = (Y * cvW + X) * 4
+            lumas.append(Float(Int(backdrop[o]) + Int(backdrop[o + 1]) + Int(backdrop[o + 2])) / 3)
+          }
+        }
+        let lit90 = max(1, percentile(lumas, 0.9))
         for Y in y0..<y1 {
           for X in x0..<x1 {
             let e1 = min(1, core[(Y - y0) * (x1 - x0) + X - x0] * lineNorm)
             let ax = (Float(X) + 0.5 - ellipse.cx) / arx, ay = (Float(Y) + 0.5 - acy) / ary
             let e2 = ax * ax + ay * ay
-            let mult = (1 - darkness * e1) * (1 - 0.5 * darkness * exp(-2 * e2))
             let o = (Y * cvW + X) * 4
+            let luma = Float(Int(backdrop[o]) + Int(backdrop[o + 1]) + Int(backdrop[o + 2])) / 3
+            let lit = smoothstep(0.45, 0.85, luma / lit90)
+            let mult = 1 - (1 - (1 - darkness * e1) * (1 - 0.5 * darkness * exp(-2 * e2))) * lit
             for c in 0..<3 { backdrop[o + c] = UInt8(max(0, min(255, Float(backdrop[o + c]) * mult + 0.5))) }
           }
         }
@@ -1133,12 +1171,31 @@ enum Shot3D {
       for y in from...last { for x in 0..<pgw where coverage[y * pgw + x] > 0.5 { baseValues.append(r[y * pgw + x]) } }
     }
     let rBase = median(baseValues)
+    // Base lock (round 6): a column that reaches the base keeps its bottom on the floor plane, so the product
+    // moves as a rigid card at its base. The lock is 1 from the column's lowest solid cell down (the sole's soft
+    // edge and the cells under it) and fades out over `lockBand` cells above it (14 % of the product's height).
+    var lock = [Float](repeating: 0, count: pgw * pgh)
+    if let last = rows.last, let first = rows.first {
+      let span = last - first + 1
+      let lockBand = Float(max(2, Int((0.14 * Float(span)).rounded())))
+      let reach = max(1, Int((0.12 * Float(span)).rounded()))
+      for x in 0..<pgw {
+        var b = -1
+        for y in stride(from: pgh - 1, through: 0, by: -1) where coverage[y * pgw + x] > 0.5 { b = y; break }
+        if b < 0 || last - b > reach { continue }
+        for y in 0..<pgh {
+          let t = min(1, max(0, Float(b - y) / lockBand))
+          lock[y * pgw + x] = 1 - t * t * (3 - 2 * t)
+        }
+      }
+      lock = blur(lock, pgw, pgh, sigma: 1.5)
+    }
     coverage = []
     // Product width in world units at the pivot distance, as the proof's pw_world.
     let boxWidthCanvas = boxW * k
     let extent = 0.35 * boxWidthCanvas / focal * zp
     var zProd = [Float](repeating: zp, count: pgw * pgh)
-    for i in 0..<(pgw * pgh) { zProd[i] = productDistance(r: r[i], rBase: rBase, ext: extent) }
+    for i in 0..<(pgw * pgh) { zProd[i] = zp + (productDistance(r: r[i], rBase: rBase, ext: extent) - zp) * (1 - lock[i]) }
 
     // 14. Assemble.
     let shot = PreparedShot3D()

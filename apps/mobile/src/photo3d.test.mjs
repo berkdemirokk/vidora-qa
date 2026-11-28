@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setLook2Native, setSprint4Native } from "./native-gate.ts";
 import { EDITORIAL_CUTS, buildEditorialSpec, cutById } from "./recipes/editorial.ts";
-import { shoot3d, shootStage3d, shotBox } from "./recipes/camera.ts";
+import { fitFrame, shoot3d, shootStage3d, shotBox } from "./recipes/camera.ts";
 import { ratioLayout } from "./recipes/build.ts";
 import { boxOf, palFromPalette } from "./recipes/look.ts";
 import { stageGeo } from "./recipes/stage.ts";
@@ -348,4 +348,47 @@ test("shootStage3d: a run that keeps the name's match cut (M) wins over one that
   const [u, l] = out.texts.map((t) => ({ t, b: boxOf(t, layout916, true) }));
   assert.ok(l.t.y - l.b.h / 2 >= u.t.y + u.b.h / 2 - 1e-9, JSON.stringify(out.texts));
   assert.ok(l.t.y > 0.16, "the lower plate moved down");
+});
+
+// Round 6: the biggest box that clears a text (shrunk toward the old framing's size, or moved up/down), instead of all-or-nothing.
+test("fitFrame: the wanted box if it clears, else the biggest that does (shrunk first, then moved), never under the floor", () => {
+  const want = { size: 0.8, y: 0.5 };
+  assert.deepEqual(fitFrame(want, 0.5, () => true), want);
+  // clears only at size <= 0.6: shrinks to the first step under it (steps of (0.8 - 0.5) / 8)
+  const small = fitFrame(want, 0.5, (c) => c.size <= 0.6);
+  assert.ok(small && small.size <= 0.6 && small.size > 0.5 && small.y === 0.5, JSON.stringify(small));
+  // clears only below y 0.55: moved by the nearest shift at the wanted size
+  assert.deepEqual(fitFrame(want, 0.5, (c) => c.y >= 0.55), { size: 0.8, y: 0.56 });
+  // never under the floor, never outside y 0.3...0.7, none = null
+  assert.equal(fitFrame(want, 0.7, (c) => c.size < 0.7), null);
+  assert.equal(fitFrame(want, 0.5, (c) => c.y > 0.7), null);
+  assert.equal(fitFrame({ size: 0.25, y: 0.5 }, 0.2, () => true), null); // too soft
+  assert.deepEqual(fitFrame({ size: 0.4, y: 0.5 }, 0.9, () => true), { size: 0.4, y: 0.5 });
+});
+
+test("shoot3d: a text over the big box shrinks it instead of dropping to the old framing; no text, no change", () => {
+  const sc = [dscene(0)];
+  const t = (y) => ({ text: "229 TL", start: 0, end: 4, y, size: 0.06, weight: "heavy", color: "#FFFFFF", fill: "#000000", animation: "cut", exit: "cut", font: "modern", tracking: 0 });
+  const o = (texts) => opts({ duration: 4, texts, layout: ratioLayout("9:16"), aspect: 1, boxOf: () => ({ x: 0.375, y: 0.2, w: 0.25, h: 0.4 }), sizeOf: () => ({ width: 2000, height: 2000 }) });
+  const free = shoot3d(sc, o([]))[0].shot3d;
+  assert.ok(Math.abs(free.size - 0.7467) < 1e-3);
+  const hit = shoot3d(sc, o([t(0.35)]))[0].shot3d;
+  assert.ok(hit, "a shot");
+  // between the old framing (0.25 x 1.7778 = 0.444) and the big one
+  assert.ok(hit.size < free.size - 0.01 && hit.size >= 0.444 - 1e-3, String(hit.size));
+  assert.ok(hit.y >= 0.3 && hit.y <= 0.7);
+});
+
+test("shootStage3d: a text over the big box shrinks or moves it (round 6), the box never meets the text", () => {
+  const free = stage(film3, [], HNE).scenes[1].shot3d;
+  const hit = stage(film3, [word("OVER", 2, 4.4, 0.3)], HNE);
+  assert.ok(hit, "a shot");
+  const sh = hit.scenes[1].shot3d;
+  assert.ok(sh.size <= free.size + 1e-9 && sh.size >= 0.3 && (sh.size < free.size || sh.y !== free.y), JSON.stringify([free, sh]));
+});
+
+test("shoot3d: the closing card plays the shot only when no other scene can", () => {
+  const sc = [dscene(0), dscene(2.5), dscene(5)]; // 2.5 s, 2.5 s, 3 s (the card)
+  assert.deepEqual(shoot3d(sc, opts({ duration: 8 })).map((x) => !!x.shot3d), [true, false, false]); // the card (3 s) is the longest, the first 2.5 s scene still wins
+  assert.deepEqual(shoot3d([dscene(0), dscene(1)], opts({ duration: 4 })).map((x) => !!x.shot3d), [false, true]); // only the card is long enough
 });

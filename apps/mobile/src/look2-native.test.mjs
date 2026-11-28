@@ -20,7 +20,7 @@ import { EDITORIAL_PHOTO, LAVENDER_CUTOUT, LAVENDER_LOOK, SAMPLE_PRODUCTS, sampl
 const CAPS = ["textTiming", "shapes", "shake", "palette", "fade", "photo3d"];
 const RATIOS = ["9:16", "4:5", "1:1"];
 /** stok films whose Retail hook flip (scene 1) the 3D shot takes in (owner's call, docs/photo3d); set from the build, see the December test. */
-const FLIP_LOST = ["canta 9:16", "ayakkabi 9:16", "ayakkabi 4:5", "krem 9:16", "kahve 9:16"];
+const FLIP_LOST = ["canta 9:16", "ayakkabi 9:16", "ayakkabi 4:5", "krem 9:16", "krem 4:5", "krem 1:1", "kahve 9:16"]; // round 6: krem 4:5 and 1:1 now fit the shot (fitFrame)
 /** A sample product as the editor passes it: one photo, so the cut plays its one-photo film. */
 const input = (p, over = {}) => ({
   ai: [null, null, null],
