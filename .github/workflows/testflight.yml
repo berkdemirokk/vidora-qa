@@ -86,14 +86,12 @@ jobs:
         run: |
           WORKSPACE=$(ls -d *.xcworkspace | head -1); SCHEME="${WORKSPACE%.xcworkspace}"
           set -o pipefail
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Vidora.xcarchive" \
-            -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            archive 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*signing|ARCHIVE (SUCCEEDED|FAILED)" || true
+          # No development profile is possible (the team has no devices): sign ad hoc here, keeping the
+          # entitlements in the signature, and let exportArchive re-sign for the App Store (cloud signing).
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Vidora.xcarchive"             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER=             DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES             archive 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*signing|ARCHIVE (SUCCEEDED|FAILED)" || true
           grep -q "ARCHIVE SUCCEEDED" "$RUNNER_TEMP/archive.log" || { grep -E "error|Signing|provision" "$RUNNER_TEMP/archive.log" | sort -u | head -80; tail -40 "$RUNNER_TEMP/archive.log"; exit 1; }
 
-      - name: Upload to TestFlight
+      - name: Export (App Store signing)
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -103,16 +101,26 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>export</string>
             <key>teamID</key><string>$TEAM_ID</string>
             <key>signingStyle</key><string>automatic</string>
             <key>uploadSymbols</key><true/>
           </dict></plist>
           EOF
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Vidora.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "archived entitlements:"
+          codesign -d --entitlements - "$RUNNER_TEMP/Vidora.xcarchive/Products/Applications/"*.app 2>/dev/null | grep -oE 'com\.apple\.[a-z.-]+' | sort -u
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Vidora.xcarchive"             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export"             -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH"             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa); echo "IPA=$IPA" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP" && rm -rf chk && mkdir chk && cd chk && unzip -q "$IPA"
+          echo "exported entitlements:"
+          codesign -d --entitlements - Payload/*.app 2>/dev/null | tee ent.txt | grep -oE 'com\.apple\.[a-z.-]+|beta-reports-active' | sort -u
+          grep -q applesignin ent.txt || { echo "Sign in with Apple entitlement missing"; exit 1; }
+
+      - name: Upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       - name: Remove key
         if: always()
