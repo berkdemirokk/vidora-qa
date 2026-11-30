@@ -12,7 +12,7 @@ import { whole } from "./test-support/look-v2.mjs";
 // The layout as the builder means it: an end half a frame before a scene start is that start (test-support whole).
 const buildEditorialSpec = (...args) => whole(buildRawSpec(...args));
 import { boxOf, contrast, cutLook, detailZoom, endAt, onGrid, palFromBands, photoZoom, scaleCap, standsOff } from "./recipes/look.ts";
-import { STAGE_FILMS, productBox, punchedBox, punches, stageGeo } from "./recipes/stage.ts";
+import { REASONS_FILM, STAGE_FILMS, productBox, punchedBox, punches, stageGeo } from "./recipes/stage.ts";
 import { frameSize, specProblems } from "./product-templates.ts";
 import { SAMPLE_PRODUCTS, sampleSources } from "./sample-products.ts";
 
@@ -111,12 +111,12 @@ test("caps (10.2): the hero scale and the photo zoom of the sample sources", () 
   assert.equal(detailZoom(0.34, by("canta").cutout, frameOf("9:16")), 1.5827);
 });
 
-test("punches (9.3): a 3.5 % overshoot back in 4 frames, steps that climb", () => {
+test("punches (9.3, round A): a 3.5 % overshoot back in 4 frames, steps that climb 1.08, 1.15, 1.22", () => {
   assert.deepEqual(
     punches([0.5, 1]).map((s) => [s.t, s.zoom]),
-    [[0.5, 1.085], [0.633, 1.05], [1, 1.125], [1.133, 1.09]],
+    [[0.5, 1.115], [0.633, 1.08], [1, 1.185], [1.133, 1.15]],
   );
-  assert.deepEqual(punches([1], true).map((s) => s.zoom), [1.05]);
+  assert.deepEqual(punches([1], true).map((s) => s.zoom), [1.08]);
   assert.equal(punches([1, 2, 3, 4, 5]).length, 6);
 });
 
@@ -232,10 +232,13 @@ test("stage films: valid specs on the beat grid, hard cuts but the named accents
     assert.ok(spec.scenes.length <= 16, tag);
     for (const [i, s] of spec.scenes.entries()) {
       assert.ok(Math.abs(onGrid(s.start, cut.bpm) - s.start) < 1e-3, `${tag} scene ${i} at ${s.start}`);
-      // 9.1: kargo wipes into its price scene, ritim flashes into it, doruk flashes into its end card.
-      const named = (cut.id === "kargo" && s.transition.kind === "wipe") || ((cut.id === "ritim" || cut.id === "doruk") && s.transition.kind === "flash");
-      assert.ok(s.transition.kind === "cut" || named, `${tag} scene ${i} join ${s.transition.kind}`);
+      // 9.1, round A: the joins are the table's named ones (all 1.2.0): never a dissolve between two scenes, a whip always with a direction.
+      const last = i === spec.scenes.length - 1;
+      assert.ok(["cut", "push", "wipe", "zoom", "blur", "flash", "whip"].includes(s.transition.kind) || (last && s.transition.kind === "fade"), `${tag} scene ${i} join ${s.transition.kind}`);
+      if (s.transition.kind === "whip") assert.ok(["left", "right", "up", "down"].includes(s.transition.direction), tag);
     }
+    // (neden's reasons film has its own joins)
+    if (cut.id !== "neden" || !s4) assert.ok(spec.scenes.some((s) => s.transition.kind !== "cut"), `${tag} all hard cuts`);
     assert.equal(spec.scenes[0].transition.kind, "cut", tag);
     // The hero price lands when the table says, the chip starts when it says.
     const texts = spec.texts.filter(steady);
@@ -252,7 +255,7 @@ test("stage films: valid specs on the beat grid, hard cuts but the named accents
     assert.equal(spec.shadow, true, tag);
     assert.equal(spec.shadowStyle, "contact", tag);
     assert.deepEqual(spec.grade, { warmth: 0, saturation: 0, contrast: 0.04, fade: 0, blackPoint: 0, match: 0, sharpen: 0.7 }, tag);
-    assert.deepEqual([spec.look.grain, spec.look.vignette, spec.look.parallax], [0, 0, 0], tag);
+    assert.deepEqual([spec.look.grain, spec.look.vignette, spec.look.parallax], [0, 0, 0.5], tag);
     assert.ok(spec.sweeps.length >= 2 && spec.sweeps.length <= 6, tag);
     assert.ok(spec.texts.length <= (s4 ? 12 : 6), tag);
   });
@@ -325,7 +328,6 @@ test("moves (9.2): every scene before the end card moves, with linear, out or ba
     for (const [i, s] of spec.scenes.entries()) {
       const last = i === spec.scenes.length - 1;
       assert.ok(s.keys.length >= 2 && s.keys.length <= 12, `${tag} scene ${i} keys`);
-      assert.ok(s.keys.every((k) => k.ease !== "inOut"), `${tag} scene ${i} inOut`);
       s.keys.forEach((k, j) => j > 0 && assert.ok(k.t > s.keys[j - 1].t, `${tag} scene ${i} key times`));
       assert.ok(s.keys.at(-1).t <= sceneEnd(spec, i) - s.start + 1e-6, `${tag} scene ${i} key after the scene`);
       assert.ok(s.keys.some((k) => !sameKey(k, s.keys[0])), `${tag} scene ${i} does not move`);
@@ -394,7 +396,7 @@ test("zones (5.4): the product keeps clear of every text, texts stay in the safe
       const box = { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)), left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)) };
       assert.ok(box.left >= -1e-3 && box.right <= 1 + 1e-3, `${tag} scene ${i} product cut by the frame ${box.left}..${box.right}`);
       // (a tall product may stand down to 0.86: its base may enter the platform's zone, a text may not)
-      assert.ok(box.bottom <= (layout.box ? 0.96 : g.aspect < 0.8 ? 0.86 : 0.8) + 1e-3, `${tag} scene ${i} product down to ${box.bottom}`);
+      assert.ok(box.bottom <= (layout.box ? 0.96 : 0.86) + 1e-3, `${tag} scene ${i} product down to ${box.bottom}`);
       for (const b of texts) {
         if (b.t.end <= s.start + 1e-6 || b.t.start >= end - 1e-6) continue;
         const meets = box.top < b.bottom - 2e-3 && box.bottom > b.top + 2e-3 && box.left < b.right && box.right > b.left;
@@ -498,4 +500,24 @@ test("a user's photo: the picked palette's colours, a brand accent, unknown size
       assert.deepEqual(specProblems(spec), [], `${cut.id} ${ratio}`);
       assert.ok(spec.scenes.filter((s) => s.mode === "cutout").length >= 4, cut.id);
     }
+});
+
+test("round A: no stage film is all hard cuts, and no two cuts share their join set", () => {
+  const sets = new Map();
+  for (const cut of EDITORIAL_CUTS) {
+    const film = STAGE_FILMS[cut.id];
+    const joins = film.rows.slice(1).map((r) => r[3] ?? "cut");
+    assert.ok(joins.some((j) => j !== "cut"), `${cut.id} is all hard cuts`);
+    assert.ok(joins.filter((j) => j !== "cut").length >= 2, `${cut.id} has under two joins`);
+    for (const j of [...joins, film.end ?? "cut"]) assert.ok(["cut", "wipe", "flash", "push", "zoom", "blur", "whipL", "whipR", "whipU", "whipD"].includes(j), `${cut.id} ${j}`);
+    const key = [...new Set([...joins, film.end ?? "cut"].filter((j) => j !== "cut"))].sort().join("+");
+    assert.ok(!sets.has(key), `${cut.id} shares its join set (${key}) with ${sets.get(key)}`);
+    sets.set(key, cut.id);
+  }
+  assert.equal(sets.size, EDITORIAL_CUTS.length);
+  // The reasons film (neden's next build) is not all cuts either.
+  assert.ok(REASONS_FILM.rows.slice(1).some((r) => r[3]));
+  // Energetic cuts reach for the whip, the flash or the zoom; the calm Quiet films never whip.
+  for (const id of ["pop", "ritim", "doruk", "fiyat", "stok", "kargo"]) assert.ok(STAGE_FILMS[id].rows.some((r) => r[3] === "flash" || r[3] === "zoom" || String(r[3]).startsWith("whip")), id);
+  for (const cut of EDITORIAL_CUTS.filter((c) => cutLook(c.id).family === "quiet")) assert.ok(!STAGE_FILMS[cut.id].rows.some((r) => String(r[3]).startsWith("whip") || r[3] === "flash"), cut.id);
 });

@@ -316,7 +316,7 @@ test("9:16 output is unchanged by the ratio support (snapshot taken before it)",
   // switched off this set still hashed 5a5a65d8 (checked once).
   assert.equal(
     sha(cases),
-    "35c7708e4338c90874093725a4c9e6c026ad839c435039126d2d580146112cfb",
+    "e318315bd135dd462dd4c4b4b08645e976f127c573ed2ad5d8535cef1e18f8f5",
   );
   assert.deepEqual(build({ ratio: "9:16" }), build());
 });

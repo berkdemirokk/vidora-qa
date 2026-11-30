@@ -5766,6 +5766,21 @@ private enum ProductRenderer {
     ]
   }
 
+  /// Kill switch for parallel frame drawing; false renders strictly one frame at a time.
+  static let parallelFrameDraw = true
+  /// Frames drawn at once (memory bound: this many 720p BGRA buffers plus their scratch images).
+  static let maxFrameBatch = 6
+
+  /// True when drawing the frame at `t` may read or write the lockup latch (a lockup text is visible
+  /// and the latch is not set yet). Those frames are drawn alone, in order, as in the serial loop.
+  static func touchesLockupLatch(video: PreparedVideo, spec: ProductVideoSpec, t: Double, frameStep: Double?) -> Bool {
+    guard case .scenes(let scenes) = video, scenes.lockupLatch.treatments == nil else { return false }
+    for text in scenes.texts where text.spec.lockup && !text.spec.behind && text.spec.fill.isEmpty {
+      if let look = textAppearance(text, t: t, total: spec.duration, frameStep: frameStep), look.alpha > 0.005 { return true }
+    }
+    return false
+  }
+
   /// The writer setup, frame loop, music feeder and `finishWriting` that `run` used to hold inline,
   /// with the frame rate, bitrate and interpolation as arguments so the preview proxy shares the path.
   /// `keyframeEvery` nil: the encoder's defaults (final render). Set: that max key frame interval and
@@ -5835,35 +5850,79 @@ private enum ProductRenderer {
     feeder?.start()
 
     do {
-      for index in 0..<frames {
+      var index = 0
+      while index < frames {
         try ensureRunning(shouldStop, writer, feeder)
+        // Frames in a batch are drawn in parallel and appended in order. A frame that reads or writes
+        // the lockup latch is never batched (see `touchesLockupLatch`), so every frame equals the
+        // serial result. `parallelFrameDraw = false` forces one frame at a time.
+        var count = 1
+        if parallelFrameDraw {
+          // 1080p frames hold ~8 MB per scratch image; keep the batch smaller there to bound memory.
+          let sizeCap = size.width * size.height > 1_000_000 ? 3 : maxFrameBatch
+          let cap = max(1, min(sizeCap, ProcessInfo.processInfo.activeProcessorCount))
+          let limit = min(cap, frames - index)
+          if limit > 1, !touchesLockupLatch(video: video, spec: spec, t: Double(index) / Double(fps), frameStep: frameStep) {
+            while count < limit,
+                  !touchesLockupLatch(video: video, spec: spec, t: Double(index + count) / Double(fps), frameStep: frameStep) {
+              count += 1
+            }
+          }
+        }
         while !input.isReadyForMoreMediaData {
           try ensureRunning(shouldStop, writer, feeder)
           try await Task.sleep(nanoseconds: 2_000_000)
         }
         guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? ProductFailure.unavailable }
-        var buffer: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-        guard let pixels = buffer else { throw ProductFailure.unavailable }
-        CVPixelBufferLockBaseAddress(pixels, [])
-        let drawn: Bool = autoreleasepool {
-          guard let ctx = CGContext(
-            data: CVPixelBufferGetBaseAddress(pixels),
-            width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(pixels),
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-          else { return false }
-          ctx.interpolationQuality = interpolation
-          drawVideoFrame(ctx: ctx, t: Double(index) / Double(fps), spec: spec, video: video, frameStep: frameStep)
-          return true
+        var buffers: [CVPixelBuffer] = []
+        for _ in 0..<count {
+          var buffer: CVPixelBuffer?
+          CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+          guard let pixels = buffer else { throw ProductFailure.unavailable }
+          buffers.append(pixels)
         }
-        CVPixelBufferUnlockBaseAddress(pixels, [])
-        guard drawn else { throw ProductFailure.unavailable }
-        guard adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: fps)) else {
-          throw writer.error ?? ProductFailure.unavailable
+        let first = index
+        let drawSlot: (Int) -> Bool = { slot in
+          let pixels = buffers[slot]
+          CVPixelBufferLockBaseAddress(pixels, [])
+          defer { CVPixelBufferUnlockBaseAddress(pixels, []) }
+          return autoreleasepool {
+            guard let ctx = CGContext(
+              data: CVPixelBufferGetBaseAddress(pixels),
+              width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+              bytesPerRow: CVPixelBufferGetBytesPerRow(pixels),
+              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            else { return false }
+            ctx.interpolationQuality = interpolation
+            // Pool buffers are recycled; clear so uncovered pixels never carry an older frame.
+            ctx.clear(CGRect(origin: .zero, size: size))
+            drawVideoFrame(ctx: ctx, t: Double(first + slot) / Double(fps), spec: spec, video: video, frameStep: frameStep)
+            return true
+          }
         }
-        if index % 6 == 0 { emit(Double(index) / Double(frames)) }
+        var ok = [Bool](repeating: false, count: count)
+        if count == 1 {
+          ok[0] = drawSlot(0)
+        } else {
+          ok.withUnsafeMutableBufferPointer { flags in
+            let base = flags.baseAddress!
+            DispatchQueue.concurrentPerform(iterations: count) { slot in base[slot] = drawSlot(slot) }
+          }
+        }
+        for slot in 0..<count {
+          guard ok[slot] else { throw ProductFailure.unavailable }
+          while !input.isReadyForMoreMediaData {
+            try ensureRunning(shouldStop, writer, feeder)
+            try await Task.sleep(nanoseconds: 2_000_000)
+          }
+          let frame = first + slot
+          guard adaptor.append(buffers[slot], withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps)) else {
+            throw writer.error ?? ProductFailure.unavailable
+          }
+          if frame % 6 == 0 { emit(Double(frame) / Double(frames)) }
+        }
+        index += count
       }
       input.markAsFinished()
       // Wait for the music to be fully written before closing the file.

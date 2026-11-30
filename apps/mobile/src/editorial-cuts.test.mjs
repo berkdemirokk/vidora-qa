@@ -60,6 +60,7 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
   // at half the proxy), the opening dolly 1.25, a truck and two pulls added, the
   // hand dolly 1.15, and the photo fill keeps the closing off the opening picture.
   // Re-pinned (sample-products sprint): the end lockup's price line is 0.052 of the width (was 0.04; about half the name's size, never under 0.037 after the feed-shape factor) and fiyat keeps its price + struck old price on screen until 4.5 s (was 1.5 s). Proof by diffing old/new builds over every cut x shape x 2 names: only the price text's size/y (and fiyat's end times) change.
+  // Re-pinned for round A (docs/redesign/ROUND-A.md): the one-photo films' rhythm, joins, bigger product, pushes, look.parallax 0.5 and Quiet's leaks. Was 28f092e5.
   // Re-pinned deliberately: lockup flag + grade opt-ins + AI zoom rescale into 1.3 (the zoom path is rescaled, not clamped, with the drift grown to keep the %/s). Was 54dc3adc.
   // Re-pinned for LOOK V2, work package A (docs/look-v2/LOOK-V2.md): the hook (name plate on frame 0), the price
   // scene, the end card and the message ladder replace the title, the price line and the end lockup; no `lockup`,
@@ -107,7 +108,7 @@ test("signature cut: output unchanged by the cut refactor (hash taken before it)
   // re-blocked films (the frame kit as a photo card). Was 7593c15f.
   assert.equal(
     sha(cases),
-    "28f092e59d984b8fcd68f8c14b8344681cb53b765bffd0422b3817eaf3364cd9",
+    "f569b0b43ceee9f975661421044e1339b61a63830343dcb74844746926340de8",
   );
   assert.deepEqual(build({}, SIGNATURE), build());
 });

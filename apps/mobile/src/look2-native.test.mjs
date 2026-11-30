@@ -20,7 +20,7 @@ import { EDITORIAL_PHOTO, LAVENDER_CUTOUT, LAVENDER_LOOK, SAMPLE_PRODUCTS, sampl
 const CAPS = ["textTiming", "shapes", "shake", "palette", "fade", "photo3d"];
 const RATIOS = ["9:16", "4:5", "1:1"];
 /** stok films whose Retail hook flip (scene 1) the 3D shot takes in (owner's call, docs/photo3d); set from the build, see the December test. */
-const FLIP_LOST = ["canta 9:16", "ayakkabi 9:16", "ayakkabi 4:5", "krem 9:16", "krem 4:5", "krem 1:1", "kahve 9:16"]; // round 6: krem 4:5 and 1:1 now fit the shot (fitFrame)
+const FLIP_LOST = []; // round A: stok's photo beat comes on the second scene, so the 3D shot (which takes a run that starts at the photo beat) leaves the hook's flip alone; before: canta, ayakkabi, krem, kahve 9:16 and more
 /** A sample product as the editor passes it: one photo, so the cut plays its one-photo film. */
 const input = (p, over = {}) => ({
   ai: [null, null, null],
@@ -211,7 +211,7 @@ test("zones (5.4) with every capability: texts in the safe frame, the product cl
             const box = { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)), left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)) };
             if (!s.bleed) assert.ok(box.left >= -1e-3 && box.right <= 1 + 1e-3, `${tag} scene ${i} product cut by the frame ${box.left}..${box.right}`);
             // (a tall product may stand down to 0.86)
-            assert.ok(box.bottom <= (layout.box ? 0.96 : g.aspect < 0.8 ? 0.86 : 0.8) + 1e-3, `${tag} scene ${i} product down to ${box.bottom}`);
+            assert.ok(box.bottom <= (layout.box ? 0.96 : 0.86) + 1e-3, `${tag} scene ${i} product down to ${box.bottom}`);
             for (const b of texts) {
               if (b.t.end <= s.start + 1e-6 || b.t.start >= end - 1e-6 || (disc && carrier(spec, b.t) === disc)) continue;
               // (a text that fades out over the dissolve into the end card belongs to the scene before)

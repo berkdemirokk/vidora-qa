@@ -72,7 +72,7 @@ import {
   type Px,
   type RawBands,
 } from "./look.ts";
-import { REASONS_FILM, STAGE_FILMS, buildStageFilm, cutoutTrusted, poseScene, stageFilm, stageGeo, type Geo } from "./stage.ts";
+import { REASONS_FILM, STAGE_FILMS, buildStageFilm, cutoutTrusted, poseScene, stageFilm, stageGeo, stageLeaks, type Geo } from "./stage.ts";
 import { buildPhotoFilm } from "./photo-first.ts";
 import { KARUSEL_CUT } from "./cuts/karusel.ts";
 import { KAYDIRMA_CUT } from "./cuts/kaydirma.ts";
@@ -1976,7 +1976,9 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
     ...film,
     ...(stage3d ? { stage3d } : {}),
     lit: true,
-    leaks: [],
+    // Round A: the warm burn on Quiet's films, and a background that lags the punches (1.2.0 fields both).
+    leaks: stageLeaks(cutLook(cut.id).family, film.scenes, film.codes, duration),
+    parallax: 0.5,
     shadow: true,
     // Neutral: the grade is drawn over the grounds and would shift the product's own colours (3.2 rule 6).
     grade: { warmth: 0, saturation: 0, contrast: 0.04, fade: 0, blackPoint: 0, match: 0, sharpen: 0.7 },
@@ -2008,6 +2010,8 @@ function finishSpec(
     shadow: boolean;
     grade: ProductGrade;
     look: { grain: number; vignette: number };
+    /** look.parallax (default 0): the background zooms less than the product on a camera cut. */
+    parallax?: number;
   },
 ): ProductVideoSpec {
   // The photo scenes play as depth scenes: a dolly or a truck with parallax instead of a flat push.
@@ -2101,7 +2105,7 @@ function finishSpec(
       vignette: film.look.vignette,
       // A strong ground must not tint the product; a still end card needs a still backdrop.
       harmonize: 0.12,
-      parallax: 0,
+      parallax: film.parallax ?? 0,
       ...(light ? { reflectionStrength: light.reflectionStrength } : {}),
     },
     grade: film.grade,

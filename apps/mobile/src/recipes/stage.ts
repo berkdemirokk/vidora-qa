@@ -14,6 +14,7 @@ import type {
   ProductShape,
   ProductShot,
   ProductText,
+  SceneTransition,
 } from "../product-templates.ts";
 import { upperFor } from "../product-templates.ts";
 import { luminance } from "./build.ts";
@@ -57,6 +58,12 @@ import {
   type Px,
 } from "./look.ts";
 
+/** Round A: the stage hero may stand 0.56 H tall (look.ts scaleCap: 0.44), where the cut-out is sharp enough and the zone has room. */
+export const STAGE_HERO = 0.56;
+/** A detail scene keeps the scale the hero had before round A: the zoom headroom (detailZoom) is measured from it. */
+const DETAIL_SCALE = 0.44;
+/** Round A: the product's zone ends at 0.84 H in a stage film (ZONE.productBottom 0.78): no text stands there but the end card's. */
+const STAGE_FOOT = 0.84;
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const CUT = { kind: "cut", duration: 0 } as const;
@@ -70,8 +77,27 @@ const CUT = { kind: "cut", duration: 0 } as const;
 export type StageCode = "H" | "M" | "F" | "D" | "P" | "S" | "N" | "C" | "A" | "B" | "X" | "W";
 /** "glow": Quiet's light cover in December, the second light role with a soft light behind the product. */
 export type StageRole = GroundRole | "pool" | "split" | "glow";
-/** [code, ground role (null: the photo), start in seconds, named join (9.1)]. */
-export type StageRow = readonly [code: StageCode, role: StageRole | null, start: number, join?: "wipe" | "flash"];
+/**
+ * A named join into a scene (9.1), all of the 1.2.0 binary: wipe, flash, push, zoom, blur, and the whip with its
+ * direction (L: the picture travels left, the new scene enters from the right). Absent = a hard cut. "fade" (a
+ * dissolve) is the December build's and plays only into Quiet's end card (`fadeEnd`): between two poses of one
+ * product the renderer would show the product twice.
+ */
+export type StageJoin = "wipe" | "flash" | "push" | "zoom" | "blur" | "whipL" | "whipR" | "whipU" | "whipD";
+const JOINS: Record<StageJoin, SceneTransition> = {
+  wipe: { kind: "wipe", duration: 0.25 },
+  flash: { kind: "flash", duration: 0 },
+  push: { kind: "push", duration: 0.3 },
+  zoom: { kind: "zoom", duration: 0.25 },
+  blur: { kind: "blur", duration: 0.3 },
+  whipL: { kind: "whip", duration: 0.25, direction: "left" },
+  whipR: { kind: "whip", duration: 0.25, direction: "right" },
+  whipU: { kind: "whip", duration: 0.25, direction: "up" },
+  whipD: { kind: "whip", duration: 0.25, direction: "down" },
+};
+export const joinOf = (j: StageJoin | undefined): SceneTransition => (j ? { ...JOINS[j] } : { ...CUT });
+/** [code, ground role (null: the photo), start in seconds, named join into the scene (9.1)]. */
+export type StageRow = readonly [code: StageCode, role: StageRole | null, start: number, join?: StageJoin];
 export type StageFilm = {
   rows: readonly StageRow[];
   /** When the hero price lands (seconds). */
@@ -80,7 +106,33 @@ export type StageFilm = {
   chip?: number;
   /** The rows under a text cap of six (1.2.0), where they differ. */
   low?: readonly StageRow[];
+  /** The join into the end card (a cut's own `joinEnd` and Quiet's December dissolve come first). */
+  end?: StageJoin;
 };
+
+// MARK: Signatures (round A: rhythm, joins, poses, grounds)
+//
+// One signature per cut: its rhythm (scene length in seconds; one beat is 60 / bpm), its joins, its poses and its
+// grounds. No two cuts share their join set and none is all hard cuts (stage-films.test.mjs).
+//
+//  stok       Retail 150 bpm: 0.8-1.4 s hammer; zoom, flash and whip joins; dark-light slabs; price band at 2.0 s.
+//  fiyat      Retail 80 bpm: struck old price first, 1.1-1.5 s scenes; whips up and down; the photo late, between poses.
+//  kargo      Retail 60 bpm: a scene per beat (1.0 s); the delivery moves sideways: whip left and wipe; price at 3.5 s.
+//  doruk      Retail 80 bpm: the peak; flash into the photo and the price, two photo beats, strobe poses A B at the end.
+//  neden      Retail 100 bpm: 0.9-1.8 s scenes; push, zoom and whip right; its reasons film pushes and whips up and down.
+//  vitrin     Retail 100 bpm: the showcase; wipe, blur and a whip down; fewer, longer scenes (0.9-1.8 s), one pass.
+//  signature  Quiet 120 bpm: the slow cut (1.0-2.5 s); blur and push only; pool hook, pass, photo, price, detail, turn.
+//  sakin-luks Quiet 100 bpm: the calmest: holds of 1.8 and 2.4 s, blur and wipe, a turn at the end, a leak on the price.
+//  detay      Quiet 120 bpm: detail first; zoom into the detail, blur out, wipe; the photo between two details.
+//  kutu       Quiet 120 bpm: the product rises from the foot; push and wipe; price on dark, closing run poses.
+//  lookbook   Quiet 96 bpm: pages; wipe, blur and one push; the photo on the second beat, price on dark, a turn.
+//  ritim      Social 120 bpm: a beat per scene (1.0 s); flash on the match cut, whip left and right, zoom into the detail.
+//  pop        Social 120 bpm: a pop-in on every scene; flash, whip up, zoom; the price late (5.0 s) after a run pose.
+//  renk       Social 120 bpm: three colour flips in 2.25 s (0.75 s each, flash), then photo, detail, price by wipe.
+//  karusel    Social 84 bpm: slow carousel beats (1.07 s); push, whip left, wipe; slides across a pass pose.
+//  yorum      Social 75 bpm: blur into the match, whip right into the split, push into a long price (2.8 s).
+//  kaydirma   Social 100 bpm: the swipe: every join pulls left (whip left, wipe); split ground, then the price.
+//  kanit      Social 96 bpm: the proof; zoom, wipe, flash; detail on the second beat, run poses around the price.
 
 // One film per line, like the shot lists. No two films of a family share their blocking: where the
 // real photo comes (F), where the camera goes close (D), whether the product passes (S), turns (N) or
@@ -89,31 +141,32 @@ export type StageFilm = {
 // prettier-ignore
 export const STAGE_FILMS: Readonly<Record<string, StageFilm>> = {
   // Retail: Anton capitals, tag price, a run before the stack end card.
-  stok: { price: 3.6, rows: [["H", "dark", 0], ["F", null, 2.4], ["P", "darkest", 3.2], ["D", "light", 5.6], ["C", "light2", 6.4], ["C", "darkest", 6.8]] },
+  stok: { price: 3.0, end: "zoom", rows: [["H", "dark", 0], ["F", null, 1.2, "zoom"], ["P", "darkest", 2.0, "flash"], ["C", "light", 3.4, "whipL"], ["D", "light2", 4.2, "zoom"], ["C", "darkest", 5.2, "flash"], ["C", "light2", 6.2, "whipR"]] },
   fiyat: {
     price: 0.75,
-    rows: [["P", "darkest", 0], ["F", null, 3.0], ["S", "dark", 3.75], ["D", "light", 6.0], ["C", "light2", 6.75], ["C", "darkest", 7.5]],
+    end: "whipD",
+    rows: [["P", "darkest", 0], ["S", "dark", 1.5, "whipU"], ["C", "light", 2.625, "whipD"], ["D", "light2", 3.75, "wipe"], ["F", null, 5.25, "flash"], ["C", "darkest", 6.375, "whipU"]],
     // Six texts (1.2.0): no place for a chip beside the old price, so the price stays up and the scenes under it are poses.
-    low: [["P", "darkest", 0], ["C", "light", 3.0], ["S", "dark", 3.75], ["C", "light2", 6.0], ["C", "light", 6.75], ["C", "darkest", 7.5]],
+    low: [["P", "darkest", 0], ["S", "dark", 1.5, "whipU"], ["C", "light", 2.625, "whipD"], ["C", "light2", 3.75, "wipe"], ["C", "light", 5.25, "flash"], ["C", "darkest", 6.375, "whipU"]],
   },
-  kargo: { price: 4.5, rows: [["H", "dark", 0], ["F", null, 3.0], ["P", "darkest", 4.0, "wipe"], ["C", "light", 6.5], ["D", "light2", 7.5], ["C", "darkest", 8.0]] },
-  doruk: { price: 4.5, rows: [["H", "dark", 0], ["F", null, 3.0], ["P", "darkest", 3.75], ["D", "light", 6.0], ["S", "light2", 7.5], ["A", "darkest", 8.625], ["B", "light", 9.375]] },
-  neden: { price: 4.2, rows: [["H", "dark", 0], ["F", null, 2.4], ["P", "darkest", 3.6], ["S", "light", 6.6], ["D", "light2", 7.8], ["C", "darkest", 8.4], ["C", "light", 9.0]] },
-  vitrin: { price: 3.6, rows: [["H", "dark", 0], ["F", null, 2.4], ["P", "darkest", 3.0], ["D", "light", 5.4], ["S", "light2", 6.3], ["C", "darkest", 6.9], ["C", "light", 7.2]] },
+  kargo: { price: 3.5, end: "whipL", rows: [["H", "dark", 0], ["F", null, 2.0, "whipL"], ["P", "darkest", 3.0, "wipe"], ["C", "light", 4.5, "wipe"], ["D", "light2", 5.5, "zoom"], ["S", "light", 6.5, "whipL"], ["C", "darkest", 7.5, "wipe"]] },
+  doruk: { price: 4.125, rows: [["H", "dark", 0], ["F", null, 1.5, "flash"], ["P", "darkest", 2.625, "flash"], ["S", "dark", 3.75, "zoom"], ["D", "light2", 5.25, "zoom"], ["F", null, 6.375, "whipR"], ["S", "light", 7.5, "flash"], ["A", "darkest", 8.625], ["B", "light", 9.375, "flash"]] },
+  neden: { price: 4.2, end: "whipR", rows: [["H", "dark", 0], ["F", null, 1.2, "push"], ["S", "light", 2.1, "zoom"], ["P", "darkest", 3.6, "whipR"], ["C", "light", 5.4, "push"], ["D", "light2", 6.3, "zoom"], ["C", "darkest", 7.5, "whipR"], ["C", "light", 8.4, "push"]] },
+  vitrin: { price: 3.3, end: "blur", rows: [["H", "dark", 0], ["F", null, 1.5, "blur"], ["P", "darkest", 2.7, "wipe"], ["D", "light", 4.5, "blur"], ["S", "light2", 5.7, "whipD"], ["C", "darkest", 6.6, "wipe"]] },
   // Quiet: serif, slot price, few cuts, the price under the product on the end card.
-  signature: { price: 5.5, rows: [["H", "pool", 0], ["S", "darkest", 2.5], ["F", null, 3.75], ["P", "dark", 4.5], ["D", "tone", 8.0]] },
-  "sakin-luks": { price: 5.4, rows: [["H", "pool", 0], ["S", "darkest", 2.4], ["P", "dark", 4.2], ["F", null, 7.2], ["N", "tone", 8.1]] },
-  detay: { price: 4.0, chip: 6.5, rows: [["H", "pool", 0], ["D", "light", 2.0], ["P", "dark", 3.0], ["F", null, 6.5], ["D", "darkest", 7.5], ["N", "light", 9.0]] },
-  kutu: { price: 4.5, rows: [["H", "pool", 0], ["D", "darkest", 2.0], ["P", "dark", 3.0], ["F", null, 6.0], ["S", "tone", 7.0]] },
-  lookbook: { price: 3.75, rows: [["H", "pool", 0], ["F", null, 1.875], ["P", "dark", 2.8125], ["D", "tone", 5.625], ["N", "darkest", 6.5625]] },
+  signature: { price: 4.5, rows: [["H", "pool", 0], ["S", "darkest", 1.75, "blur"], ["F", null, 3.0, "push"], ["P", "dark", 4.0, "blur"], ["D", "tone", 6.5, "push"], ["N", "light", 8.0, "blur"], ["S", "darkest", 9.0, "push"]] },
+  "sakin-luks": { price: 4.5, rows: [["H", "pool", 0], ["S", "darkest", 2.1, "blur"], ["P", "dark", 3.9], ["F", null, 6.3, "wipe"], ["C", "darkest", 7.5, "blur"], ["N", "tone", 9.0]] },
+  detay: { price: 4.0, chip: 5.25, rows: [["H", "pool", 0], ["D", "light", 1.5, "zoom"], ["P", "dark", 3.0, "blur"], ["F", null, 5.25, "wipe"], ["D", "darkest", 6.0, "zoom"], ["N", "light", 7.25, "push"], ["C", "tone", 8.5, "blur"], ["S", "darkest", 9.5, "wipe"]] },
+  kutu: { price: 3.5, rows: [["H", "pool", 0], ["D", "darkest", 2.0, "push"], ["P", "dark", 3.25, "wipe"], ["F", null, 5.0, "push"], ["S", "darkest", 6.0, "wipe"], ["C", "tone", 7.25, "push"]] },
+  lookbook: { price: 3.125, rows: [["H", "pool", 0], ["F", null, 1.25, "wipe"], ["P", "dark", 2.8125, "blur"], ["D", "tone", 4.6875, "wipe"], ["N", "darkest", 5.9375, "push"]] },
   // Social: stickers, the numeral late, a punch on every beat, row end card.
-  ritim: { price: 6.5, chip: 3.0, rows: [["H", "light", 0], ["M", "accent", 1.5], ["F", null, 3.0], ["D", "light2", 4.0], ["X", "split", 5.0], ["P", "darkest", 6.0, "flash"]] },
-  pop: { price: 5.0, chip: 2.5, rows: [["H", "light", 0], ["M", "accent", 1.5], ["F", null, 2.5], ["D", "light2", 3.5], ["P", "darkest", 4.5]] },
-  renk: { price: 5.5, chip: 3.0, rows: [["H", "split", 0], ["M", "accent", 1.5], ["M", "light2", 2.0], ["M", "light", 2.5], ["F", null, 3.0], ["D", "light2", 4.0], ["P", "darkest", 5.0]] },
-  karusel: { price: 5.0, chip: 1.429, rows: [["H", "light", 0], ["S", "accent", 1.429], ["F", null, 2.857], ["D", "light2", 3.571], ["P", "darkest", 4.643]] },
-  yorum: { price: 6.0, chip: 3.2, rows: [["H", "light", 0], ["M", "light2", 1.6], ["F", null, 3.2], ["X", "split", 4.0], ["D", "light", 4.8], ["P", "darkest", 5.6]] },
-  kaydirma: { price: 5.4, chip: 3.0, rows: [["H", "accent", 0], ["M", "light", 1.8], ["F", null, 3.0], ["X", "split", 3.6], ["P", "darkest", 4.8]] },
-  kanit: { price: 5.625, chip: 1.875, rows: [["H", "light", 0], ["F", null, 1.875], ["D", "light2", 3.125], ["C", "accent", 3.75], ["P", "darkest", 5.0]] },
+  ritim: { price: 6.5, chip: 2.0, rows: [["H", "light", 0], ["M", "accent", 1.0, "flash"], ["F", null, 2.0, "whipL"], ["D", "light2", 3.0, "zoom"], ["X", "split", 4.0, "flash"], ["C", "accent", 5.0, "whipU"], ["P", "darkest", 6.0, "flash"], ["C", "dark", 7.5, "zoom"]] },
+  pop: { price: 5.5, chip: 2.0, rows: [["H", "light", 0], ["M", "accent", 1.0, "flash"], ["F", null, 2.0, "whipU"], ["D", "light2", 3.0, "zoom"], ["C", "accent", 4.0, "flash"], ["P", "darkest", 5.0, "whipU"]] },
+  renk: { price: 5.5, chip: 3.25, end: "wipe", rows: [["H", "split", 0], ["M", "accent", 1.0, "flash"], ["M", "light2", 1.75, "flash"], ["M", "light", 2.5, "flash"], ["F", null, 3.25, "whipD"], ["D", "light2", 4.0, "zoom"], ["P", "darkest", 5.0, "wipe"], ["C", "dark", 6.5, "whipD"]] },
+  karusel: { price: 5.0, chip: 1.071, rows: [["H", "light", 0], ["S", "accent", 1.071, "whipL"], ["F", null, 2.143, "push"], ["D", "light2", 2.857, "zoom"], ["C", "darkest", 3.929, "whipL"], ["P", "darkest", 4.643, "wipe"], ["C", "dark", 6.071, "push"]] },
+  yorum: { price: 6.0, chip: 2.0, rows: [["H", "light", 0], ["M", "light2", 1.2, "blur"], ["F", null, 2.0, "whipR"], ["X", "split", 2.8, "whipR"], ["D", "light", 4.0, "zoom"], ["P", "darkest", 5.6, "push"]] },
+  kaydirma: { price: 5.4, chip: 1.8, rows: [["H", "accent", 0], ["M", "light", 0.9, "wipe"], ["F", null, 1.8, "whipL"], ["X", "split", 2.7, "whipL"], ["D", "light2", 3.6, "whipL"], ["P", "darkest", 4.8, "whipL"], ["C", "dark", 6.3, "wipe"]] },
+  kanit: { price: 5.3125, chip: 1.25, rows: [["H", "light", 0], ["F", null, 1.25, "zoom"], ["D", "light2", 2.1875, "wipe"], ["C", "accent", 3.4375, "flash"], ["P", "darkest", 4.6875, "wipe"], ["C", "darkest", 6.25, "zoom"]] },
 };
 
 /**
@@ -121,7 +174,7 @@ export const STAGE_FILMS: Readonly<Record<string, StageFilm>> = {
  * reason on alternating dark grounds. Next native build only: the six texts of 1.2.0 have no place for them.
  */
 // prettier-ignore
-export const REASONS_FILM: StageFilm = { price: 2.4, rows: [["H", "darkest", 0], ["P", "dark", 1.8], ["W", "darkest", 4.2], ["W", "dark", 6.0], ["W", "darkest", 7.8]] };
+export const REASONS_FILM: StageFilm = { price: 2.4, rows: [["H", "darkest", 0], ["P", "dark", 1.8, "push"], ["W", "darkest", 4.2, "whipU"], ["W", "dark", 6.0, "whipD"], ["W", "darkest", 7.8, "whipU"]] };
 /** The film `cutId` plays: neden's reasons film with three lines on the next build, else its row of STAGE_FILMS. */
 export const stageFilm = (cutId: string, lines: readonly string[] | undefined, s4: boolean): StageFilm =>
   cutId === "neden" && s4 && (lines?.length ?? 0) >= 3 ? REASONS_FILM : (STAGE_FILMS[cutId] ?? STAGE_FILMS.signature);
@@ -130,11 +183,11 @@ export const stageFilm = (cutId: string, lines: readonly string[] | undefined, s
 
 /**
  * A hard step in scale on each of `times` (scene seconds), as camera cuts onto the product's
- * centre: 3.5 % over, back in 4 frames. The steps climb 1.05, 1.09, 1.12. `soft`: Quiet's single
+ * centre: 3.5 % over, back in 4 frames. The steps climb 1.08, 1.15, 1.22. `soft`: Quiet's single
  * step, no overshoot.
  */
 export function punches(times: readonly number[], soft = false): ProductShot[] {
-  const steps = [1.05, 1.09, 1.12];
+  const steps = [1.08, 1.15, 1.22];
   const shot = (t: number, zoom: number): ProductShot => ({ t: r4(t), zoom: r4(zoom), focusX: 0, focusY: 0 });
   return times
     .slice(0, steps.length)
@@ -261,7 +314,7 @@ function flips(hits: readonly number[], from: number): { poses: Pose[]; rot: num
   const poses: Pose[] = [];
   for (const t of hits) {
     poses.push({ t, rot });
-    rot = rot < 0 ? 3 : -3;
+    rot = rot < 0 ? 5 : -5;
     poses.push({ t: t + 0.133, rot, ease: "back" });
   }
   return { poses, rot };
@@ -289,12 +342,36 @@ type Want = {
 };
 
 /** The four moves of 9.2 as poses per scene code (10.4, 7.2). */
+/**
+ * Round A: the slow continuous push. Every pose's scale ramps from (1 - amount) of its rest size up to it over
+ * the scene (linear between the keys of a hit, ease inOut on a scene that is one move), so no cut-out scene stands
+ * still. Family: Retail 10 %, Quiet 8 %, Social 12 %. The fit of `place` still holds the largest pose inside the caps.
+ */
+const PUSH = { retail: 0.1, quiet: 0.08, social: 0.12 } as const;
+function pushed(shape: Shape, w: Want): Shape {
+  if (w.code === "W" || w.len < 0.5) return shape;
+  const a = PUSH[w.fam];
+  const last = shape.poses.length - 1;
+  return {
+    ...shape,
+    poses: shape.poses.map((p, i) => ({
+      ...p,
+      r: r4((p.r ?? 1) * (1 - a * (1 - Math.min(1, p.t / w.len)))),
+      ...(p.ease === undefined && i === last && last <= 2 ? { ease: "inOut" as const } : {}),
+    })),
+  };
+}
 function shapeOf(w: Want): Shape {
-  const shape = shapeOf0(w);
+  const shape = pushed(shapeOf1(w), w);
   // The mirror image: x about the middle, tilt and turn reversed.
   return w.mirror && (w.code === "P" || w.code === "S" || w.code === "N")
     ? { ...shape, poses: shape.poses.map((p) => ({ ...p, ...(p.x !== undefined ? { x: 1 - p.x } : {}), ...(p.rot !== undefined ? { rot: -p.rot } : {}), ...(p.yaw !== undefined ? { yaw: -p.yaw } : {}) })) }
     : shape;
+}
+/** The poses of `shapeOf0` with the product big (0.9 W cap, the zone decides): the hook, the price, the pass, the turn. */
+function shapeOf1(w: Want): Shape {
+  const shape = shapeOf0(w);
+  return w.code === "H" || w.code === "P" || w.code === "N" || w.code === "X" ? { big: true, ...shape } : shape;
 }
 function shapeOf0(w: Want): Shape {
   const { code, fam, cutId, len } = w;
@@ -306,7 +383,7 @@ function shapeOf0(w: Want): Shape {
         return { poses: [{ t: 0, dy: 0.14, r: 0.92 / 1.03, off: true }, { t: mid(0.5), r: 1 / 1.03, ease: "back" }, { t: len, r: 1 }] };
       if (fam === "quiet" && cutId !== "detay")
         return {
-          poses: [{ t: 0, r: 0.96, yaw: cutId === "sakin-luks" ? -10 : -14 }, { t: len, r: 1, yaw: 0 }],
+          poses: [{ t: 0, r: 0.96, yaw: cutId === "sakin-luks" ? -16 : -22 }, { t: len, r: 1, yaw: 0 }],
           // sakin-luks: the widest margins.
           ...(cutId === "sakin-luks" ? { max: 0.4 } : {}),
         };
@@ -321,19 +398,19 @@ function shapeOf0(w: Want): Shape {
       }
       return {
         poses: [
-          { t: 0, x: cutId === "kargo" ? 0.62 : 0.5, r: 0.97 / 1.03, rot: -3 },
-          { t: mid(0.45), r: 1 / 1.03, rot: -1.5, ease: "out" },
-          { t: len, r: 1, rot: 1.5 },
+          { t: 0, x: cutId === "kargo" ? 0.62 : 0.5, r: 0.97 / 1.03, rot: -5 },
+          { t: mid(0.45), r: 1 / 1.03, rot: -2, ease: "out" },
+          { t: len, r: 1, rot: 3 },
         ],
       };
     }
     case "P": {
       if (fam === "retail")
         return w.first
-          ? { poses: [{ t: 0, r: 0.97, rot: 5 }, { t: mid(0.45), rot: 3, ease: "out" }, { t: len, x: 0.53, rot: 1 }] }
+          ? { poses: [{ t: 0, r: 0.97, rot: 8 }, { t: mid(0.45), rot: 4, ease: "out" }, { t: len, x: 0.55, rot: 1 }] }
           : // It arrives from below while the old price is read.
-            { poses: [{ t: 0, dy: 0.27, rot: 12, off: true, keep: true }, { t: mid(0.47), rot: 5, ease: "out" }, { t: len, x: 0.53, rot: 1 }] };
-      if (fam === "quiet") return { poses: [{ t: 0, yaw: -8 }, { t: len, r: 1 / 1.12, yaw: 4, ease: "out" }] };
+            { poses: [{ t: 0, dy: 0.27, rot: 14, off: true, keep: true }, { t: mid(0.47), rot: 7, ease: "out" }, { t: len, x: 0.55, rot: 1 }] };
+      if (fam === "quiet") return { poses: [{ t: 0, yaw: -12 }, { t: len, r: 1 / 1.12, yaw: 6, ease: "out" }] };
       const poses: Pose[] = [{ t: 0, r: cutId === "pop" ? 0.5 : 0.6, rot: -4 }, { t: mid(0.33, 3), rot: -4, ease: "back" }];
       // A hop when the numeral lands.
       const hop = w.landing;
@@ -341,16 +418,17 @@ function shapeOf0(w: Want): Shape {
       return { poses: [...poses, { t: len, rot: -1 }] };
     }
     case "S": {
-      const d = w.bleed ? Math.min(0.12, 0.12 * len) : fam === "quiet" ? 0.04 : 0.06;
+      const d = w.bleed ? Math.min(0.12, 0.12 * len) : fam === "quiet" ? 0.07 : 0.1;
       const bleed = w.bleed ? { bleed: true } : {};
       return fam === "quiet"
-        ? { big: true, ...bleed, poses: [{ t: 0, x: 0.5 - d, yaw: 6 }, { t: len, x: 0.5 + d, yaw: -2 }] }
-        : { big: true, ...bleed, poses: [{ t: 0, x: 0.5 - d, rot: 6 }, { t: len, x: 0.5 + d, rot: 3 }] };
+        ? { big: true, ...bleed, poses: [{ t: 0, x: 0.5 - d, yaw: 10 }, { t: len, x: 0.5 + d, yaw: -4 }] }
+        : { big: true, ...bleed, poses: [{ t: 0, x: 0.5 - d, rot: 9 }, { t: len, x: 0.5 + d, rot: 3 }] };
     }
     case "N":
-      return { poses: [{ t: 0, r: 1 / 1.03, yaw: -16 }, { t: len, yaw: 10 }] };
+      return { poses: [{ t: 0, r: 1 / 1.03, yaw: -26 }, { t: len, yaw: 18 }] };
     case "D":
-      return { poses: [{ t: 0, r: 1 / 1.04 }, { t: len }] };
+      // (not big: the camera goes closer, scale x zoom stays under 1.2 px per source pixel)
+      return { max: DETAIL_SCALE, poses: [{ t: 0, r: 1 / 1.04 }, { t: len }] };
     case "W": {
       // A reason: the settle, tilting the other way each time.
       const d = w.pose % 2 ? -1 : 1;
@@ -368,10 +446,10 @@ function shapeOf0(w: Want): Shape {
       // C, A, B: the run poses.
       // (each also trucks and grows a little: a product that stands is not tilted, and must still move)
       return w.pose === 0
-        ? { big: true, poses: [{ t: 0, x: 0.43, r: 0.96, rot: -8 }, { t: len, x: 0.45, rot: -5 }] }
+        ? { big: true, poses: [{ t: 0, x: 0.4, r: 0.96, rot: -10 }, { t: len, x: 0.47, rot: -4 }] }
         : w.pose === 1
-          ? { poses: [{ t: 0, r: 0.85 }, { t: len, r: 0.9, ease: "out" }] }
-          : { poses: [{ t: 0, x: 0.57, r: 0.91, rot: 8 }, { t: len, x: 0.55, r: 0.95, rot: 5 }] };
+          ? { big: true, poses: [{ t: 0, r: 0.82 }, { t: len, r: 0.9, ease: "out" }] }
+          : { big: true, poses: [{ t: 0, x: 0.6, r: 0.91, rot: 10 }, { t: len, x: 0.53, r: 0.95, rot: 5 }] };
   }
 }
 
@@ -432,7 +510,7 @@ export function cutoutTrusted(cutout: (Px & { fill?: number }) | null | undefine
 
 /** The cut-out's geometry for `at`, or null when it is too small for the stage (10.2: the frame kit). */
 export function stageGeo(at: Pick<StageAt, "cutoutSize" | "frame">): Geo | null {
-  const hero = scaleCap(at.cutoutSize, at.frame);
+  const hero = scaleCap(at.cutoutSize, at.frame, 0.84, STAGE_HERO);
   if (hero < 0.26) return null;
   return {
     frame: at.frame,
@@ -445,7 +523,7 @@ export function stageGeo(at: Pick<StageAt, "cutoutSize" | "frame">): Geo | null 
   };
 }
 
-type Raw = { code: StageCode; role: StageRole | null; start: number; join?: "wipe" | "flash" };
+type Raw = { code: StageCode; role: StageRole | null; start: number; join?: StageJoin };
 type Row = Raw & { end: number; /** December: Retail's palette flip, the hook's second half on the dark role. */ flip?: boolean };
 
 /**
@@ -504,7 +582,7 @@ export function poseScene(
   at: { start: number; end: number; image: string; ground: string; pose: number },
 ): ProductScene {
   const len = at.end - at.start;
-  const zone = { top: Y(c, 0.24), bottom: Y(c, ZONE.productBottom) };
+  const zone = { top: Y(c, 0.24), bottom: Y(c, c.layout.box ? ZONE.productBottom : STAGE_FOOT) };
   const want: Want = { code: len >= 1.3 ? "N" : "C", fam: c.look.family, cutId: "", len, pose: at.pose % 3, hits: [], landing: -1, first: false };
   return { start: at.start, image: at.image, mode: "cutout", keys: place(g, shapeOf(want), zone, 1), transition: { ...CUT }, background: flatGround(at.ground) };
 }
@@ -608,7 +686,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
     tall = layout.tall;
   const hasPrice = !!c.price;
   const zF = photoZoom(at.photoSize, at.frame);
-  const zD = detailZoom(g.hero, at.cutoutSize, at.frame);
+  const zD = detailZoom(Math.min(g.hero, DETAIL_SCALE), at.cutoutSize, at.frame);
   const film = stageFilm(at.cutId, at.lines, c.s4);
   const reasons = film === REASONS_FILM;
   // The photo plays only where it may push in a little and still be sharp; a detail needs 1.25.
@@ -689,7 +767,8 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
   let hookPanel: string | undefined;
   let lastKey: ProductKey | null = null;
   let run = 0;
-  const free = { top: Y(c, 0.24), bottom: Y(c, ZONE.productBottom) };
+  let photos = 0;
+  const free = { top: Y(c, 0.24), bottom: Y(c, c.layout.box ? ZONE.productBottom : STAGE_FOOT) };
   // A tall product (a bottle, a bag of coffee) is narrow: it gets 0.38 H where the type leaves less, and may
   // stand down to 0.86 (its base may enter the platform's zone; a text may not).
   // A slim one (a bottle, aspect under 0.6) owns its zone: the type band ends at 0.40, the product gets 0.50 H down to 0.88.
@@ -815,7 +894,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       const r = reasonTexts(c, n + 1, lines[n], row.start, row.end, main, reasonsBeside(c, lines));
       device.push(r.numeral, r.reason);
       hold(r.numeral, r.reason);
-      reasonZone = { top: r.bottom + GAP.name * tall, bottom: Y(c, ZONE.productBottom) };
+      reasonZone = { top: r.bottom + GAP.name * tall, bottom: Y(c, c.layout.box ? ZONE.productBottom : STAGE_FOOT) };
     }
     // A seller line in each detail scene, as a plate in the lower third (12, F2).
     if (row.code === "D" && c.s4 && !reasons && at.lines?.[captions.length])
@@ -830,9 +909,17 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
 
     if (row.code === "F" || !bg) {
       // The one real-photo beat: a slow slide across the picture, no closer than it stays sharp.
-      const z0 = Math.max(1, r4(zF / 1.05));
-      const k = (t: number, x: number, scale: number): ProductKey => ({ t: r4(t), x, y: 0.5, scale, rotation: 0, opacity: 1, yaw: 0, ease: "linear" });
-      scenes.push({ start: row.start, image: at.photo, mode: "photo", keys: [k(0, 0.42, z0), k(len, 0.58, r4(Math.max(z0, zF)))], transition: { ...CUT } });
+      // Round A: a push of up to 18 % with a pan across and a little up, the pan's side alternating per photo beat.
+      const z0 = Math.max(1, r4(zF / 1.18));
+      const side = (photos++ + (c.look.mirror ? 1 : 0)) % 2 ? -1 : 1;
+      const k = (t: number, x: number, y: number, scale: number, ease: Ease): ProductKey => ({ t: r4(t), x, y, scale, rotation: 0, opacity: 1, yaw: 0, ease });
+      scenes.push({
+        start: row.start,
+        image: at.photo,
+        mode: "photo",
+        keys: [k(0, 0.5 - 0.09 * side, 0.54, z0, "linear"), k(len, 0.5 + 0.09 * side, 0.46, r4(Math.max(z0, zF)), "inOut")],
+        transition: i > 0 ? joinOf(row.join) : { ...CUT },
+      });
       codes.push(row.code);
       grounds.push(null);
       prevMain = undefined;
@@ -894,7 +981,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
     // December (16, S6): a pass wider than the frame bleeds. (No dissolve between two scenes: the renderer
     // dissolves the scene layer only, so two poses showed the product twice and the type cut in on the old
     // ground. Only the end card, which starts on the last pose, is joined by one.)
-    const bleeds = row.code === "S" && !!l2?.fade && productBox(keys[0], g).w > 0.94;
+    const bleeds = row.code === "S" && !!l2?.fade && keys.some((k) => productBox(k, g).w > 0.94);
     if (at.cutId === "pop" && row.code !== "H" && row.code !== "P" && len > 0.6) {
       // pop: every scene opens with a pop-in.
       const first = keys[0];
@@ -902,7 +989,7 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
     }
     if (row.code === "D") {
       // The detail: a camera cut onto a part of the product, a step closer at the half.
-      let z = Math.min(1.6, zD);
+      let z = Math.min(1.9, zD);
       const second = scenes.some((s) => s.mode === "cutout" && (s.shots?.[0]?.zoom ?? 1) > 1.2);
       const want = second ? { focusX: 0.25, focusY: 0.15 } : { focusX: -0.22, focusY: -0.18 };
       // The whole product stays in the frame (97 %: a crop of 70 % read as an accident, cut by the frame's edge): the focus moves back to its centre, then the camera
@@ -918,19 +1005,20 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
         };
         return part(ref.x + want.focusX * f * box.w, box.left, box.right) * part(ref.y + want.focusY * f * box.h, box.top, box.bottom);
       };
-      const top2 = () => Math.min(1.06 * z, zD, 2.5);
+      const top2 = () => Math.min(1.16 * z, zD, 2.5);
       let f = 1;
       while (f > 0.05 && seen(top2(), f) < 0.97) f = r4(f - 0.1);
       while (z > 1.25 && seen(top2(), f) < 0.97) z = r4(z - 0.05);
       const focus = { focusX: r4(want.focusX * f), focusY: r4(want.focusY * f) };
-      shots = [{ t: 0, zoom: r4(z), ...focus }, { t: r4(len / 2), zoom: r4(top2()), ...focus }];
+      // Round A: three steps in, a beat each, instead of one at the half.
+      shots = [{ t: 0, zoom: r4(z), ...focus }, ...(len >= 0.9 ? [{ t: r4(len / 3), zoom: r4(Math.min(1.08 * z, top2())), ...focus }] : []), { t: r4(len * (len >= 0.9 ? 0.62 : 0.5)), zoom: r4(top2()), ...focus }];
     }
     scenes.push({
       start: row.start,
       image: at.cutout,
       mode: "cutout",
       keys,
-      transition: i > 0 && row.join ? { kind: row.join, duration: row.join === "wipe" ? 0.25 : 0 } : { ...CUT },
+      transition: i > 0 ? joinOf(row.join) : { ...CUT },
       background: bg,
       ...(shots.length ? { shots } : {}),
       ...(bleeds ? { bleed: true } : {}),
@@ -981,8 +1069,8 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
   const lastScene = scenes.at(-1);
   const fadeEnd =
     !at.joinEnd && !!l2?.fade && !!l2.timing && fam === "quiet" && !!lastKey && !lastScene?.bleed && (lastScene?.shots ?? []).every((x) => Math.abs(x.zoom - 1) < 1e-6);
-  scenes.push(
-    endCardScene({
+  const endJoin = !at.joinEnd && !fadeEnd ? film.end : undefined;
+  const card0 = endCardScene({
       start: e0,
       image: at.cutout,
       ground: endGround,
@@ -994,8 +1082,9 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       cap: card.box.fill ? scaleCap(at.cutoutSize, at.frame, card.box.wide ?? 0.42, 0.7) : g.hero,
       aspect: g.aspect,
       frame: at.frame.width / at.frame.height,
-    }),
-  );
+    });
+  // The cut's own join into the card (STAGE_FILMS `end`): the card starts on the last pose, so the whole frame travels.
+  scenes.push(endJoin ? { ...card0, transition: joinOf(endJoin) } : card0);
   codes.push("E");
   sweeps.push({ start: r4(e0 + 0.3), duration: 0.7 });
   if (card.price) for (const shape of card.shapes ?? []) shapes.push({ shape, of: card.price });
@@ -1050,4 +1139,15 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       chipFirst: !at.oldFirst && chips.length > 0 && wordless > 0.1 * at.duration,
     } satisfies LadderParts,
   };
+}
+
+/**
+ * Round A: the warm film-burn (leaks, 1.2.0: the default tint, no colour wash) on Quiet's films, over the finished frame:
+ * one at the price scene, one at the scene of the last turn or pass before the card. 0.6 s each at 0.3, so type stays readable.
+ */
+export function stageLeaks(fam: LookContext["look"]["family"], scenes: readonly ProductScene[], codes: readonly string[] | undefined, duration: number) {
+  if (fam !== "quiet" || !codes) return [];
+  const at = (code: string, from: number) => codes.findIndex((x, i) => i >= from && x === code);
+  const picks = [at("P", 1), codes.length - 2].filter((i, j, a) => i > 0 && a.indexOf(i) === j);
+  return picks.map((i) => ({ start: scenes[i].start, end: r4(Math.min(duration, scenes[i].start + 0.6)), strength: 0.3 }));
 }

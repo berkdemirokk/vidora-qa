@@ -41,10 +41,12 @@ for (const [label, ai] of AI_SETS)
         assert.equal(built.duration, 11.25);
         assert.ok(built.scenes.length <= 10);
         assert.ok(new Set(built.scenes.map((s) => s.image)).size <= 16);
+        // (kutu's one-photo film has its named joins, round A: the shot-list scenes below are all hard cuts)
+        const one = onePhoto({ ...BASE, ai, photos: photos(n), ratio }, KUTU_CUT);
         for (const s of built.scenes) {
           const q = s.start / (30 / KUTU_CUT.bpm);
           assert.ok(Math.abs(q - Math.round(q)) < 1e-6, `${s.start} off grid`);
-          assert.deepEqual(s.transition, { kind: "cut", duration: 0 });
+          if (!one) assert.deepEqual(s.transition, { kind: "cut", duration: 0 });
         }
         // One or two sources: kutu's one-photo film (the frame kit: BASE has no cut-out).
         const input = { ...BASE, ai, photos: photos(n), ratio };

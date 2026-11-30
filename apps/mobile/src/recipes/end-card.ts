@@ -478,7 +478,7 @@ export function endCardScene(at: {
 }): ProductScene {
   const h = at.box.bottom - at.box.top;
   const width = at.box.wide && at.aspect && at.frame ? (at.box.wide * at.frame) / at.aspect : 9;
-  const scale = r4(Math.min(at.box.fill ? h : 0.42, h, at.cap ?? 1, width));
+  const scale = r4(Math.min(at.box.fill ? h : 0.5, h, at.cap ?? 1, width));
   const y = r4((at.box.top + at.box.bottom) / 2);
   const hold = at.join === "fade" && at.from ? 0.27 : 0;
   // Drift: it settles at 0.88 of its box size and ends at the full size, so the last two sampled frames differ.
