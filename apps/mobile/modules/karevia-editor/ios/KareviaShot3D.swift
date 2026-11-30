@@ -52,6 +52,10 @@ final class PreparedShot3D {
   var focal: Float = 1
   var pivotY: Float = 0
   var backdrop: [UInt8] = []
+  var backdropBlur: [UInt8] = []
+  var blurW = 0
+  var blurH = 0
+  var reliefConf: Float = 1
   var backdropZ: [Float] = []
   var backdropZW = 0
   var backdropZH = 0
@@ -82,6 +86,13 @@ enum Shot3D {
   static let fieldScale = 4
   /// Camera rise per unit of turn (render: phi = theta * craneRatio).
   static let craneRatio = 0.6
+  /// Round 7: product relief depth as a fraction of the box width (was 0.35), and the largest texture
+  /// stretch (relative) the relief may cause at the end of the turn.
+  static let reliefGain: Float = 0.6
+  static let stretchBudget: Float = 0.2
+  /// Focus pull: the share of the background blur at the start of the shot; it grows to `focusEnd` at the end.
+  static let focusStart: Float = 0.35
+  static let focusEnd: Float = 1.25
 
   // MARK: Pure maths (small, so they can be checked by hand)
 
@@ -614,6 +625,31 @@ enum Shot3D {
     return t * t * (3 - 2 * t)
   }
 
+  /// Lipschitz limit of a grid: no neighbouring cells differ by more than `maxStep` (4-neighbour chamfer,
+  /// lower then upper envelope). Keeps relief cliffs from stretching the texture.
+  static func limitSlope(_ z: inout [Float], _ w: Int, _ h: Int, maxStep: Float) {
+    guard maxStep > 0, w > 1, h > 1 else { return }
+    for sign: Float in [1, -1] {
+      var a = z.map { $0 * sign }
+      for y in 0..<h { for x in 0..<w {
+        let i = y * w + x
+        if x > 0 { a[i] = min(a[i], a[i - 1] + maxStep) }
+        if y > 0 { a[i] = min(a[i], a[i - w] + maxStep) }
+      } }
+      for y in stride(from: h - 1, through: 0, by: -1) { for x in stride(from: w - 1, through: 0, by: -1) {
+        let i = y * w + x
+        if x < w - 1 { a[i] = min(a[i], a[i + 1] + maxStep) }
+        if y < h - 1 { a[i] = min(a[i], a[i + w] + maxStep) }
+      } }
+      z = a.map { $0 * sign }
+    }
+  }
+
+  /// Background blur gain at eased progress s: shallow at the start, deeper as the camera pushes in.
+  static func focusGain(s: Double) -> Float {
+    focusStart + (focusEnd - focusStart) * smoothstep(0, 1, Float(max(0, min(1, s))))
+  }
+
   // MARK: Prepare
 
   static func prepare(_ input: Shot3DInput, params: Shot3DParams, frame: (w: Int, h: Int)) -> (shot: PreparedShot3D?, note: String) {
@@ -982,45 +1018,26 @@ enum Shot3D {
       }
     }
 
-    // 11. Depth of field: a blurred copy mixed in by circle of confusion (baked once).
+    // 11. Depth of field (round 7): the backdrop stays sharp; a half-size blurred copy is kept and `render`
+    // mixes it in by circle of confusion x the focus pull (the background softens as the camera pushes in).
+    var backdropBlur: [UInt8] = []
+    let blurW = cvW / 2, blurH = cvH / 2
     let blurRadius = Float(params.focus) * 0.012 * Float(W)
     if blurRadius > 0.8 {
-      let hw = cvW / 2, hh = cvH / 2
-      var half: [[Float]] = (0..<3).map { _ in [Float](repeating: 0, count: hw * hh) }
-      for y in 0..<hh {
-        for x in 0..<hw {
+      var half: [[Float]] = (0..<3).map { _ in [Float](repeating: 0, count: blurW * blurH) }
+      for y in 0..<blurH {
+        for x in 0..<blurW {
           for c in 0..<3 {
             let a = Int(backdrop[((2 * y) * cvW + 2 * x) * 4 + c]), b = Int(backdrop[((2 * y) * cvW + 2 * x + 1) * 4 + c])
             let d = Int(backdrop[((2 * y + 1) * cvW + 2 * x) * 4 + c]), e = Int(backdrop[((2 * y + 1) * cvW + 2 * x + 1) * 4 + c])
-            half[c][y * hw + x] = Float(a + b + d + e) / 4
+            half[c][y * blurW + x] = Float(a + b + d + e) / 4
           }
         }
       }
-      for c in 0..<3 { half[c] = blur(half[c], hw, hh, sigma: blurRadius / 2) }
-      zGrid.withUnsafeBufferPointer { z in
-        half[0].withUnsafeBufferPointer { hB in half[1].withUnsafeBufferPointer { hG in half[2].withUnsafeBufferPointer { hR in
-          backdrop.withUnsafeMutableBufferPointer { out in
-            let outBase = out.baseAddress!
-            DispatchQueue.concurrentPerform(iterations: bands) { band in
-              for Y in (band * 16)..<min(cvH, band * 16 + 16) {
-                for X in 0..<cvW {
-                  let zz = bilerp(z.baseAddress!, gw, gh, (Float(X) + 0.5) / Float(fieldScale), (Float(Y) + 0.5) / Float(fieldScale))
-                  let coc = confusion(z: zz)
-                  if coc < 0.01 { continue }
-                  let sx = (Float(X) + 0.5) / 2 - 0.5, sy = (Float(Y) + 0.5) / 2 - 0.5
-                  let o = (Y * cvW + X) * 4
-                  let blurB = bilerp(hB.baseAddress!, hw, hh, sx, sy)
-                  let blurG = bilerp(hG.baseAddress!, hw, hh, sx, sy)
-                  let blurR = bilerp(hR.baseAddress!, hw, hh, sx, sy)
-                  let keep = 1 - coc
-                  outBase[o] = UInt8(max(0, min(255, Float(outBase[o]) * keep + blurB * coc + 0.5)))
-                  outBase[o + 1] = UInt8(max(0, min(255, Float(outBase[o + 1]) * keep + blurG * coc + 0.5)))
-                  outBase[o + 2] = UInt8(max(0, min(255, Float(outBase[o + 2]) * keep + blurR * coc + 0.5)))
-                }
-              }
-            }
-          }
-        } } }
+      for c in 0..<3 { half[c] = blur(half[c], blurW, blurH, sigma: blurRadius / 2) }
+      backdropBlur = [UInt8](repeating: 255, count: blurW * blurH * 4)
+      for i in 0..<(blurW * blurH) {
+        for c in 0..<3 { backdropBlur[i * 4 + c] = UInt8(max(0, min(255, half[c][i] + 0.5))) }
       }
     }
 
@@ -1193,9 +1210,20 @@ enum Shot3D {
     coverage = []
     // Product width in world units at the pivot distance, as the proof's pw_world.
     let boxWidthCanvas = boxW * k
-    let extent = 0.35 * boxWidthCanvas / focal * zp
+    // Round 7: stronger relief (0.35 -> reliefGain), scaled by the depth map's confidence (how much depth the
+    // model found inside the product: a flat-looking estimate is not amplified), and the surface slope is
+    // limited so that the texture stretches by at most `stretchBudget` at the turn's end (no rubber skin).
+    var conf: Float = 1
+    if insideValues.count > 8 {
+      conf = min(1, max(0.3, (percentile(insideValues, 0.98) - percentile(insideValues, 0.02)) / 0.3))
+    }
+    let extent = reliefGain * (0.5 + 0.5 * conf) * boxWidthCanvas / focal * zp
     var zProd = [Float](repeating: zp, count: pgw * pgh)
     for i in 0..<(pgw * pgh) { zProd[i] = zp + (productDistance(r: r[i], rBase: rBase, ext: extent) - zp) * (1 - lock[i]) }
+    let cellWorld = (Float(cropW) * k / Float(pgw)) / focal * zp
+    let halfTurn = abs(params.arc) / 2 * Double.pi / 180
+    let slopeMax = stretchBudget / Float(tan(halfTurn * (1 + Double(craneRatio) * Double(craneRatio)).squareRoot()))
+    limitSlope(&zProd, pgw, pgh, maxStep: slopeMax * cellWorld)
 
     // 14. Assemble.
     let shot = PreparedShot3D()
@@ -1207,6 +1235,10 @@ enum Shot3D {
     shot.focal = focal
     shot.pivotY = zp * (Float(params.y) * Float(H) - Float(H) / 2) / focal
     shot.backdrop = backdrop
+    shot.backdropBlur = backdropBlur
+    shot.blurW = blurW
+    shot.blurH = blurH
+    shot.reliefConf = conf
     shot.backdropZ = zGrid
     shot.backdropZW = gw
     shot.backdropZH = gh
@@ -1259,6 +1291,7 @@ enum Shot3D {
     var bV = bU
     var pU = bU
     var pV = bU
+    var cocG = bU
     let rx = shot.rectX, ry = shot.rectY, rw = shot.rectW, rh = shot.rectH
     shot.backdropZ.withUnsafeBufferPointer { zb in
       shot.productZ.withUnsafeBufferPointer { zq in
@@ -1279,6 +1312,7 @@ enum Shot3D {
               if it < 3 { zg = bilerp(zb.baseAddress!, shot.backdropZW, shot.backdropZH, U / Float(fieldScale), V / Float(fieldScale)) }
             }
             bU[gy * gw + gx] = U; bV[gy * gw + gx] = V
+            cocG[gy * gw + gx] = confusion(z: bilerp(zb.baseAddress!, shot.backdropZW, shot.backdropZH, U / Float(fieldScale), V / Float(fieldScale)))
             zg = zp
             for it in 0..<4 {
               let t = (zg - Cz) / dirz
@@ -1308,11 +1342,14 @@ enum Shot3D {
         active[gy * gw + gx] = hit
       }
     }
+    let pull = shot.backdropBlur.isEmpty ? 0 : focusGain(s: s)
     let sweepOffset = Float(-0.6 + 2.5 * max(0, min(1, u)))
     let sweepAmount = Float(sweep)
     let tw = shot.productW, th = shot.productH
     let bands = (H + 15) / 16
+    let blurW = shot.blurW, blurH = shot.blurH
     shot.backdrop.withUnsafeBufferPointer { bgBuf in
+     shot.backdropBlur.withUnsafeBufferPointer { blBuf in
       shot.product.withUnsafeBufferPointer { prBuf in
         let bg = bgBuf.baseAddress!, pr = prBuf.baseAddress!
         DispatchQueue.concurrentPerform(iterations: bands) { band in
@@ -1338,6 +1375,18 @@ enum Shot3D {
                 cb = blend4(bg[o00], bg[o10], bg[o01], bg[o11], k00, k10, k01, k11)
                 cg = blend4(bg[o00 + 1], bg[o10 + 1], bg[o01 + 1], bg[o11 + 1], k00, k10, k01, k11)
                 cr = blend4(bg[o00 + 2], bg[o10 + 2], bg[o01 + 2], bg[o11 + 2], k00, k10, k01, k11)
+              }
+              let coc = min(1, (cocG[i00] * w00 + cocG[i10] * w10 + cocG[i01] * w01 + cocG[i11] * w11) * pull)
+              if coc > 0.01, let bl = blBuf.baseAddress {
+                // Background softened by the focus pull: half-size blurred copy, bilinear.
+                let hx = min(max(U * 0.5 - 0.5, 0), Float(blurW - 1)), hy = min(max(V * 0.5 - 0.5, 0), Float(blurH - 1))
+                let a0 = Int(hx), b0 = Int(hy), a1 = min(a0 + 1, blurW - 1), b1 = min(b0 + 1, blurH - 1)
+                let fx2 = hx - Float(a0), fy2 = hy - Float(b0)
+                let q00 = (b0 * blurW + a0) * 4, q10 = (b0 * blurW + a1) * 4, q01 = (b1 * blurW + a0) * 4, q11 = (b1 * blurW + a1) * 4
+                let k00 = (1 - fx2) * (1 - fy2), k10 = fx2 * (1 - fy2), k01 = (1 - fx2) * fy2, k11 = fx2 * fy2
+                cb += (blend4(bl[q00], bl[q10], bl[q01], bl[q11], k00, k10, k01, k11) - cb) * coc
+                cg += (blend4(bl[q00 + 1], bl[q10 + 1], bl[q01 + 1], bl[q11 + 1], k00, k10, k01, k11) - cg) * coc
+                cr += (blend4(bl[q00 + 2], bl[q10 + 2], bl[q01 + 2], bl[q11 + 2], k00, k10, k01, k11) - cr) * coc
               }
               if active[i00] {
                 let PU = pU[i00] * w00 + pU[i10] * w10 + pU[i01] * w01 + pU[i11] * w11
@@ -1386,6 +1435,7 @@ enum Shot3D {
           }
         }
       }
+     }
     }
   }
 

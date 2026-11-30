@@ -118,7 +118,8 @@ test("photo-first films (an untrusted cut-out: taki, mum) play the shot only whe
           assert.deepEqual(overShot(s, i, p.id, ratio).map((t) => t.text), [], `${cut.id} ${p.id} ${ratio}`);
         }
   });
-  for (const p of UNTRUSTED) assert.ok(free[p] > 0 && free[p] < 54, p + " " + free[p]);
+  // (round C: the lead films play 0.6-1.2 s beats and a fitted photo end card; the shot needs a 2 s depth scene, so they no longer play it)
+  for (const p of UNTRUSTED) assert.ok((free[p] ?? 0) < 54, p + " " + free[p]);
 });
 
 test("stage film shot: the cut-out scene became a depth scene of the photo, no cut-out fields, its box clears the texts", () => {
@@ -141,7 +142,7 @@ test("stage film shot: the cut-out scene became a depth scene of the photo, no c
   });
 });
 
-test("shot3d scene: depth, own cut-out, not calm, 2...5 s, arc 10...14, push by length", () => {
+test("shot3d scene: depth, own cut-out, not calm, 2...5 s, arc 12...16, push by length", () => {
   films([...CAPS, "photo3d"], (s, tag) => {
     s.scenes.forEach((sc, i) => {
       if (!sc.shot3d) return;
@@ -149,7 +150,7 @@ test("shot3d scene: depth, own cut-out, not calm, 2...5 s, arc 10...14, push by 
       assert.equal(sc.mode, "depth", tag);
       assert.ok(sc.shot3d.cutout.endsWith("-cutout.png") && sc.image.replace(".jpg", "") === sc.shot3d.cutout.replace("-cutout.png", ""), tag);
       assert.ok(len >= 2 - 1e-6 && len <= 5 + 1e-6, tag);
-      assert.ok(Math.abs(sc.shot3d.arc) >= 10 && Math.abs(sc.shot3d.arc) <= 14, tag);
+      assert.ok(Math.abs(sc.shot3d.arc) >= 12 && Math.abs(sc.shot3d.arc) <= 16, tag);
       assert.equal(sc.shot3d.push, len >= 3 - 1e-6 ? 0.84 : 0.88, tag);
     });
   });
@@ -183,11 +184,11 @@ test("arc sign alternates with shift; push 0.84 / 0.88; defaults without a box",
   const a = shoot3d([dscene(0)], opts({ duration: 4, shift: 0 }))[0].shot3d;
   const b = shoot3d([dscene(0)], opts({ duration: 4, shift: 1 }))[0].shot3d;
   const c = shoot3d([dscene(0)], opts({ duration: 2.5 }))[0].shot3d;
-  assert.equal(a.arc, 14);
-  assert.equal(b.arc, -14);
+  assert.equal(a.arc, 16);
+  assert.equal(b.arc, -16);
   assert.equal(a.push, 0.84);
   assert.equal(c.push, 0.88);
-  assert.equal(c.arc, 10.5);
+  assert.equal(c.arc, 13);
   assert.deepEqual([a.size, a.y, a.focus, a.shadow, a.sweep, a.ease], [0.58, 0.54, 0.6, 0.35, 0.4, "inOut"]);
 });
 
@@ -252,7 +253,7 @@ test("shootStage3d: the mid scene turns into the shot; plain type becomes a plat
   assert.equal(sc.shot3d.cutout, "c.png");
   assert.ok(Math.abs(sc.shot3d.size - 0.8096) < 1e-3 && Math.abs(sc.shot3d.y - 0.5059) < 1e-3, JSON.stringify(sc.shot3d));
   assert.equal(sc.shot3d.push, 0.88);
-  assert.equal(sc.shot3d.arc, 10.5);
+  assert.equal(sc.shot3d.arc, 13);
   assert.equal(sc.keys[sc.keys.length - 1].t, 2.5);
   assert.deepEqual(out.scenes.filter((_, i) => i !== 1), [film3[0], film3[2]]);
   const [old, cargo] = out.texts;

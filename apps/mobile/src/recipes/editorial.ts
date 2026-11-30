@@ -1933,11 +1933,10 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
     const extent = cutoutSize && p0 && p0.width > 0 && p0.height > 0 ? { w: Math.min(1, cutoutSize.width / p0.width), h: Math.min(1, cutoutSize.height / p0.height) } : undefined;
     const lead = buildPhotoFilm(
       { ...ctx, ...(l2 ? { l2 } : {}) },
-      { duration, bpm: cut.bpm, endAt: at.endAt, frame, cap: at.cap, sources, ...(subject ? { subject } : {}), ...(extent ? { extent } : {}), ...(at.lines.length ? { lines: at.lines } : {}) },
+      { cutId: cut.id, duration, bpm: cut.bpm, endAt: at.endAt, frame, cap: at.cap, sources, ...(subject ? { subject } : {}), ...(extent ? { extent } : {}), ...(at.lines.length ? { lines: at.lines } : {}) },
     );
     return finishSpec(input, cut, layout, {
       ...lead,
-      leaks: [],
       shadow: true,
       grade: { warmth: 0, saturation: 0, contrast: 0.04, fade: 0, blackPoint: 0, match: 0, sharpen: 0.7 },
       look: { grain: 0, vignette: 0 },
@@ -2010,6 +2009,8 @@ function finishSpec(
     shadow: boolean;
     grade: ProductGrade;
     look: { grain: number; vignette: number };
+    /** Scene starts that stay photo scenes (no depth dolly): a photo-first film's own camera keys (a depth scene falls back to a still photo, and its truck is 5 %), its end card with a product box fitted to its texts. */
+    plain?: number[];
     /** look.parallax (default 0): the background zooms less than the product on a camera cut. */
     parallax?: number;
   },
@@ -2019,7 +2020,7 @@ function finishSpec(
   const sharpFrame = frameSize(layout.ratio, input.quality);
   const shift = [...cut.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 4;
   const duration = cutDuration(cut);
-  const depthed = depthify(film.scenes, layout, { sharp: (u) => photoZoom(sizes.get(u), sharpFrame), calm: new Set(film.calm), shift });
+  const depthed = depthify(film.scenes, layout, { sharp: (u) => photoZoom(sizes.get(u), sharpFrame), calm: new Set(film.calm), shift }).map((sc, i) => (film.plain?.includes(film.scenes[i].start) ? film.scenes[i] : sc));
   // look2 "photo3d": one depth scene of a photo with a cut-out plays as a 3D shot (off = the scenes as before).
   const own3d = Math.max(1, Math.min(input.photos.length, input.independent ?? input.photos.length));
   const at3d = (u: string) => input.photos.slice(0, own3d).indexOf(u);

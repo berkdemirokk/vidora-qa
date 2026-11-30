@@ -1149,5 +1149,5 @@ export function stageLeaks(fam: LookContext["look"]["family"], scenes: readonly 
   if (fam !== "quiet" || !codes) return [];
   const at = (code: string, from: number) => codes.findIndex((x, i) => i >= from && x === code);
   const picks = [at("P", 1), codes.length - 2].filter((i, j, a) => i > 0 && a.indexOf(i) === j);
-  return picks.map((i) => ({ start: scenes[i].start, end: r4(Math.min(duration, scenes[i].start + 0.6)), strength: 0.3 }));
+  return picks.map((i) => ({ start: scenes[i].start, end: r4(Math.min(duration, scenes[i].start + 0.6)), strength: 0.2 }));
 }

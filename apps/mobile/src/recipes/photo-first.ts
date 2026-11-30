@@ -7,7 +7,7 @@
  * scenes, one cut-out scene whose product is invisible (opacity 0) for the colour ground, plates and pills.
  * Pure.
  */
-import type { ProductKey, ProductScene, ProductText } from "../product-templates.ts";
+import type { LightLeak, ProductKey, ProductScene, ProductText } from "../product-templates.ts";
 import {
   GAP,
   LABEL_FACE,
@@ -36,7 +36,7 @@ import {
   type Px,
 } from "./look.ts";
 import { look2 } from "../native-gate.ts";
-import type { StageResult } from "./stage.ts";
+import { joinOf, type StageJoin, type StageResult } from "./stage.ts";
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -59,6 +59,8 @@ export type PhotoAt = {
   extent?: { w: number; h: number };
   /** The seller's key points: a caption plate in each detail scene. Next build only. */
   lines?: readonly string[];
+  /** The cut: its joins start at a place of their own. */
+  cutId?: string;
 };
 
 /** How far a source may be drawn full frame: 1.5 frame pixels per source pixel (1.3 when its size is unknown). */
@@ -109,36 +111,73 @@ export function cardCrop(subject: { x: number; y: number }, extent?: { w: number
   return [r4(clamp(subject.x - w / 2, 0, 1 - w)), r4(clamp(subject.y - h / 2, 0, 1 - h)), r4(w), r4(h)];
 }
 
-type Row = { code: "A" | "B" | "P" | "C" | "D" | "E"; start: number; end: number };
-/** The scenes' times: weights of the time before the end card, on the cut's half-beat grid. */
-export function photoRows(e0: number, bpm: number, hasPrice: boolean): Row[] {
-  const plan: [Row["code"], number][] = hasPrice
-    ? [["A", 2.2], ["P", 1.9], ["B", 1.4], ["C", 1.5], ["D", 1.4], ["E", 1.5]]
-    : [["A", 2.3], ["B", 1.9], ["C", 1.9], ["D", 1.8], ["E", 1.9]];
-  const sum = plan.reduce((s, [, w]) => s + w, 0);
+type Row = { code: "A" | "P" | "D" | "N" | "R" | "K"; start: number; end: number };
+const WEIGHT: Record<Row["code"], number> = { A: 1.1, P: 1, D: 1, N: 1, R: 1, K: 1 };
+/**
+ * The beats' times (round C): a beat is 0.6-1.2 s (Quiet 1.0-1.5 s) on the cut's half-beat grid.
+ * A hook push (A), the price over the photo (P), then punch-ins (D), a pan (N), a pull-back (R) and, with room for it, one framed card (K).
+ */
+export function photoRows(e0: number, bpm: number, hasPrice: boolean, quiet = false): Row[] {
+  const [lo, hi, want] = quiet ? [1.0, 1.5, 1.2] : [0.7, 1.2, 0.9];
+  const half = 30 / bpm;
+  const steps = Array.from({ length: 12 }, (_, i) => half * (i + 1)).filter((t) => t >= lo - 1e-6 && t <= hi + 1e-6);
+  const step = steps.sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0] ?? want;
+  const n = clamp(Math.round(e0 / step), 5, 10);
+  const rest = n - (hasPrice ? 2 : 1);
+  const codes: Row["code"][] = ["A", ...(hasPrice ? (["P"] as const) : [])];
+  for (let j = 0; j < rest; j++) codes.push(rest >= 5 && j === rest - 3 ? "K" : (["D", "N", "D", "R"] as const)[j % 4]);
+  const sum = codes.reduce((t, c) => t + WEIGHT[c], 0);
   const rows: Row[] = [];
   let at = 0;
-  for (const [code, w] of plan) {
-    const start = rows.length ? Math.max(onGrid(at, bpm), r4(rows[rows.length - 1].start + 0.9)) : 0;
+  for (const code of codes) {
+    const start = rows.length ? Math.max(onGrid(at, bpm), r4(rows[rows.length - 1].start + 0.6)) : 0;
+    if (rows.length && start > e0 - 0.6) break;
     rows.push({ code, start, end: e0 });
-    at += (w * e0) / sum;
+    at += (WEIGHT[code] * e0) / sum;
   }
   rows.forEach((r, i) => (r.end = i + 1 < rows.length ? rows[i + 1].start : e0));
   return rows;
 }
 
-export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
+/** The joins into the beats, per family (Round A's rule: energetic cuts whip, flash and zoom; quiet ones blur, push and wipe). All 1.2.0. */
+const JOIN_CYCLE: Record<string, StageJoin[]> = {
+  retail: ["zoom", "flash", "whipL", "whipR", "zoom", "whipU", "flash"],
+  social: ["flash", "whipL", "zoom", "whipU", "flash", "whipR", "zoom"],
+  quiet: ["blur", "push", "wipe", "blur", "push"],
+};
+const END_JOIN: Record<string, StageJoin> = { retail: "flash", social: "zoom", quiet: "blur" };
+
+/** The product's box in the frame (fractions) when `src` is drawn with key `k`; the renderer clamps the view to the picture. */
+export function leadBox(src: PhotoSource, frame: Px, k: Pick<ProductKey, "x" | "y" | "scale">, subject: { x: number; y: number }, extent: { w: number; h: number }) {
+  const d = shown(src.size, frame);
+  const vw = 1 / (d.w * k.scale), vh = 1 / (d.h * k.scale);
+  const cx = clamp(k.x, Math.min(0.5, vw / 2), Math.max(0.5, 1 - vw / 2)), cy = clamp(k.y, Math.min(0.5, vh / 2), Math.max(0.5, 1 - vh / 2));
+  const x = 0.5 + (subject.x - cx) * d.w * k.scale, y = 0.5 + (subject.y - cy) * d.h * k.scale;
+  const w = extent.w * d.w * k.scale, h = extent.h * d.h * k.scale;
+  return { left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 };
+}
+
+/** Where a punch-in looks, as offsets from the subject (fractions of the picture): upper part, lower right, left, upper right. */
+const FOCUS = [[-0.04, -0.1], [0.1, 0.12], [-0.1, 0.04], [0.06, -0.08]] as const;
+
+export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { leaks: LightLeak[]; plain: number[] } {
   const { pal } = c;
   const hasPrice = !!c.price;
+  const fam = c.look.family;
+  const quiet = fam === "quiet";
   const frame = at.frame;
   const src0 = at.sources[0];
   const src1 = at.sources[1] && reach(at.sources[1], frame) >= 1 ? at.sources[1] : null;
   // The end hold (a settled card) is 1.2 to 2.0 s: the card starts at most 2.6 s before the end.
   const e0 = Math.max(at.endAt, r4(at.duration - 2.6));
-  const rows = photoRows(e0, at.bpm, hasPrice);
+  const rows = photoRows(e0, at.bpm, hasPrice, quiet);
   const row = (code: Row["code"]) => rows.find((r) => r.code === code);
   const subject = at.subject ?? { x: 0.5, y: 0.55 };
-  const detail = Math.min(1.5, Math.max(1, reach(src0, frame)));
+  const D = Math.min(1.5, Math.max(1, reach(src0, frame)));
+  // A zoom as wanted, or as far as the picture stays sharp.
+  const up = (z: number) => Math.min(z, D);
+  const cycle = JOIN_CYCLE[fam] ?? JOIN_CYCLE.retail;
+  const shift = [...(at.cutId ?? "")].reduce((a, ch) => a + ch.charCodeAt(0), 0) % cycle.length;
 
   const scenes: ProductScene[] = [];
   const photo = (src: PhotoSource, r: Row, from: Frame, to: Frame, shade?: number): ProductScene => ({
@@ -150,54 +189,66 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
     ...(shade ? { shade } : {}),
   });
   const s = subject;
-  let main = "";
+  // The subject, near the middle (the hook's dolly may play as a depth scene), or off to the side by a punch-in's focus.
+  const mid = { sx: r4(0.5 + (s.x - 0.5) * 0.4), sy: r4(0.5 + (s.y - 0.5) * 0.4) };
   let cardGround: string | undefined;
-  for (const r of rows) {
+  let beat = 0;
+  rows.forEach((r, i) => {
+    const dir = i % 2 ? 1 : -1;
+    const [fx, fy] = FOCUS[beat % 4];
+    let sc: ProductScene;
     if (r.code === "A") {
-      // The hook: the whole picture, pulling back from 1.12 to 1.0, the subject where it stands.
-      scenes.push(photo(src0, r, { z: 1.2, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 1 }, { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 0 }));
-    } else if (r.code === "B") {
-      // A close detail, the subject a little above the middle, drifting left to right.
-      // (the upper left of the subject, set low and to the right: a different place in the picture than the second detail's)
-      scenes.push(photo(src0, r, { z: detail * 0.9, sx: s.x - 0.04, sy: s.y - 0.1, tx: 0.54, ty: 0.6, r: -1 }, { z: detail * 1.0, sx: s.x - 0.04, sy: s.y - 0.1, tx: 0.5, ty: 0.56, r: 1 }));
+      // The hook: a push-in from the whole picture, 22 % (Quiet 12 %), the roll settling.
+      sc = photo(src0, r, { z: 1, ...mid, tx: 0.5, ty: 0.5, r: -2 }, { z: up(quiet ? 1.12 : 1.22), ...mid, tx: 0.5, ty: 0.5, r: 1 });
     } else if (r.code === "P") {
-      // A full colour ground; the product is invisible (opacity 0), the picture only feeds the scene (a 1 % scale move keeps the frozen-scene check honest).
-      main = groundFor("dark", pal);
-      const hold = (t: number, scale = 0.3): ProductKey => ({ t, x: 0.5, y: 0.5, scale, rotation: 0, opacity: 0, yaw: 0, ease: "linear" });
-      scenes.push({ start: r.start, image: src0.uri, mode: "cutout", keys: [hold(0), hold(r4(r.end - r.start), 0.31)], transition: { ...CUT }, background: flatGround(main) });
-    } else if (r.code === "C" || r.code === "D") {
-      // The photo as a framed card on its own colour ground (not the price's, and the second one not the first's):
-      // a different look than the full-bleed scenes around it. The second sits low right, tilted the other way, straight after the first (two card looks, then a full-bleed one).
-      const second = r.code === "D";
-      // The card's photo keeps its own backdrop (a lead film: the mask came with it), about the palette's cream: the ground must part
-      // from it by 1.25:1 or the card has no edge (a white photo on a cream ground). The first of the role's tones that does.
-      const parts = (g: string) => contrast(g, pal.cream) >= 1.25 && g !== main && g !== cardGround;
-      const ground = [...(second ? [pal.tone, pal.accent, pal.light] : [pal.accent, pal.light, pal.tone]), pal.deep, pal.ink].find(parts) ?? groundFor(second ? "accent" : "light", pal, cardGround ?? main);
+      // The price over the photo: pushed in, darkened for the pills (priceTexts, ground null).
+      sc = photo(src0, r, { z: up(quiet ? 1.15 : 1.2), sx: s.x, sy: s.y, tx: 0.5, ty: 0.6, r: 2 }, { z: up(quiet ? 1.29 : 1.34), sx: s.x, sy: s.y, tx: 0.5, ty: 0.58, r: 0 }, 0.42);
+    } else if (r.code === "K") {
+      // The one deliberate card of the film: the photo (its tight crop when there is one) as a framed card, tilting through, on a ground of its own.
+      // The card keeps its own backdrop (the mask came with it), about the palette's cream: the ground must part from it by 1.25:1.
+      const parts = (g: string) => contrast(g, pal.cream) >= 1.25 && g !== cardGround;
+      const ground = [pal.accent, pal.light, pal.tone, pal.deep, pal.ink].find(parts) ?? groundFor("accent", pal);
       cardGround = ground;
-      // The card is big (about 0.75 W) and holds the tight crop when there is one: the product reads in it.
       const cs = src1 ?? src0;
       // With the productCrop build the card shows the region round the product (a second photo only with a measured subject box).
-      // (a tight second photo is cropped only where its subject box is known, tighter: it is already close)
       const crop = !look2("productCrop") ? null : cs === src0 ? cardCrop(subject, at.extent) : cs.box ? cardCrop(cs.box, cs.box, 0.88) : null;
       const size = crop && cs.size ? { width: cs.size.width * crop[2], height: cs.size.height * crop[3] } : cs.size;
-      const h = cardScale(size, frame) * (second ? 0.94 : 1);
+      const h = cardScale(size, frame);
       const pose = (t: number, x: number, y: number, rot: number, k: number): ProductKey => ({ t: r4(t), x, y, scale: r4(h * k), rotation: rot, opacity: 1, yaw: 0, ease: "linear" });
       const len = r4(r.end - r.start);
-      const keys = second ? [pose(0, 0.57, 0.56, 6, 0.94), pose(len, 0.54, 0.54, -2, 1)] : [pose(0, 0.53, 0.5, -3, 0.94), pose(len, 0.47, 0.5, 2, 1)];
-      scenes.push({ start: r.start, image: cs.uri, mode: "cutout", keys, transition: { ...CUT }, background: flatGround(ground), ...(crop ? { productCrop: crop } : {}) });
+      sc = { start: r.start, image: cs.uri, mode: "cutout", keys: [pose(0, 0.53, 0.5, -3, 0.94), pose(len, 0.47, 0.5, 2, 1)], transition: { ...CUT }, background: flatGround(ground), ...(crop ? { productCrop: crop } : {}) };
+    } else if (r.code === "N") {
+      // A pan across the product, the subject travelling right to left (or back), the roll against it.
+      const z0 = up(quiet ? 1.2 : 1.3);
+      sc = photo(src0, r, { z: z0, sx: s.x, sy: s.y, tx: 0.5 - 0.14 * dir, ty: 0.54, r: 2 * dir }, { z: up(z0 * (quiet ? 1.12 : 1.1)), sx: s.x, sy: s.y, tx: 0.5 + 0.14 * dir, ty: 0.5, r: -2 * dir });
+      beat++;
+    } else if (r.code === "R") {
+      // A pull-back to the whole picture: the breath after two punch-ins.
+      sc = photo(src0, r, { z: up(1.3), sx: s.x, sy: s.y, tx: 0.5, ty: 0.52, r: -3 * dir }, { z: 1, ...mid, tx: 0.5, ty: 0.5, r: 0 });
     } else {
-      // The second detail, on the other side than the first and rolled hard: the lower part of the subject, drifting right to left.
-      scenes.push(photo(src0, r, { z: detail * 1.0, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.4, ty: 0.42, r: 5 }, { z: detail * 0.9, sx: s.x + 0.1, sy: s.y + 0.12, tx: 0.48, ty: 0.46, r: -5 }));
+      // A punch-in: the detail at full sharpness, from a place of the subject to another; Quiet pushes 12 % instead.
+      const z0 = quiet ? up([1.22, 1.35][beat % 2]) : up(1.3);
+      const z1 = quiet ? up(z0 * 1.12) : D;
+      sc = photo(
+        src0,
+        r,
+        { z: z0, sx: r4(s.x + fx * (quiet ? 0.6 : 1)), sy: r4(s.y + fy * (quiet ? 0.6 : 1)), tx: 0.5 + 0.06 * dir, ty: 0.55, r: -3 * dir },
+        { z: z1, sx: r4(s.x + fx * (quiet ? 0.6 : 1)), sy: r4(s.y + fy * (quiet ? 0.6 : 1)), tx: 0.5 - 0.04 * dir, ty: 0.5, r: 3 * dir },
+      );
+      beat++;
     }
-  }
+    if (i > 0) sc.transition = joinOf(cycle[(i - 1 + shift) % cycle.length]);
+    scenes.push(sc);
+  });
 
-  // The end card over the picture: the whole frame, the name and the price in the free band above the
-  // subject, a soft dim under the pills.
-  const endKeys = [key(src0, frame, 0, { z: 1.1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5 }), key(src0, frame, 0.9, { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5 })];
-  endKeys[1].ease = "out";
-  // A slow push to the last frame: the held card is never a frozen frame.
-  endKeys.push({ ...key(src0, frame, at.duration - e0, { z: 1.06, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5 }), ease: "linear" });
-  scenes.push({ start: e0, image: src0.uri, mode: "photo", keys: endKeys, transition: { ...CUT }, shade: 0.3 });
+  // The end card over the picture (endLead): the product as big as the room between the texts allows, a slow push to the last frame.
+  const extent = at.extent ?? { w: 0.5, h: 0.5 };
+  const endCard = endLead(c, src0, frame, subject, extent, e0, at.duration);
+  scenes.push(
+    endCard.card
+      ? { start: e0, image: src0.uri, mode: "cutout", keys: endCard.keys, transition: joinOf(END_JOIN[fam] ?? "flash"), background: flatGround(endCard.card) }
+      : { start: e0, image: src0.uri, mode: "photo", keys: endCard.keys, transition: joinOf(END_JOIN[fam] ?? "flash"), shade: 0.3 },
+  );
 
   // Texts.
   const A = rows[0];
@@ -205,20 +256,22 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
   const hook = hookTexts(c.kicker || !c.saving ? c : { ...c, kicker: c.saving }, { start: 0, end: A.end, ground: null, chip: true });
   const P = row("P");
   const landing = P ? r4(Math.min(onGrid(P.start + 0.45, at.bpm), P.end - 0.6)) : e0;
-  const price = P ? priceTexts(c, { start: P.start, end: P.end, landing, ground: main }) : null;
-  const endCard = endTexts(c, e0, at.duration);
+  const price = P ? priceTexts(c, { start: P.start, end: P.end, landing, ground: null }) : null;
   const chips = hasPrice && P && P.end < e0 - 0.7 ? [chip(c, P.end, e0)] : [];
   const captions: ProductText[] = [];
   if (c.s4)
-    [row("B"), row("E")].forEach((r, i) => {
-      const line = at.lines?.[i];
-      if (r && line) captions.push(captionPlate(c, line, r.start, r.end, "low", null));
-    });
+    rows
+      .filter((r) => r.code === "D")
+      .slice(0, 2)
+      .forEach((r, i) => {
+        const line = at.lines?.[i];
+        if (line) captions.push(captionPlate(c, line, r.start, r.end, "low", null));
+      });
   const texts = ladder(
     {
       hook,
       price,
-      end: endCard,
+      end: endCard.texts,
       chips,
       own: captions,
       duration: at.duration,
@@ -228,25 +281,35 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult {
     },
     at.cap,
   );
-  return { scenes, texts: look2Texts(c, texts, false), sweeps: [], insets: [] };
+  // Quiet: the warm burn at the price and at the beat before the card, 0.2 strong (Round A).
+  const leaks: LightLeak[] = quiet
+    ? [rows.find((r) => r.code === "P"), rows.length > 2 ? rows[rows.length - 1] : undefined]
+        .filter((r, i, a): r is Row => !!r && a.indexOf(r) === i)
+        .map((r) => ({ start: r.start, end: r4(Math.min(e0, r.start + 0.6)), strength: 0.2 }))
+    : [];
+  return { scenes, texts: look2Texts(c, texts, false), sweeps: [], insets: [], leaks, plain: scenes.map((sc) => sc.start) };
 }
 
 /**
- * The end card's texts over a photo: a one-line name plate, the old price and the price as pills in
- * the band above the subject (it ends by 0.34 H), the call line low. (end-card.ts' stack leaves a box
- * for a cut-out between the texts; here the box is the photo and the texts must not fill it.)
+ * The end card over a photo, in the cut's own arrangement (CutLook.endForm, else the family's: Retail stack, Social row, Quiet under):
+ * stack = name, old price, price pill, product, call; row = old price beside the price pill; under = name, product, price pill, call.
+ * The call pill keeps clear of the product (a side card has no photo to stand beside: it plays the cut's `endWide` card). The product's key
+ * is as big as the room between the texts allows (1.0 at least: it cannot be drawn smaller) and ends 5 % larger.
  */
-function endTexts(c: LookContext, start: number, end: number) {
+function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: number; y: number }, extent: { w: number; h: number }, start: number, end: number) {
   const { pal, layout } = c;
   const Y = (y: number) => (layout.box ? layout.y(y) : y);
   const SZ = (size: number) => Math.max(SIZE_FLOOR, r4(size * layout.text));
   const num = numberFace("retail", c.s4 && !layout.box);
+  const form0 = c.s4 ? c.look.endForm : undefined;
+  const form = (form0 === "side" ? (c.look.endWide ?? "stack") : form0) ?? (c.look.family === "quiet" ? "under" : c.look.family === "social" ? "row" : "stack");
   const put = (t: ProductText, top: number) => {
     const h = boxOf(t, layout, c.logo).h;
     t.y = r4(top + h / 2);
     return top + h;
   };
   const cream = { fill: pal.cream, color: pal.ink };
+  const gap = GAP.product * layout.tall;
   let top = c.logo ? Y(0.14) : Y(ZONE.top);
   let name: ProductText | null = null;
   if (c.name) {
@@ -257,24 +320,101 @@ function endTexts(c: LookContext, start: number, end: number) {
   let old: ProductText | null = null;
   let price: ProductText | null = null;
   if (c.price) {
-    if (c.s4 && c.oldPrice) {
-      old = styledText(c.oldPrice, start + 0.3, end, 0, { font: LABEL_FACE, size: fitLine(c.oldPrice, LABEL_FACE, 0, true, SZ(SIZES.endOld), SIZE_FLOOR), animation: "cut", strike: true, ...cream });
-      top = put(old, top + GAP.text * layout.tall);
-    }
     price = styledText(c.price, start + 0.15, end, 0, {
       font: num.font,
       tracking: num.tracking,
       size: fitLine(c.price, num.font, num.tracking, true, SZ(0.11), SIZE_FLOOR, 0.56),
       animation: "pop",
-      fill: pal.accent,
-      color: pal.onAccent,
+      fill: form === "under" && c.look.family === "quiet" ? pal.cream : pal.accent,
+      color: form === "under" && c.look.family === "quiet" ? pal.ink : pal.onAccent,
     });
-    put(price, top + GAP.price * layout.tall);
+    if (c.s4 && c.oldPrice)
+      old = styledText(c.oldPrice, start + 0.3, end, 0, { font: LABEL_FACE, size: fitLine(c.oldPrice, LABEL_FACE, 0, true, SZ(SIZES.endOld), SIZE_FLOOR), animation: "cut", strike: true, ...cream });
   }
   let cta: ProductText | null = null;
   if (c.cta) {
     cta = styledText(c.cta, start + 0.4, end, 0, { font: LABEL_FACE, size: ctaSize(layout, c.cta, SZ(SIZES.cta)), animation: ctaAnimation(c), fill: pal.ink, color: pal.cream });
-    cta.y = r4(Math.min(Y(0.75), Y(ZONE.productBottom) - boxOf(cta, layout, c.logo).h / 2));
+    cta.y = r4(Math.min(Y(0.77), Y(ZONE.productBottom) - boxOf(cta, layout, c.logo).h / 2));
   }
-  return { name, price, cta, old };
+  const ctaTop = cta ? cta.y - boxOf(cta, layout, c.logo).h / 2 : Y(ZONE.productBottom);
+  let roomTop = top + (name ? gap : 0);
+  let roomBottom = ctaTop - gap;
+  if (price && form === "under") {
+    // The price under the product, over the call.
+    const ph = boxOf(price, layout, c.logo).h;
+    price.y = r4(ctaTop - gap - ph / 2);
+    roomBottom = ctaTop - 2 * gap - ph;
+  } else if (price) {
+    const pb = boxOf(price, layout, c.logo);
+    const ob = old ? boxOf(old, layout, c.logo) : null;
+    if (old && ob && form === "row" && ob.w + pb.w + 0.04 <= 0.86) {
+      const left = 0.5 - (ob.w + 0.04 + pb.w) / 2;
+      old.x = r4(left + ob.w / 2);
+      price.x = r4(left + ob.w + 0.04 + pb.w / 2);
+      price.y = r4(roomTop + pb.h / 2);
+      old.y = price.y;
+      roomTop += pb.h + gap;
+    } else {
+      if (old) roomTop = put(old, roomTop) + GAP.text * layout.tall;
+      roomTop = put(price, roomTop) + gap;
+    }
+  }
+  const topEnd = roomTop - (name || (price && form !== "under") ? gap : 0);
+  // The product as big as its room allows: the largest zoom whose box (at the end of the push) stands between the texts (0.9 W wide),
+  // the subject at the room's middle as far as the picture's edges let it (a picture with no slack at zoom 1 needs a zoom to move it).
+  const room0 = { top: roomTop, bottom: Math.max(roomTop + 0.12, roomBottom) };
+  const mid = (room0.top + room0.bottom) / 2;
+  const frameKey = (z: number) => key(src, frame, 0, { z, sx: subject.x, sy: subject.y, tx: 0.5, ty: mid });
+  const fault = (z: number) => {
+    const b = leadBox(src, frame, frameKey(z * 1.05), subject, extent);
+    return Math.max(0, room0.top - b.top) + Math.max(0, b.bottom - room0.bottom) + Math.max(0, b.right - b.left - 0.9) + Math.max(0, -b.left, b.right - 1);
+  };
+  const cap = Math.min(1.6, reach(src, frame) / 1.03 / 1.05);
+  let z = 1;
+  let best = fault(1);
+  for (let t = 1.02; t <= cap + 1e-9; t += 0.02) {
+    const f = fault(t);
+    if (best > 1e-3 ? f < best - 1e-6 : f <= 1e-3) [z, best] = [t, f];
+  }
+
+  const keysAt = (zz: number): ProductKey[] => {
+    const at = (t: number, k: number, ease: ProductKey["ease"]): ProductKey => ({ ...frameKey(zz * k), t: r4(t), ease });
+    return [at(0, 0.92, "linear"), at(0.9, 1, "out"), at(r4(end - start), 1.05, "linear")];
+  };
+  // The call (and the price, in the card that stands it under the product) never lies on the product. A product that fills the picture
+  // cannot be zoomed out of the way: the texts drop under it while that stays in the safe band (0.88 H); else the photo is drawn as a
+  // framed card in the room between the texts.
+  const low = [form === "under" ? price : null, cta].filter((t): t is ProductText => !!t);
+  for (const zz of z > 1 ? [z, 1] : [1]) {
+    const keys = keysAt(zz);
+    const pb = leadBox(src, frame, keys[2], subject, extent);
+    const over = (t: ProductText) => {
+      const tb = boxOf(t, layout, c.logo), x = t.x ?? 0.5;
+      return x - tb.w / 2 < pb.right && x + tb.w / 2 > pb.left && t.y - tb.h / 2 < pb.bottom && t.y + tb.h / 2 > pb.top;
+    };
+    if (!low.some(over)) return { keys, texts: { name, price, cta, old }, card: null as string | null };
+    // The texts drop under the product, or rise to stand under the price above it.
+    const stackAt = (from: number) => {
+      let y = from;
+      const to = low.map((t) => {
+        const h = boxOf(t, layout, c.logo).h;
+        const at = r4(y + h / 2);
+        y += h + GAP.text * layout.tall;
+        return at;
+      });
+      return { to, end: y - GAP.text * layout.tall };
+    };
+    const under = stackAt(pb.bottom + gap);
+    const above = stackAt(topEnd + gap);
+    const pick = under.end <= Y(0.9) ? under : above.end <= pb.top - gap ? above : null;
+    if (pick) {
+      low.forEach((t, i) => (t.y = pick.to[i]));
+      return { keys, texts: { name, price, cta, old }, card: null as string | null };
+    }
+  }
+  const ground = [pal.ink, pal.deep, pal.tone, pal.accent].find((g) => contrast(g, pal.cream) >= 1.25) ?? groundFor("dark", pal);
+  const ar = src.size && src.size.height > 0 ? src.size.width / src.size.height : 1;
+  const s0 = Math.min((0.96 * (room0.bottom - room0.top)) / 1.04, (0.84 * frame.width) / (ar * frame.height));
+  const card = (t: number, k: number, ease: ProductKey["ease"]): ProductKey => ({ t: r4(t), x: 0.5, y: r4(mid), scale: r4(s0 * k), rotation: 0, opacity: 1, yaw: 0, ease });
+  return { keys: [card(0, 0.94, "linear"), card(0.9, 1, "out"), card(r4(end - start), 1.04, "linear")], texts: { name, price, cta, old }, card: ground };
 }

@@ -258,7 +258,7 @@ function clashes(texts: ProductText[], layout: RatioLayout, from: number, end: n
 /** The shot's parameters for a scene `len` s long: the arc alternates with `shift`, the push is shorter in a short scene. */
 function shotOf(cutout: string, len: number, shift: number, size: number, y: number): NonNullable<ProductScene["shot3d"]> {
   const sign = shift % 2 === 0 ? 1 : -1;
-  const arc = sign * Math.max(10, Math.min(14, 4.2 * len));
+  const arc = sign * Math.max(12, Math.min(16, 5.2 * len));
   return { cutout, arc: r4(arc), push: shotPush(len), ease: "inOut", size: r4(size), y: r4(y), focus: 0.6, shadow: 0.35, sweep: 0.4 };
 }
 
