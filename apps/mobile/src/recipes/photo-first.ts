@@ -7,7 +7,7 @@
  * scenes, one cut-out scene whose product is invisible (opacity 0) for the colour ground, plates and pills.
  * Pure.
  */
-import type { LightLeak, ProductKey, ProductScene, ProductText } from "../product-templates.ts";
+import type { LightLeak, ProductKey, ProductShape, ProductScene, ProductText } from "../product-templates.ts";
 import {
   GAP,
   LABEL_FACE,
@@ -41,6 +41,13 @@ import { joinOf, type StageJoin, type StageResult } from "./stage.ts";
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const CUT = { kind: "cut", duration: 0 } as const;
+/** Round D: the product's share of the frame height on the end card (at least), and the frame's safe band for texts (frame heights). */
+export const HOOK_HOLD = 1.8;
+/** The price beat: 0.45 s to land plus the 1.2 s the price stays readable. */
+export const PRICE_HOLD = 1.2;
+const PRICE_BEAT = 0.45 + PRICE_HOLD;
+export const END_SHARE = 0.42;
+export const SAFE = { top: 0.05, bottom: 0.95 } as const;
 
 export type PhotoSource = { uri: string; size: Px | null; /** The subject's box in this picture (fractions), when measured. */ box?: { x: number; y: number; w: number; h: number } };
 export type PhotoAt = {
@@ -122,7 +129,9 @@ export function photoRows(e0: number, bpm: number, hasPrice: boolean, quiet = fa
   const half = 30 / bpm;
   const steps = Array.from({ length: 12 }, (_, i) => half * (i + 1)).filter((t) => t >= lo - 1e-6 && t <= hi + 1e-6);
   const step = steps.sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0] ?? want;
-  const n = clamp(Math.round(e0 / step), 5, 10);
+  // (the long hook and price beats take the room of the beats they replace)
+  const extra = Math.max(0, HOOK_HOLD + 0.05 - step) + (hasPrice ? Math.max(0, PRICE_BEAT + 0.05 - step) : 0);
+  const n = clamp(Math.round((e0 - extra) / step), 5, 10);
   const rest = n - (hasPrice ? 2 : 1);
   const codes: Row["code"][] = ["A", ...(hasPrice ? (["P"] as const) : [])];
   for (let j = 0; j < rest; j++) codes.push(rest >= 5 && j === rest - 3 ? "K" : (["D", "N", "D", "R"] as const)[j % 4]);
@@ -130,7 +139,10 @@ export function photoRows(e0: number, bpm: number, hasPrice: boolean, quiet = fa
   const rows: Row[] = [];
   let at = 0;
   for (const code of codes) {
-    const start = rows.length ? Math.max(onGrid(at, bpm), r4(rows[rows.length - 1].start + 0.6)) : 0;
+    // (Round D: the hook beat holds its text 1.8 s, the price beat holds the price 1.2 s after it lands; the rest 0.6 s at least)
+    const prev = rows[rows.length - 1];
+    const floor = prev ? prev.start + (prev.code === "A" ? HOOK_HOLD + 0.05 : prev.code === "P" ? PRICE_BEAT + 0.05 : 0.6) : 0;
+    const start = prev ? Math.max(onGrid(at, bpm), r4(Math.ceil(floor / half - 1e-9) * half)) : 0;
     if (rows.length && start > e0 - 0.6) break;
     rows.push({ code, start, end: e0 });
     at += (WEIGHT[code] * e0) / sum;
@@ -201,8 +213,8 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
       // The hook: a push-in from the whole picture, 22 % (Quiet 12 %), the roll settling.
       sc = photo(src0, r, { z: 1, ...mid, tx: 0.5, ty: 0.5, r: -2 }, { z: up(quiet ? 1.12 : 1.22), ...mid, tx: 0.5, ty: 0.5, r: 1 });
     } else if (r.code === "P") {
-      // The price over the photo: pushed in, darkened for the pills (priceTexts, ground null).
-      sc = photo(src0, r, { z: up(quiet ? 1.15 : 1.2), sx: s.x, sy: s.y, tx: 0.5, ty: 0.6, r: 2 }, { z: up(quiet ? 1.29 : 1.34), sx: s.x, sy: s.y, tx: 0.5, ty: 0.58, r: 0 }, 0.42);
+      // The price over the photo: pushed in, not tinted (the pills carry it; the next build adds a dim plate under them, see `plate` below).
+      sc = photo(src0, r, { z: up(quiet ? 1.15 : 1.2), sx: s.x, sy: s.y, tx: 0.5, ty: 0.6, r: 2 }, { z: up(quiet ? 1.29 : 1.34), sx: s.x, sy: s.y, tx: 0.5, ty: 0.58, r: 0 });
     } else if (r.code === "K") {
       // The one deliberate card of the film: the photo (its tight crop when there is one) as a framed card, tilting through, on a ground of its own.
       // The card keeps its own backdrop (the mask came with it), about the palette's cream: the ground must part from it by 1.25:1.
@@ -255,8 +267,16 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
   // Frame 1 needs a reason to care: without a season line or badge the saving ("%19 INDIRIM") is the kicker pill.
   const hook = hookTexts(c.kicker || !c.saving ? c : { ...c, kicker: c.saving }, { start: 0, end: A.end, ground: null, chip: true });
   const P = row("P");
-  const landing = P ? r4(Math.min(onGrid(P.start + 0.45, at.bpm), P.end - 0.6)) : e0;
+  const landing = P ? r4(Math.min(onGrid(P.start + 0.45, at.bpm), P.end - PRICE_HOLD)) : e0;
   const price = P ? priceTexts(c, { start: P.start, end: P.end, landing, ground: null }) : null;
+  // A dim plate under the price pills (not over the whole photo, so the product keeps its colour); shapes exist from the next build only.
+  const plate: ProductShape[] = [];
+  if (price && P && c.l2?.shapes) {
+    const parts = [price.hero, price.old, price.saving].filter((t): t is ProductText => !!t);
+    const tops = parts.map((t) => t.y - boxOf(t, c.layout, c.logo).h / 2), bottoms = parts.map((t) => t.y + boxOf(t, c.layout, c.logo).h / 2);
+    const top = Math.max(0, Math.min(...tops) - 0.015), bottom = Math.min(1, Math.max(...bottoms) + 0.015);
+    plate.push({ kind: "rect", x: 0.5, y: r4((top + bottom) / 2), width: 0.84, height: r4(bottom - top), color: pal.ink, opacity: 0.5, corner: 0.2, start: P.start, end: P.end, animation: "cut" });
+  }
   const chips = hasPrice && P && P.end < e0 - 0.7 ? [chip(c, P.end, e0)] : [];
   const captions: ProductText[] = [];
   if (c.s4)
@@ -287,7 +307,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
         .filter((r, i, a): r is Row => !!r && a.indexOf(r) === i)
         .map((r) => ({ start: r.start, end: r4(Math.min(e0, r.start + 0.6)), strength: 0.2 }))
     : [];
-  return { scenes, texts: look2Texts(c, texts, false), sweeps: [], insets: [], leaks, plain: scenes.map((sc) => sc.start) };
+  return { scenes, texts: look2Texts(c, texts, false), sweeps: [], insets: [], ...(plate.length ? { shapes: plate } : {}), leaks, plain: scenes.map((sc) => sc.start) };
 }
 
 /**
@@ -377,8 +397,66 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
     if (best > 1e-3 ? f < best - 1e-6 : f <= 1e-3) [z, best] = [t, f];
   }
 
-  const keysAt = (zz: number): ProductKey[] => {
-    const at = (t: number, k: number, ease: ProductKey["ease"]): ProductKey => ({ ...frameKey(zz * k), t: r4(t), ease });
+  const safeTop = Math.max(SAFE.top, Y(0.075)), safeBot = Math.min(SAFE.bottom - 0.01, Y(0.94));
+  const hOf = (t: ProductText) => boxOf(t, layout, c.logo).h;
+  const tg = GAP.text * layout.tall;
+  const bandLayout = () => {
+    // Rows top to bottom: name, old price (beside the price in the row form), price; the call is placed apart.
+    const rows: [ProductText[], number][] = [];
+    if (name) rows.push([[name], hOf(name)]);
+    if (old && price && (old.x ?? 0.5) !== 0.5) rows.push([[old, price], Math.max(hOf(old), hOf(price))]);
+    else {
+      if (old) rows.push([[old], hOf(old)]);
+      if (price) rows.push([[price], hOf(price)]);
+    }
+    const need = rows.reduce((a, r) => a + r[1], 0) + Math.max(0, rows.length - 1) * tg;
+    const ctaH = cta ? hOf(cta) : 0;
+    let best: { cost: number; z: number; ty: number; ys: [ProductText, number][] } | null = null;
+    for (let zz = 1; zz <= cap + 1e-9; zz += 0.04) {
+      for (let ty = 0.36; ty <= 0.66; ty += 0.02) {
+        const ks = keysAt(zz, ty);
+        const [b1, b2] = [leadBox(src, frame, ks[1], subject, extent), leadBox(src, frame, ks[2], subject, extent)];
+        const u = { left: Math.min(b1.left, b2.left), right: Math.max(b1.right, b2.right), top: Math.min(b1.top, b2.top), bottom: Math.max(b1.bottom, b2.bottom) };
+        if (b1.bottom - b1.top < END_SHARE) continue;
+        const ys: [ProductText, number][] = [];
+        const stack = (from: number, dir: 1 | -1) => {
+          let y = from;
+          for (const [ts, h] of dir === 1 ? rows : [...rows].reverse()) {
+            for (const t of ts) ys.push([t, r4(dir === 1 ? y + h / 2 : y - h / 2)]);
+            y += dir * (h + tg);
+          }
+        };
+        // The call under the product if it fits there, else above it.
+        let free = u.top - gap - safeTop;
+        let under = false;
+        if (cta) {
+          under = safeBot - (u.bottom + gap) >= ctaH;
+          if (!under && free < ctaH) continue;
+          ys.push([cta, r4(under ? Math.min(u.bottom + gap + ctaH / 2, safeBot - ctaH / 2) : u.top - gap - ctaH / 2)]);
+          if (!under) free -= ctaH + gap;
+        }
+        // The rest in the band above the product, else under it (over the call), else on the picture from the top.
+        const ctaTop = cta && under ? (ys[0][1] as number) - ctaH / 2 - tg : safeBot;
+        if (need <= free) stack(safeTop, 1);
+        else if (need <= ctaTop - (u.bottom + gap)) stack(ctaTop, -1);
+        else stack(safeTop, 1);
+        let cost = zz * 0.01 + (u.right - u.left > 0.96 ? 5 : 0);
+        for (const [t, y] of ys) {
+          const tb = boxOf(t, layout, c.logo), x = t.x ?? 0.5;
+          const ov = Math.max(0, Math.min(y + tb.h / 2, u.bottom) - Math.max(y - tb.h / 2, u.top)) * Math.max(0, Math.min(x + tb.w / 2, u.right) - Math.max(x - tb.w / 2, u.left));
+          cost += t === cta ? (ov > 0 ? 1e3 : 0) : ov * 50;
+          if (y - tb.h / 2 < safeTop - 1e-3 || y + tb.h / 2 > safeBot + 1e-3) cost += 1e3;
+        }
+        if (!best || cost < best.cost - 1e-9) best = { cost, z: zz, ty, ys };
+      }
+    }
+    if (!best || best.cost >= 1e3) return null;
+    for (const [t, y] of best.ys) t.y = y;
+    return { keys: keysAt(best.z, best.ty), texts: { name, price, cta, old }, card: null as string | null };
+  };
+
+  const keysAt = (zz: number, ty = mid): ProductKey[] => {
+    const at = (t: number, k: number, ease: ProductKey["ease"]): ProductKey => ({ ...key(src, frame, 0, { z: zz * k, sx: subject.x, sy: subject.y, tx: 0.5, ty }), t: r4(t), ease });
     return [at(0, 0.92, "linear"), at(0.9, 1, "out"), at(r4(end - start), 1.05, "linear")];
   };
   // The call (and the price, in the card that stands it under the product) never lies on the product. A product that fills the picture
@@ -388,6 +466,9 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
   for (const zz of z > 1 ? [z, 1] : [1]) {
     const keys = keysAt(zz);
     const pb = leadBox(src, frame, keys[2], subject, extent);
+    // (a product that stays smaller than END_SHARE of the frame goes to the band layout instead)
+    const k1 = leadBox(src, frame, keys[1], subject, extent);
+    if (k1.bottom - k1.top < END_SHARE) continue;
     const over = (t: ProductText) => {
       const tb = boxOf(t, layout, c.logo), x = t.x ?? 0.5;
       return x - tb.w / 2 < pb.right && x + tb.w / 2 > pb.left && t.y - tb.h / 2 < pb.bottom && t.y + tb.h / 2 > pb.top;
@@ -406,12 +487,16 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
     };
     const under = stackAt(pb.bottom + gap);
     const above = stackAt(topEnd + gap);
-    const pick = under.end <= Y(0.9) ? under : above.end <= pb.top - gap ? above : null;
+    const pick = under.end <= Math.min(Y(0.9), SAFE.bottom) ? under : above.end <= pb.top - gap ? above : null;
     if (pick) {
       low.forEach((t, i) => (t.y = pick.to[i]));
       return { keys, texts: { name, price, cta, old }, card: null as string | null };
     }
   }
+  // Band layout (Round D): the photo stays full-bleed, zoomed until the product fills END_SHARE of the frame height; the texts move into the
+  // free band above or under it. The call always stands clear of the product, the other texts overlap it as little as the picture allows.
+  const band = bandLayout();
+  if (band) return band;
   const ground = [pal.ink, pal.deep, pal.tone, pal.accent].find((g) => contrast(g, pal.cream) >= 1.25) ?? groundFor("dark", pal);
   const ar = src.size && src.size.height > 0 ? src.size.width / src.size.height : 1;
   const s0 = Math.min((0.96 * (room0.bottom - room0.top)) / 1.04, (0.84 * frame.width) / (ar * frame.height));

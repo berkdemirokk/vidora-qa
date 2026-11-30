@@ -119,7 +119,8 @@ test("photo-first films (an untrusted cut-out: taki, mum) play the shot only whe
         }
   });
   // (round C: the lead films play 0.6-1.2 s beats and a fitted photo end card; the shot needs a 2 s depth scene, so they no longer play it)
-  for (const p of UNTRUSTED) assert.ok((free[p] ?? 0) < 54, p + " " + free[p]);
+  // lead films (taki, mum) intentionally skip photo3d: no film of either may carry a 3D shot
+  for (const p of UNTRUSTED) assert.equal(free[p] ?? 0, 0, p + " " + free[p]);
 });
 
 test("stage film shot: the cut-out scene became a depth scene of the photo, no cut-out fields, its box clears the texts", () => {

@@ -6,7 +6,7 @@ import { setSprint4Native } from "./native-gate.ts";
 import { ratioLayout } from "./recipes/build.ts";
 import { EDITORIAL_CUTS, buildEditorialSpec, cutById, editorialRoute } from "./recipes/editorial.ts";
 import { boxOf, cutLook } from "./recipes/look.ts";
-import { leadBox } from "./recipes/photo-first.ts";
+import { END_SHARE, SAFE, leadBox } from "./recipes/photo-first.ts";
 import { productBox, stageGeo } from "./recipes/stage.ts";
 import { frameSize, specProblems } from "./product-templates.ts";
 import { SAMPLE_PRODUCTS, sampleSources } from "./sample-products.ts";
@@ -58,9 +58,10 @@ const ctaBox = (spec, ratio) => {
 
 test("lead films: real beats, named joins (never all cuts; Quiet blurs, pushes and wipes), at most one framed card", () => {
   let n = 0, cards = 0;
-  films(({ spec, route, cut, ratio, tag }) => {
+  films(({ spec, route, cut, ratio, tag, inp, p }) => {
     if (route !== "lead") return;
     n++;
+    inp = inp ?? { price: p.price.tr };
     assert.deepEqual(specProblems(spec), [], tag);
     const joins = spec.scenes.slice(1).map(join);
     assert.ok(!joins.every((j) => j === "cut0" || j === "cut"), `${tag}: all hard cuts`);
@@ -74,7 +75,9 @@ test("lead films: real beats, named joins (never all cuts; Quiet blurs, pushes a
     // Beats: 0.6-1.2 s (Quiet 1.0-1.5 s), the end card last.
     spec.scenes.slice(0, -1).forEach((s, i) => {
       const len = spec.scenes[i + 1].start - s.start;
-      assert.ok(len >= 0.55 && len <= (fam === "quiet" ? 1.65 : 1.4), `${tag}: beat ${i} is ${len.toFixed(2)} s`);
+      // (round D: the hook beat holds its text 1.8 s, the price beat holds the price 1.2 s after it lands)
+      const top = i === 0 ? (fam === "quiet" ? 2.6 : 2.3) : i === 1 && spec.texts.some((t) => t.text === inp.price && t.start > 0 && t.start < s.start + len) ? (fam === "quiet" ? 2.3 : 2.0) : fam === "quiet" ? 1.9 : 1.6;
+      assert.ok(len >= 0.55 && len <= top, `${tag}: beat ${i} is ${len.toFixed(2)} s`);
     });
     // Every photo beat moves: a push, a pan or a roll.
     for (const s of spec.scenes.slice(0, -1).filter((x) => x.mode === "photo" || x.mode === "depth")) {
@@ -111,4 +114,49 @@ test("end card: the call pill never lies on the product (lead and stage films, e
     }
   });
   assert.ok(lead > 100 && stage > 100, `${lead} lead, ${stage} stage films checked`);
+});
+
+const lead = (fn) => films((f) => { if (f.route === "lead") fn(f); });
+
+test("round D: the hook text stays 1.8 s, the price stays readable 1.2 s after it lands, no whole-photo tint on the product", () => {
+  let n = 0;
+  lead(({ spec, p, tag }) => {
+    const end = spec.scenes.at(-1).start;
+    const hook = spec.texts.filter((t) => t.start === 0);
+    assert.ok(hook.length > 0, tag + ": a hook");
+    for (const t of hook) assert.ok(t.end - t.start >= 1.8 - 1e-6, `${tag}: hook "${t.text}" ${(t.end - t.start).toFixed(2)} s`);
+    const hero = spec.texts.find((t) => t.text === p.price.tr && t.start > 0 && t.start < end - 1e-6);
+    assert.ok(hero, tag + ": price beat");
+    assert.ok(hero.end - hero.start >= 1.2 - 1e-6, `${tag}: price ${(hero.end - hero.start).toFixed(2)} s`);
+    for (const sc of spec.scenes.slice(0, -1)) assert.equal(sc.shade, undefined, tag + ": a tinted beat");
+    if (spec.shapes) for (const sh of spec.shapes) assert.ok(sh.opacity < 1 && sh.height < 0.4, tag + ": the plate is a band, not the photo");
+    n++;
+  });
+  assert.ok(n > 100, "" + n);
+});
+
+test("round D end card: nothing clipped, the product stays large, no framed thumbnail, call clear of it (every cut and shape)", () => {
+  let n = 0, framed = 0, min = 1;
+  lead(({ spec, ratio, p, inp, tag }) => {
+    const last = spec.scenes.at(-1);
+    if (last.mode === "cutout") framed++;
+    const L = ratioLayout(ratio);
+    for (const t of spec.texts.filter((x) => x.start >= last.start - 1e-6)) {
+      const b = boxOf(t, L), x = t.x ?? 0.5;
+      assert.ok(t.y - b.h / 2 >= SAFE.top - 5e-3 && t.y + b.h / 2 <= SAFE.bottom + 5e-3, `${tag}: "${t.text}" clipped vertically (${(t.y - b.h / 2).toFixed(3)}..${(t.y + b.h / 2).toFixed(3)})`);
+      assert.ok(x - b.w / 2 >= -1e-3 && x + b.w / 2 <= 1 + 1e-3, `${tag}: "${t.text}" clipped sideways`);
+    }
+    if (last.mode !== "photo" || !["taki", "mum"].includes(p.id)) return;
+    const px = inp.sizes.photos[0], c = inp.sizes.cutout, frame = frameSize(ratio, "720p");
+    const subject = c.x !== undefined ? { x: c.x, y: c.y } : { x: 0.5, y: 0.55 };
+    const extent = { w: Math.min(1, c.width / px.width), h: Math.min(1, c.height / px.height) };
+    const b = leadBox({ uri: last.image, size: px }, frame, last.keys[1], subject, extent);
+    const share = b.bottom - b.top;
+    min = Math.min(min, share);
+    assert.ok(share >= 0.4, `${tag}: the product is ${share.toFixed(2)} of the frame height`);
+    n++;
+  });
+  assert.equal(framed, 0, "no sample film falls back to the framed thumbnail");
+  assert.ok(n >= 2 * 18 * 3 * 2 - 40 && min >= END_SHARE - 0.02, `${n} films, min share ${min}`);
+  console.log(`round D: framed end cards ${framed}, min product share ${min.toFixed(3)} over ${n} ring/candle photo ends`);
 });
