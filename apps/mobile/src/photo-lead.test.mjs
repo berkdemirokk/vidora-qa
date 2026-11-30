@@ -141,6 +141,16 @@ test("round D end card: nothing clipped, the product stays large, no framed thum
     const last = spec.scenes.at(-1);
     if (last.mode === "cutout") framed++;
     const L = ratioLayout(ratio);
+    // No two end-card boxes (name, old price, price pill, call) meet; boxOf is the real pill box (font size x line height + padding, rotation).
+    const ends = spec.texts.filter((x) => x.start >= last.start - 1e-6).map((t) => {
+      const b = boxOf(t, L), x = t.x ?? 0.5;
+      return { t, l: x - b.w / 2, r: x + b.w / 2, top: t.y - b.h / 2, bot: t.y + b.h / 2 };
+    });
+    for (let i = 0; i < ends.length; i++)
+      for (let j = i + 1; j < ends.length; j++) {
+        const [a, b] = [ends[i], ends[j]];
+        assert.ok(!(a.l < b.r - 1e-6 && a.r > b.l + 1e-6 && a.top < b.bot - 1e-6 && a.bot > b.top + 1e-6), `${tag}: "${a.t.text}" and "${b.t.text}" overlap`);
+      }
     for (const t of spec.texts.filter((x) => x.start >= last.start - 1e-6)) {
       const b = boxOf(t, L), x = t.x ?? 0.5;
       assert.ok(t.y - b.h / 2 >= SAFE.top - 5e-3 && t.y + b.h / 2 <= SAFE.bottom + 5e-3, `${tag}: "${t.text}" clipped vertically (${(t.y - b.h / 2).toFixed(3)}..${(t.y + b.h / 2).toFixed(3)})`);

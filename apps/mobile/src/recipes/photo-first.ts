@@ -400,59 +400,83 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
   const safeTop = Math.max(SAFE.top, Y(0.075)), safeBot = Math.min(SAFE.bottom - 0.01, Y(0.94));
   const hOf = (t: ProductText) => boxOf(t, layout, c.logo).h;
   const tg = GAP.text * layout.tall;
+  // Texts as boxes that never meet: name, old price, price and call are stacked with a gap of at least GAP.text, the product box
+  // is only ever overlapped by the name and price, and the old price goes first (then the type shrinks) when the room is short.
   const bandLayout = () => {
-    // Rows top to bottom: name, old price (beside the price in the row form), price; the call is placed apart.
-    const rows: [ProductText[], number][] = [];
-    if (name) rows.push([[name], hOf(name)]);
-    if (old && price && (old.x ?? 0.5) !== 0.5) rows.push([[old, price], Math.max(hOf(old), hOf(price))]);
-    else {
-      if (old) rows.push([[old], hOf(old)]);
-      if (price) rows.push([[price], hOf(price)]);
-    }
-    const need = rows.reduce((a, r) => a + r[1], 0) + Math.max(0, rows.length - 1) * tg;
-    const ctaH = cta ? hOf(cta) : 0;
-    let best: { cost: number; z: number; ty: number; ys: [ProductText, number][] } | null = null;
-    for (let zz = 1; zz <= cap + 1e-9; zz += 0.04) {
-      for (let ty = 0.36; ty <= 0.66; ty += 0.02) {
-        const ks = keysAt(zz, ty);
-        const [b1, b2] = [leadBox(src, frame, ks[1], subject, extent), leadBox(src, frame, ks[2], subject, extent)];
-        const u = { left: Math.min(b1.left, b2.left), right: Math.max(b1.right, b2.right), top: Math.min(b1.top, b2.top), bottom: Math.max(b1.bottom, b2.bottom) };
-        if (b1.bottom - b1.top < END_SHARE) continue;
-        const ys: [ProductText, number][] = [];
-        const stack = (from: number, dir: 1 | -1) => {
-          let y = from;
-          for (const [ts, h] of dir === 1 ? rows : [...rows].reverse()) {
-            for (const t of ts) ys.push([t, r4(dir === 1 ? y + h / 2 : y - h / 2)]);
-            y += dir * (h + tg);
-          }
-        };
-        // The call under the product if it fits there, else above it.
-        let free = u.top - gap - safeTop;
-        let under = false;
-        if (cta) {
-          under = safeBot - (u.bottom + gap) >= ctaH;
-          if (!under && free < ctaH) continue;
-          ys.push([cta, r4(under ? Math.min(u.bottom + gap + ctaH / 2, safeBot - ctaH / 2) : u.top - gap - ctaH / 2)]);
-          if (!under) free -= ctaH + gap;
-        }
-        // The rest in the band above the product, else under it (over the call), else on the picture from the top.
-        const ctaTop = cta && under ? (ys[0][1] as number) - ctaH / 2 - tg : safeBot;
-        if (need <= free) stack(safeTop, 1);
-        else if (need <= ctaTop - (u.bottom + gap)) stack(ctaTop, -1);
-        else stack(safeTop, 1);
-        let cost = zz * 0.01 + (u.right - u.left > 0.96 ? 5 : 0);
-        for (const [t, y] of ys) {
-          const tb = boxOf(t, layout, c.logo), x = t.x ?? 0.5;
-          const ov = Math.max(0, Math.min(y + tb.h / 2, u.bottom) - Math.max(y - tb.h / 2, u.top)) * Math.max(0, Math.min(x + tb.w / 2, u.right) - Math.max(x - tb.w / 2, u.left));
-          cost += t === cta ? (ov > 0 ? 1e3 : 0) : ov * 50;
-          if (y - tb.h / 2 < safeTop - 1e-3 || y + tb.h / 2 > safeBot + 1e-3) cost += 1e3;
-        }
-        if (!best || cost < best.cost - 1e-9) best = { cost, z: zz, ty, ys };
+    const variants: [boolean, number][] = [[false, 1], [true, 1], [true, 0.88], [true, 0.76]];
+    for (const [dropOld, k] of variants) {
+      if (dropOld && !old) continue;
+      const items = [name, dropOld ? null : old, price, cta].filter((t): t is ProductText => !!t);
+      const size = new Map(items.map((t) => [t, t.size]));
+      const box = (t: ProductText) => boxOf({ ...t, size: (size.get(t) as number) * k }, layout, c.logo);
+      const row = !!old && !dropOld && !!price && (old.x ?? 0.5) !== 0.5;
+      const rows: ProductText[][] = [];
+      if (name) rows.push([name]);
+      if (row && old && price) rows.push([old, price]);
+      else {
+        if (old && !dropOld) rows.push([old]);
+        if (price) rows.push([price]);
       }
+      const rh = (r: ProductText[]) => Math.max(...r.map((t) => box(t).h));
+      const ctaH = cta ? box(cta).h : 0;
+      let best: { cost: number; z: number; ty: number; ys: [ProductText, number][] } | null = null;
+      for (let zz = 1; zz <= cap + 1e-9; zz += 0.04) {
+        for (let ty = 0.36; ty <= 0.66; ty += 0.02) {
+          const ks = keysAt(zz, ty);
+          const [b1, b2] = [leadBox(src, frame, ks[1], subject, extent), leadBox(src, frame, ks[2], subject, extent)];
+          if (b1.bottom - b1.top < END_SHARE) continue;
+          const u = { left: Math.min(b1.left, b2.left), right: Math.max(b1.right, b2.right), top: Math.min(b1.top, b2.top), bottom: Math.max(b1.bottom, b2.bottom) };
+          // The body (name, old price, price) stacked from `from` downwards (dir 1) or upwards (dir -1).
+          const stack = (from: number, dir: 1 | -1) => {
+            const ys: [ProductText, number][] = [];
+            let y = from;
+            for (const r of dir === 1 ? rows : [...rows].reverse()) {
+              const h = rh(r);
+              for (const t of r) ys.push([t, r4(dir === 1 ? y + h / 2 : y - h / 2)]);
+              y += dir * (h + tg);
+            }
+            return { ys, end: y };
+          };
+          const callAt = (y: number): [ProductText, number][] => (cta ? [[cta, r4(y)]] : []);
+          const cUnder = u.bottom + gap + ctaH / 2, cAbove = u.top - gap - ctaH / 2;
+          const topEnd = stack(safeTop, 1).end - tg;
+          const cands: [ProductText, number][][] = [
+            [...stack(safeTop, 1).ys, ...callAt(Math.min(cUnder, safeBot - ctaH / 2))],
+            [...stack(safeTop, 1).ys, ...callAt(cAbove)],
+            [...stack(cAbove - ctaH / 2 - tg, -1).ys, ...callAt(cAbove)],
+            [...stack(u.bottom + gap, 1).ys, ...callAt(stack(u.bottom + gap, 1).end - tg + tg + ctaH / 2)],
+            [...stack(safeTop, 1).ys, ...callAt(topEnd + tg + ctaH / 2)],
+          ];
+          for (const ys of cands) {
+            let cost = zz * 0.01 + (u.right - u.left > 0.96 ? 5 : 0);
+            const bs = ys.map(([t, y]) => {
+              const b = box(t), x = t.x ?? 0.5;
+              return { t, l: x - b.w / 2, r: x + b.w / 2, top: y - b.h / 2, bot: y + b.h / 2 };
+            });
+            for (const b of bs) {
+              const ov = Math.max(0, Math.min(b.bot, u.bottom) - Math.max(b.top, u.top)) * Math.max(0, Math.min(b.r, u.right) - Math.max(b.l, u.left));
+              cost += b.t === cta ? (ov > 0 ? 1e3 : 0) : ov * 50;
+              if (b.top < safeTop - 1e-3 || b.bot > safeBot + 1e-3 || b.l < -1e-3 || b.r > 1 + 1e-3) cost += 1e3;
+            }
+            // (no two boxes meet: a gap of GAP.text between those that share a column band)
+            for (let i = 0; i < bs.length; i++)
+              for (let j = i + 1; j < bs.length; j++) {
+                const [a, b] = [bs[i], bs[j]];
+                if (a.l < b.r && a.r > b.l && a.top < b.bot + tg - 1e-3 && a.bot + tg - 1e-3 > b.top) cost += 1e3;
+              }
+            if (!best || cost < best.cost - 1e-9) best = { cost, z: zz, ty, ys };
+          }
+        }
+      }
+      if (!best || best.cost >= 1e3) continue;
+      for (const [t, y] of best.ys) {
+        t.y = y;
+        t.size = r4((size.get(t) as number) * k);
+      }
+      if (dropOld && price) price.x = 0.5;
+      return { keys: keysAt(best.z, best.ty), texts: { name, price, cta, old: dropOld ? null : old }, card: null as string | null };
     }
-    if (!best || best.cost >= 1e3) return null;
-    for (const [t, y] of best.ys) t.y = y;
-    return { keys: keysAt(best.z, best.ty), texts: { name, price, cta, old }, card: null as string | null };
+    return null;
   };
 
   const keysAt = (zz: number, ty = mid): ProductKey[] => {
