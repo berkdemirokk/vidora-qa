@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setSprint4Native } from "./native-gate.ts";
 import { ratioLayout } from "./recipes/build.ts";
-import { EDITORIAL_CUTS, buildEditorialSpec, cutById, editorialRoute } from "./recipes/editorial.ts";
+import { EDITORIAL_CUTS, buildEditorialSpec, editorialRoute } from "./recipes/editorial.ts";
 import { boxOf, cutLook } from "./recipes/look.ts";
 import { END_SHARE, SAFE, leadBox } from "./recipes/photo-first.ts";
 import { productBox, stageGeo } from "./recipes/stage.ts";
@@ -58,7 +58,7 @@ const ctaBox = (spec, ratio) => {
 
 test("lead films: real beats, named joins (never all cuts; Quiet blurs, pushes and wipes), at most one framed card", () => {
   let n = 0, cards = 0;
-  films(({ spec, route, cut, ratio, tag, inp, p }) => {
+  films(({ spec, route, cut, tag, inp }) => {
     if (route !== "lead") return;
     n++;
     inp = inp ?? { price: p.price.tr };
@@ -93,7 +93,7 @@ test("lead films: real beats, named joins (never all cuts; Quiet blurs, pushes a
 
 test("end card: the call pill never lies on the product (lead and stage films, every cut and shape)", () => {
   let lead = 0, stage = 0;
-  films(({ spec, route, p, ratio, inp, tag }) => {
+  films(({ spec, route, ratio, inp, tag }) => {
     const cta = ctaBox(spec, ratio);
     if (!cta) return;
     const last = spec.scenes.at(-1);

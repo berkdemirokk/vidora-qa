@@ -398,7 +398,6 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
   }
 
   const safeTop = Math.max(SAFE.top, Y(0.075)), safeBot = Math.min(SAFE.bottom - 0.01, Y(0.94));
-  const hOf = (t: ProductText) => boxOf(t, layout, c.logo).h;
   const tg = GAP.text * layout.tall;
   // Texts as boxes that never meet: name, old price, price and call are stacked with a gap of at least GAP.text, the product box
   // is only ever overlapped by the name and price, and the old price goes first (then the type shrinks) when the room is short.
