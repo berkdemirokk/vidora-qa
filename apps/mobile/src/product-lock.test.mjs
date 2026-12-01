@@ -247,3 +247,22 @@ test("lockAvailable is false without the native module; hero paste-back stays of
   assert.equal(lockAvailable(), false);
   assert.equal(HERO_LOCK, false);
 });
+
+test("release gate: an unmatched lockable shot is rejected, never shown as the product", async () => {
+  const { shotRejected } = await import("./product-lock.ts");
+  assert.equal(shotRejected("ai", "context", true), true, "lock ran, no match: drop the raw AI shot");
+  assert.equal(shotRejected("ai", "macro", true), true);
+  assert.equal(shotRejected("locked", "context", true), false, "matched: keep");
+  assert.equal(shotRejected("bbox", "hand", true), false, "box fit: keep");
+  assert.equal(shotRejected("ai", null, true), false, "garment model styles are never pasted");
+  assert.equal(shotRejected("ai", "context", false), false, "older binary without the module: old behaviour");
+});
+
+test("release gate: generateShots drops unmatched shots and counts them (source contract)", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./cloud.ts", import.meta.url), "utf8");
+  assert.match(src, /shotRejected\(locked\.mode, kind, lockAvailable\(\)\)/, "the gate is applied to every editorial shot");
+  assert.match(src, /return \{ \.\.\.result, rejected \};/, "the rejected count reaches the editor");
+  const ui = fs.readFileSync(new URL("../app/create.tsx", import.meta.url), "utf8");
+  assert.match(ui, /ürün birebir korunamadı/, "the seller is told, not shown a fake success");
+});

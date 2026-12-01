@@ -181,6 +181,15 @@ export const lockAvailable = (): boolean => LOCK_ENABLED && native != null;
 
 const modes = new Map<string, LockMode>();
 
+/**
+ * Release gate: a lockable shot that paste-back could not match ("ai") must not be shown as the
+ * product. True = drop it (the film uses the seller's own photo instead). Only when the lock can
+ * run on this build; an older binary without the module keeps its previous behaviour.
+ */
+export function shotRejected(mode: LockMode, kind: LockKind | null, available: boolean): boolean {
+  return available && kind !== null && mode === "ai";
+}
+
 /** Mode of a shot this session produced; for the "küçük farklar olabilir" note. */
 export function lockModeOf(uri: string): LockMode | null {
   return modes.get(uri) ?? null;

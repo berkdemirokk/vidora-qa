@@ -141,9 +141,9 @@ test("minors: recipe file name, photo strip limits, poster key from the binary",
   assert.match(posters, /Constants\.platform\?\.ios\?\.buildNumber \?\?/);
 });
 
-test("release: version 1.2.0 and an iOS 26 SDK image for store and preview builds", () => {
+test("release: version 1.3.0 and an iOS 26 SDK image for store and preview builds", () => {
   const app = JSON.parse(read("../app.json"));
-  assert.equal(app.expo.version, "1.2.0");
+  assert.equal(app.expo.version, "1.3.0");
   assert.equal(app.expo.runtimeVersion.policy, "appVersion");
   const eas = JSON.parse(read("../eas.json"));
   assert.equal(eas.build.production.ios.image, "latest");

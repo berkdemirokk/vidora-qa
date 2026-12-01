@@ -2588,6 +2588,16 @@ export default function CreateProductVideo() {
       const next = mergeShots(old, result.ai);
       for (const uri of old) if (!next.includes(uri)) discardEditorFile(uri);
       setAiShots(next);
+      const rejected = "rejected" in result ? result.rejected : 0;
+      if (rejected > 0 && !result.error) {
+        // Product identity is a release gate: an unmatched shot is never shown as protected.
+        setMessage(
+          t(
+            `${rejected} çekimde ürün birebir korunamadı; o çekimlerin yerine kendi fotoğrafın kullanılıyor.`,
+            `The product could not be kept exact in ${rejected} shot(s); your own photo is used instead.`,
+          ),
+        );
+      }
       if (result.error) {
         diag("editorial shots failed", { code: result.error.code });
         setMessage(

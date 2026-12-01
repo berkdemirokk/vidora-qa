@@ -4,6 +4,7 @@
  "{0}\nKlipler kitaplıkta kalır.": "{0}\nIts clips stay in the library.",
  "{0} {1}, otomatik yenilenir. {2}": "{0} {1}, renews automatically. {2}",
  "{0} aşağı": "{0} down",
+ "{0} çekimde ürün birebir korunamadı; o çekimlerin yerine kendi fotoğrafın kullanılıyor.": "The product could not be kept exact in {0} shot(s); your own photo is used instead.",
  "{0} dakika": "{0} {1}",
  "{0} dosya Fotoğraflar'a kaydedildi.": "{0} files saved to Photos.",
  "{0} fotoğraf": "{0} photos",
