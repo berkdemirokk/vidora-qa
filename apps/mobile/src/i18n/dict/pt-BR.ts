@@ -3,6 +3,7 @@
  * Generated from tools/extract-i18n.mjs; {0}, {1} are values filled in by the app.
  */
 export const ptBR: Readonly<Record<string, string>> = {
+  "{0} çekimde ürün birebir korunamadı; o çekimlerin yerine kendi fotoğrafın kullanılıyor.": "Em {0} cena(s) não foi possível manter o produto exato; sua própria foto é usada no lugar.",
   "yalnızca bu cihazda işlenir ve saklanır.": "são processados e guardados apenas neste dispositivo.",
   "bu cihazda işlenir ve saklanır. AI Sahne ya da yapay zekâ çekimi kullanırsan o ürün fotoğrafı sahne üretilmek üzere Vidora'nın sunucusuna gönderilir ve orada saklanmaz.": "são processados e guardados neste dispositivo. Se você usar a Cena IA ou as fotos com IA, essa foto de produto é enviada ao servidor do Vidora para criar a cena e não fica guardada lá.",
   "Yeni videolar bu yazı tipiyle başlar. Vurgu rengi Fiyat afişi şablonlarında kullanılır.": "Novos vídeos começam com esta fonte. A cor de destaque é usada nos modelos de Cartaz de preço.",

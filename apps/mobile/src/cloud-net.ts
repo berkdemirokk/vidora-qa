@@ -123,7 +123,8 @@ export async function collectScenes<T>(
  */
 export async function requestShots(
   category: CategoryId | null,
-  post: (fields: Record<string, string>, index: number) => Promise<string>,
+  /** The saved file's URI, or null when the shot was rejected (product not protected) and nothing is kept. */
+  post: (fields: Record<string, string>, index: number) => Promise<string | null>,
   onStep?: (index: number) => void,
   count: number = SHOT_STYLES.length,
   plan?: ShotPlan,

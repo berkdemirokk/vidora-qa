@@ -3,6 +3,7 @@
  * Generated from tools/extract-i18n.mjs; {0}, {1} are values filled in by the app.
  */
 export const it: Readonly<Record<string, string>> = {
+  "{0} çekimde ürün birebir korunamadı; o çekimlerin yerine kendi fotoğrafın kullanılıyor.": "In {0} scatto/i non è stato possibile mantenere il prodotto identico; al suo posto viene usata la tua foto.",
   "yalnızca bu cihazda işlenir ve saklanır.": "vengono elaborati e conservati solo su questo dispositivo.",
   "bu cihazda işlenir ve saklanır. AI Sahne ya da yapay zekâ çekimi kullanırsan o ürün fotoğrafı sahne üretilmek üzere Vidora'nın sunucusuna gönderilir ve orada saklanmaz.": "vengono elaborati e conservati su questo dispositivo. Se usi Scena IA o gli scatti IA, quella foto prodotto viene inviata al server di Vidora per creare la scena e non viene conservata lì.",
   "Yeni videolar bu yazı tipiyle başlar. Vurgu rengi Fiyat afişi şablonlarında kullanılır.": "I nuovi video partono con questo carattere. Il colore d'accento si usa nei modelli Cartello prezzo.",

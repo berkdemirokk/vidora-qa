@@ -25,7 +25,8 @@ import {
 import type { CategoryId } from "./product-catalog";
 import { saveStill } from "./product";
 import { buildMainImageSpec, mainImageFit } from "./product-templates";
-import { HERO_LOCK, lockAvailable, lockKind, lockShot } from "./product-lock";
+import { diag } from "./diag";
+import { HERO_LOCK, lockAvailable, lockKind, lockShot, shotRejected } from "./product-lock";
 import {
   CloudError,
   PHOTO_MAX_BYTES,
@@ -295,7 +296,7 @@ export async function generateShots(options: {
   onStep?: (index: number) => void;
   /** Shots to ask for (the first `count`); default all that are needed. */
   count?: number;
-}): Promise<{ ai: (string | null)[]; error: CloudError | null }> {
+}): Promise<{ ai: (string | null)[]; error: CloudError | null; rejected: number }> {
   if (!cloudAvailable()) throw new CloudError("not-configured");
   if (!(await hasAiConsent())) throw new CloudError("consent-required");
   const plan: ShotPlan = {
@@ -306,7 +307,8 @@ export async function generateShots(options: {
   };
   const { side } = planOf(plan);
   const needed = macroFromPhoto(options.sourceSize) ? 2 : 3;
-  return requestShots(
+  let rejected = 0;
+  const result = await requestShots(
     options.category,
     async (fields) => {
       const style = fields.style as ShotStyleId;
@@ -328,13 +330,27 @@ export async function generateShots(options: {
       const file = new File(Paths.cache, "vidora-ai-scene-" + randomUUID() + ".jpg");
       file.create();
       await file.write(result.jpeg);
-      // The seller's real pixels go back over the model's redraw; any failure keeps the raw shot.
+      // The seller's real pixels go back over the model's redraw.
+      const kind = lockKind(style);
       const locked = await lockShot({
         scene: file.uri,
         cutout: options.product,
         at,
-        kind: lockKind(style),
+        kind,
       });
+      // Release gate "the product never changes": when paste-back can run on this build but the
+      // shot could not be matched (mode "ai"), the model's redraw of the product is NOT used. The
+      // slot stays empty and the film falls back to the seller's own photo.
+      if (shotRejected(locked.mode, kind, lockAvailable())) {
+        try {
+          file.delete();
+        } catch {
+          // Only a leftover file in the cache.
+        }
+        rejected++;
+        diag("editorial shot rejected: product not matched", { style, score: locked.score });
+        return null;
+      }
       if (locked.uri !== file.uri) {
         try {
           file.delete();
@@ -348,6 +364,7 @@ export async function generateShots(options: {
     Math.min(options.count ?? needed, needed),
     plan,
   );
+  return { ...result, rejected };
 }
 
 /** Deletes cached scenes the user did not keep. */
