@@ -1,20 +1,21 @@
 # Store build on the free GitHub macOS runner without Expo/EAS: expo prebuild + xcodebuild archive,
-# signed automatically with the App Store Connect API key, uploaded to TestFlight by exportArchive.
+# On manual runs only, cloud-sign the exported IPA and upload it to TestFlight with altool.
+# Pull requests only archive and validate; they do not read release secrets or upload.
 # Never submits to App Review. The public QA copy has placeholders; real values come from secrets.
 name: TestFlight build
 
 on:
   workflow_dispatch:
-    inputs:
-      runner:
-        description: "macOS runner (macos-15 when macos-26 has no capacity)"
-        type: choice
-        options: [macos-26, macos-15]
-        default: macos-26
+  pull_request:
+    paths:
+      - '.github/workflows/testflight.yml'
+
+permissions:
+  contents: read
 
 jobs:
   ios:
-    runs-on: ${{ inputs.runner }}
+    runs-on: xcode-27
     timeout-minutes: 150
     env:
       CI: "1"
@@ -29,7 +30,16 @@ jobs:
         with:
           node-version: 24
 
+      - name: Verify Xcode and iPhoneOS SDK
+        run: |
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iPhoneOS SDK: $sdk"
+          [[ "$sdk" =~ ^[0-9]+(\.[0-9]+)*$ ]] && (( ${sdk%%.*} >= 27 )) ||
+            { echo "::error::iPhoneOS SDK 27 or newer is required (found $sdk)"; exit 1; }
+
       - name: Check secrets
+        if: github.event_name == 'workflow_dispatch'
         env:
           ASC_P8: ${{ secrets.ASC_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -41,11 +51,9 @@ jobs:
           for v in ASC_P8 ASC_KEY_ID ASC_ISSUER_ID FIREBASE_KEY SUPPORT_EMAIL WORKER_HOST; do
             [ -n "${!v}" ] || { echo "missing secret $v"; exit 1; }
           done
-          # Newest release Xcode (no beta/RC): App Store uploads must be built with a release SDK.
-          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|rc|release_candidate' | sort -V | tail -1)
-          sudo xcode-select -s "$XCODE"; xcodebuild -version
 
       - name: Restore real config (app code only, tests untouched)
+        if: github.event_name == 'workflow_dispatch'
         env:
           FIREBASE_KEY: ${{ secrets.FIREBASE_KEY }}
           SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
@@ -78,6 +86,7 @@ jobs:
           cd ios && pod install
 
       - name: ASC key file
+        if: github.event_name == 'workflow_dispatch'
         env:
           ASC_P8: ${{ secrets.ASC_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -89,9 +98,6 @@ jobs:
 
       - name: Archive
         working-directory: apps/mobile/ios
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           WORKSPACE=$(ls -d *.xcworkspace | head -1); SCHEME="${WORKSPACE%.xcworkspace}"
           # No development profile is possible (the team has no devices): sign ad hoc here, keeping the
@@ -113,7 +119,22 @@ jobs:
             exit 1
           fi
 
+      - name: Verify archived app SDK and launch screen
+        run: |
+          apps=("$RUNNER_TEMP/Vidora.xcarchive/Products/Applications/"*.app)
+          [[ ${#apps[@]} -eq 1 && -d "${apps[0]}" ]] ||
+            { echo "::error::Expected one archived app"; exit 1; }
+          plist="${apps[0]}/Info.plist"
+          sdk="$(plutil -extract DTSDKName raw -o - "$plist")"
+          echo "Archived app SDK: $sdk"
+          [[ "$sdk" =~ ^iphoneos([0-9]+)(\.[0-9]+)*$ ]] && (( BASH_REMATCH[1] >= 27 )) ||
+            { echo "::error::Archived app must use iPhoneOS SDK 27 or newer (found $sdk)"; exit 1; }
+          plutil -extract UILaunchStoryboardName raw -o /dev/null "$plist" 2>/dev/null ||
+            plutil -extract UILaunchScreen xml1 -o /dev/null "$plist" 2>/dev/null ||
+            { echo "::error::Archived app is missing an iOS launch screen"; exit 1; }
+
       - name: Export (App Store signing)
+        if: github.event_name == 'workflow_dispatch'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -139,17 +160,19 @@ jobs:
           grep -q applesignin ent.txt || { echo "Sign in with Apple entitlement missing"; exit 1; }
 
       - name: Upload to TestFlight
+        if: github.event_name == 'workflow_dispatch'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       - name: Wait for App Store Connect processing (never submits to review)
+        if: github.event_name == 'workflow_dispatch'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: node tools/asc-build-status.mjs --wait 45
 
       - name: Remove key
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         run: rm -rf ~/.appstoreconnect
