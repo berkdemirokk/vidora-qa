@@ -1,0 +1,55 @@
+name: Cinematic iOS build
+
+on:
+  push:
+    branches: [feat/vidora-2-cinematic-engine]
+    paths:
+      - '.github/workflows/cinematic-build.yml'
+      - 'apps/mobile/**'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cinematic-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator-build:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      CI: "1"
+      EXPO_PUBLIC_QA_CINEMATIC: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Generate the iOS workspace
+        working-directory: apps/mobile
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install --clean
+          cd ios
+          pod install
+      - name: Compile the simulator app
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          workspaces=( *.xcworkspace )
+          workspace="${workspaces[0]}"
+          scheme="${workspace%.xcworkspace}"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/vidora-cinematic" CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/vidora-cinematic-build.log"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: cinematic-build-log
+          path: ${{ runner.temp }}/vidora-cinematic-build.log
+          if-no-files-found: ignore
