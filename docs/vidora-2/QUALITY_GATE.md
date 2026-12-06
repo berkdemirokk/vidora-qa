@@ -28,3 +28,9 @@ python tools/vidora2/verify_video.py dark-reveal.mp4 evidence/dark-reveal
 ```
 
 Bu komut kareleri ve makine tarafından değerlendirilen raporu kaydeder. Sahne, ürün ve uygulama kabulü incelemeci tarafından ayrıca işaretlenir.
+
+## FORM 07 referans ölçümü
+
+Masaüstü referansı 1080×1920 H.264 MP4, 30 FPS ve 300 dekode kare içeriyor. Video ve iki kanallı AAC ses 10,000 saniye. Ses seviyesi −18,0 LUFS, gerçek tepe −5,9 dBTP. Altı dekode karede kapak ve etiket, ana pozdan detay ve kapanışa kadar tutarlı göründü. İlk kareler silüet olarak tasarlandı. Yansıma ve sis katmanlı simülasyonlar. Render, Blender ile üretilen FORM 07 şişesinin bilinen matını kullanıyor. Bu ölçüm iOS Vision segmentasyonu, cam geçirgenliği veya fiziksel cihaz performansı için kanıt sayılmıyor.
+
+25 girdilik paket iki kaynak manifesti içerir. Parfümde beş sentetik koşul var. Çanta, ayakkabı, takı ve kozmetikte her kategori için bir lisanslı gerçek kaynak ve dört kontrollü türev var. [Referansı yeniden üretme](../../tools/vidora2/README.md) · [Kaynak ve lisans ayrıntıları](SECONDARY_FIXTURES.md)
