@@ -11,6 +11,7 @@ import {
 } from "./media";
 import { nativeErrorEnglish, nativeErrorTurkish } from "./native-errors";
 import { diag } from "./diag";
+import { QA_CINEMATIC } from "./config";
 import { look2, setLook2Native, setSprint4Native } from "./native-gate";
 import {
   fallbackErrorText,
@@ -31,6 +32,7 @@ import {
 
 type Subscription = { remove: () => void };
 type NativeProduct = {
+  cinematicFeatures?: () => string[];
   cutout: (source: string, dest: string) => Promise<Cutout>;
   render: (spec: ProductVideoSpec, dest: string) => Promise<string>;
   /** Missing in builds made before the preview was added. */
@@ -366,6 +368,16 @@ export async function cutOut(
   }
 }
 
+/** Check both the opt-in bundle flag and its native renderer's capability. */
+export function darkRevealAvailable(): boolean {
+  if (!QA_CINEMATIC) return false;
+  try {
+    return native?.cinematicFeatures?.()?.includes("dark-reveal") === true;
+  } catch {
+    return false;
+  }
+}
+
 /** True when this build can separate a subject for the cover template. */
 export function hasSubjectMask(): boolean {
   return typeof native?.subjectMask === "function";
@@ -437,6 +449,11 @@ export async function renderProductVideo(
   onProgress: (progress: number) => void,
 ): Promise<Clip> {
   const product = needNative();
+  if (spec.cinematic && !darkRevealAvailable())
+    throw new LocalizedError(
+      "Dark Reveal için uyumlu bir iOS QA derlemesi gerekir.",
+      "Dark Reveal requires a compatible iOS QA build.",
+    );
   const problems = specProblems(spec);
   if (problems.length > 0)
     throw new LocalizedError(
@@ -452,7 +469,12 @@ export async function renderProductVideo(
   });
   try {
     await product.render(spec, target.uri);
-    return await registerExport(target, name, spec.duration);
+    return await registerExport(
+      target,
+      name,
+      spec.duration,
+      spec.cinematic ? { thumbAt: 4.5 } : undefined,
+    );
   } catch (error) {
     discardTarget(target);
     throw localized(error);

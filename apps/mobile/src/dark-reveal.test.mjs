@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { frameSize, poseAt, specProblems } from "./product-templates.ts";
+import { buildDarkReveal, DARK_REVEAL } from "./recipes/dark-reveal.ts";
+
+const input = {
+  cutout: { uri: "file:///bottle.png", width: 484, height: 1224 },
+  audioUri: "file:///dark-reveal.m4a",
+  watermark: true,
+};
+
+test("Dark Reveal uses the native single-product path and original pixel layer", () => {
+  const spec = buildDarkReveal({ ...input, title: "  Maison    Ambre " });
+  assert.deepEqual(specProblems(spec), []);
+  assert.equal(spec.product, input.cutout.uri);
+  assert.deepEqual(frameSize(spec.ratio, spec.quality), { width: 1080, height: 1920 });
+  assert.equal(spec.duration * spec.fps, 300);
+  assert.equal(spec.cinematic.preset, DARK_REVEAL.id);
+  assert.equal(spec.scenes, undefined);
+  assert.equal(spec.relief, 0);
+  assert.equal(spec.look.harmonize, 0);
+  assert.equal(spec.look.edge, 0);
+  assert.equal(spec.music.uri, input.audioUri);
+  assert.equal(spec.watermark, true);
+  assert.deepEqual(spec.shots.map((shot) => shot.t), [6, 8]);
+  assert.deepEqual(spec.texts.map((text) => text.text), ["Maison Ambre"]);
+  assert.deepEqual(buildDarkReveal(input).texts, []);
+});
+
+test("wide bottles remain in the side safe area through the detail move", () => {
+  const cutout = { ...input.cutout, width: 1100, height: 600 };
+  const spec = buildDarkReveal({ ...input, cutout });
+  for (let frame = 0; frame < spec.duration * spec.fps; frame++) {
+    const time = frame / spec.fps;
+    const pose = poseAt(spec.keys, time);
+    const shot = spec.shots.findLast(({ t }) => t <= time);
+    const zoom = shot?.zoom ?? 1;
+    const width = pose.scale * 16 / 9 * cutout.width / cutout.height;
+    const center = zoom > 1
+      ? 0.5 - zoom * (shot.focusX ?? 0) * width
+      : pose.x;
+    const half = zoom * width / 2;
+    assert.ok(center - half >= 0.02 && center + half <= 0.98);
+    assert.equal(pose.yaw, 0);
+    assert.equal(pose.rotation, 0);
+    assert.equal(pose.opacity, 1);
+  }
+});
+
+test("cinematic data is rejected outside supported strengths, camera geometry and duration", () => {
+  const spec = buildDarkReveal(input);
+  assert.ok(specProblems({ ...spec, cinematic: { ...spec.cinematic, rearFog: NaN } }).includes("cinematic"));
+  assert.ok(specProblems({ ...spec, duration: 12 }).includes("cinematic"));
+  assert.ok(specProblems({ ...spec, keys: [{ ...spec.keys[0], yaw: 5 }] }).includes("cinematic"));
+  assert.ok(!specProblems({ ...spec, cinematic: undefined }).includes("cinematic"));
+});

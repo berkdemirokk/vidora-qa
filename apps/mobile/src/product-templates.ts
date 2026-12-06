@@ -544,7 +544,17 @@ export type ProductScene = {
 
 export const MAX_SCENES = 16;
 
+export type ProductCinematic = {
+  preset: "dark-reveal";
+  beam: number;
+  rearFog: number;
+  frontFog: number;
+  dust: number;
+};
+
 export type ProductVideoSpec = {
+  /** Optional atmosphere for the single-product renderer. */
+  cinematic?: ProductCinematic;
   /** Cut-out PNG with transparency. */
   product: string;
   quality: ProductQuality;
@@ -3024,6 +3034,20 @@ export function specProblems(spec: ProductVideoSpec): string[] {
   const out: string[] = [];
   const d = spec.duration;
   if (!spec.product) out.push("product");
+  if (spec.cinematic !== undefined) {
+    const effect = spec.cinematic;
+    if (
+      !effect ||
+      effect.preset !== "dark-reveal" ||
+      (spec.scenes?.length ?? 0) > 0 ||
+      d !== 10 ||
+      spec.keys.some((key) => key.yaw !== 0 || Math.abs(key.rotation) > 3) ||
+      ![effect.beam, effect.rearFog, effect.frontFog, effect.dust].every(
+        (strength) => fin(strength) && strength >= 0 && strength <= 1,
+      )
+    )
+      out.push("cinematic");
+  }
   if (!fin(d) || d < LIMITS.minDuration || d > LIMITS.maxDuration)
     out.push("duration");
   for (const c of [

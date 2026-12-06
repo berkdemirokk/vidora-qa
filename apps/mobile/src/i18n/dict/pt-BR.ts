@@ -1237,4 +1237,13 @@ export const ptBR: Readonly<Record<string, string>> = {
   "Öne çıkan özellikler": "Pontos fortes",
   "Kısa bir özellik yaz": "Escreva uma característica curta",
   "Bu kurgu 3 kısa özellik ister": "Este corte pede 3 pontos curtos",
+  "Dark Reveal için uyumlu bir iOS QA derlemesi gerekir.": "Dark Reveal requer uma versão de QA compatível para iOS.",
+  "Dark Reveal ses dosyası açılamadı.": "Não foi possível abrir a trilha sonora de Dark Reveal.",
+  "Hazır maskeli QA örneği": "Exemplo de QA com máscara pronta",
+  "Kapanış metni": "Texto final",
+  "Kapanış metni (isteğe bağlı)": "Texto final (opcional)",
+  "Parfüm fotoğrafını seç": "Escolha uma foto de perfume",
+  "Seçilen parfüm fotoğrafı": "Foto de perfume selecionada",
+  "sn": "s",
+  "Ürün arka plandan ayrılamadı. Şişenin etrafında boşluk olan bir fotoğraf seç.": "Não foi possível separar o produto. Escolha uma foto com espaço ao redor do frasco.",
 };

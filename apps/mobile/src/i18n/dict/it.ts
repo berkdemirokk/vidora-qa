@@ -1236,4 +1236,13 @@ export const it: Readonly<Record<string, string>> = {
   "Öne çıkan özellikler": "Punti di forza",
   "Kısa bir özellik yaz": "Scrivi una caratteristica breve",
   "Bu kurgu 3 kısa özellik ister": "Questo montaggio richiede 3 punti brevi",
+  "Dark Reveal için uyumlu bir iOS QA derlemesi gerekir.": "Dark Reveal richiede una build iOS di test compatibile.",
+  "Dark Reveal ses dosyası açılamadı.": "Impossibile aprire la traccia audio di Dark Reveal.",
+  "Hazır maskeli QA örneği": "Esempio QA con maschera pronta",
+  "Kapanış metni": "Testo finale",
+  "Kapanış metni (isteğe bağlı)": "Testo finale (facoltativo)",
+  "Parfüm fotoğrafını seç": "Scegli una foto di profumo",
+  "Seçilen parfüm fotoğrafı": "Foto di profumo selezionata",
+  "sn": "s",
+  "Ürün arka plandan ayrılamadı. Şişenin etrafında boşluk olan bir fotoğraf seç.": "Impossibile isolare il prodotto. Scegli una foto con spazio attorno al flacone.",
 };

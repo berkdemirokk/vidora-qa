@@ -61,7 +61,7 @@ import {
   type SampleProduct,
 } from "../../../src/sample-products";
 import { posterProductForCut } from "../../../src/gallery-posters";
-import { pickProductPhotos } from "../../../src/product";
+import { darkRevealAvailable, pickProductPhotos } from "../../../src/product";
 import type { RecipeVariant } from "../../../src/recipes";
 import { diag } from "../../../src/diag";
 import { useReduceMotion } from "../../../src/studio/controls";
@@ -1096,6 +1096,16 @@ export default function Studio() {
               : undefined
           }
         />
+        {darkRevealAvailable() && (
+          <View style={{ marginHorizontal: Space.gutter, marginVertical: Space.m }}>
+            <Button
+              label="Dark Reveal"
+              icon="film"
+              onPress={() => router.push("/cinematic")}
+              testID="home-dark-reveal"
+            />
+          </View>
+        )}
         <SampleProductsRow onSample={openSampleProduct} />
         <TemplateGallery
           armed={armed}

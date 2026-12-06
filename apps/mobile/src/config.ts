@@ -108,3 +108,6 @@ export const SINGLE_FLOW = true;
  * others stay in the code (hidden), never deleted.
  */
 export const SINGLE_FLOW_TEMPLATES = ["campaign", "discount", "showcase"] as const;
+
+/** Dark Reveal is available only in opt-in QA bundles and compatible native builds. */
+export const QA_CINEMATIC = process.env.EXPO_PUBLIC_QA_CINEMATIC === "1";
