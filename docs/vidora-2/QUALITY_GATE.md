@@ -1,0 +1,30 @@
+# Dark Reveal kalite kapısı
+
+Kapı iki ayrı kanıtı değerlendirir. Masaüstü sanat yönetimi videosu kompozisyonu, hareket ritmini ve ses tasarımını gösterir. iOS sürüm kararı için aynı beş girdiyle uygulamadan alınmış videolar gerekir. Her girdinin sonucu ve çıktıyı üreten commit kaydedilir.
+
+## Kabul ölçütleri
+
+| Alan | Ölçüm veya inceleme | Kabul koşulu |
+|---|---|---|
+| Dosya | `tools/vidora2/verify_video.py` | 300 decoded kare, 30 FPS, 10 saniye, 1080×1920, H.264 MP4 ve AAC. |
+| Ses | FFmpeg EBU R128 ve kulaklıkla dinleme | -25 ile -10 LUFS, tepe en fazla -1 dBTP, kesik kapanış veya duyulur clipping yok. Giriş, açılma, detay ve kapanış zamanları kontrol edilir. |
+| Sahne | 0,6 / 2,3 / 4,5 / 6,8 / 8,9 / 9,8 sn kareleri ve tam hız oynatma | Arka ışık, ön/arka atmosfer ve kamera ayrı hareket eder. Kesik, sıçrama ve bir karelik geri dönüş görülmez. |
+| Ürün kimliği | Girdi fotoğrafı ve 4,5 / 6,8 / 8,9 sn kareleri yan yana | Etiket, yazım, oran, renk ve yüzey detayı korunur. Ürün ölçeği ve yerleşimi amaçlıdır. Macrodaki kontrollü kırpma yalnızca detay planına aittir. |
+| Maske | Silüet, şişe kapağı, yarı saydam cam ve etiket konturunda %100 inceleme | Arka plan kalıntısı ve çevrede görünür kontur halesi yok. Güvenilir maske elde edilemezse açık hata gösterilir. |
+| Kompozisyon | Son iki saniyede güvenli alan ve telefon ekranında okunabilirlik | CTA/metin ürün etiketine taşmaz. Sosyal uygulama kaplamaları altında ana ürün ve marka okunabilir. |
+| Uygulama akışı | Fotoğraf izinleri, art arda render, iptal veya arka plan, kayıt ve paylaşım | Hata kullanıcıya gösterilir, yarım dosya başarılı sonuç olarak görünmez, kütüphanedeki önceki projeler açılır. |
+| Cihaz performansı | Fiziksel iPhone üzerinde performans kaydı | Export süresi, tepe bellek, iptal gecikmesi ve termal durum cihaz modeliyle birlikte kaydedilir. Yavaş cihazda donma veya terminate görülmez. |
+
+Ürün sadakati için sayısal rapor eklenecekse ürünün sabit landmark'ları ile etiketi kullanılır. Kamera dönüşümü telafi edildikten sonra silüet IoU ve aydınlatma telafili renk farkı raporlanır. Cam için bir alfa hatasını yalnızca ortalama renge bakarak geçirme. Ana açılma ve final karelerinde insan incelemesi gerekir.
+
+Simulator derlemesi Swift ve JavaScript entegrasyonunu doğrular. Simulator çıktısı da dosya ve UI regresyonları için değerlidir. Gerçek cihaz kalitesi veya performansı için cihaz kaydı gerekir. Geçerli cihaz kanıtı elde edildiğinde Liquid Gold, Frozen Luxury, Gravity ve Water Splash sırasıyla aynı kapıdan değerlendirilir.
+
+## Kanıt dosyaları
+
+Her kaynak için fotoğrafın kökeni, koşul adı ve render'ın commit'i ile video saklanır. Teknik rapor için:
+
+```sh
+python tools/vidora2/verify_video.py dark-reveal.mp4 evidence/dark-reveal
+```
+
+Bu komut kareleri ve makine tarafından değerlendirilen raporu kaydeder. Sahne, ürün ve uygulama kabulü incelemeci tarafından ayrıca işaretlenir.
