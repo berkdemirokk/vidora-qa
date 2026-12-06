@@ -19,11 +19,12 @@ concurrency:
 jobs:
   simulator-build:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       CI: "1"
       EXPO_PUBLIC_QA_CINEMATIC: "1"
       MAESTRO_CLI_NO_ANALYTICS: "1"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,12 +62,28 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$app"
       - name: Exercise Dark Reveal with the bundled cutout
+        id: cinematic_ui
         run: |
           curl -fLsS https://get.maestro.mobile.dev | bash
           mkdir -p evidence
           "$HOME/.maestro/bin/maestro" --device "$VIDORA_SIMULATOR" test \
             --test-output-dir "$GITHUB_WORKSPACE/evidence/shots" \
             --debug-output "$GITHUB_WORKSPACE/evidence/maestro" apps/mobile/.maestro/qa-dark-reveal.yaml
+      - name: Capture the preview failure
+        if: failure() && steps.cinematic_ui.outcome == 'failure'
+        run: |
+          mkdir -p evidence
+          xcrun simctl io "$VIDORA_SIMULATOR" screenshot evidence/preview-failure.png
+      - name: Verify export independently after a UI failure
+        if: failure() && steps.cinematic_ui.outcome == 'failure'
+        run: |
+          app_container=$(xcrun simctl get_app_container "$VIDORA_SIMULATOR" com.berkdemirok.vidora data)
+          video=$(find "$app_container/Documents" -type f -name '*.mp4' | head -1)
+          if [[ -z "$video" ]]; then
+            "$HOME/.maestro/bin/maestro" --device "$VIDORA_SIMULATOR" test -e PREVIEW=0 \
+              --test-output-dir "$GITHUB_WORKSPACE/evidence/export-only" \
+              --debug-output "$GITHUB_WORKSPACE/evidence/maestro-export" apps/mobile/.maestro/qa-dark-reveal.yaml
+          fi
       - name: Capture the simulator screen
         if: always() && steps.simulator.outcome == 'success'
         run: |

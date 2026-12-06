@@ -19,23 +19,27 @@ appId: com.berkdemirok.vidora
     timeout: 30000
 - tapOn:
     id: dark-reveal-sample
-- scrollUntilVisible:
-    element:
-      id: dark-reveal-preview-shots
-    direction: DOWN
-    timeout: 30000
-- tapOn:
-    id: dark-reveal-preview-shots
-- scrollUntilVisible:
-    element:
-      id: dark-reveal-preview-frame-0
-    direction: DOWN
-    timeout: 90000
-- assertVisible:
-    id: dark-reveal-preview-frame-1
-- assertVisible:
-    id: dark-reveal-preview-frame-2
-- takeScreenshot: studio
+- runFlow:
+    when:
+      true: ${typeof PREVIEW === 'undefined' || PREVIEW !== '0'}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: dark-reveal-preview-shots
+          direction: DOWN
+          timeout: 30000
+      - tapOn:
+          id: dark-reveal-preview-shots
+      - scrollUntilVisible:
+          element:
+            id: dark-reveal-preview-frame-0
+          direction: DOWN
+          timeout: 90000
+      - assertVisible:
+          id: dark-reveal-preview-frame-1
+      - assertVisible:
+          id: dark-reveal-preview-frame-2
+      - takeScreenshot: studio
 - scrollUntilVisible:
     element:
       id: dark-reveal-render

@@ -12,7 +12,7 @@ import {
   darkRevealAvailable,
   imageInfo,
   pickProductPhoto,
-  previewFlipbook,
+  exportStill,
   renderProductVideo,
   type Cutout,
 } from "../src/product";
@@ -23,6 +23,17 @@ import { buildDarkReveal, DARK_REVEAL } from "../src/recipes/dark-reveal";
 import { Button, Notice, Radius, Screen, Space, Theme, useT } from "../src/ui";
 
 type Source = { uri: string; sample: boolean };
+
+function deletePreviewFiles(uris: string[]) {
+  for (const uri of uris) {
+    try {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    } catch {
+      // Best effort for cache files.
+    }
+  }
+}
 
 export default function CinematicScreen() {
   const router = useRouter();
@@ -36,6 +47,8 @@ export default function CinematicScreen() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => () => deletePreviewFiles(frames), [frames]);
 
   useEffect(() => {
     alive.current = true;
@@ -102,11 +115,17 @@ export default function CinematicScreen() {
         watermark: !isPro,
       });
       if (preview) {
-        const shots = await previewFlipbook(spec, [...DARK_REVEAL.previewSeconds], 360);
-        if (!alive.current) return;
-        if (shots?.length !== DARK_REVEAL.previewSeconds.length)
-          throw new LocalizedError("Önizleme hazırlanamadı.", "The preview could not be made.");
-        setFrames(shots);
+        const shots: string[] = [];
+        try {
+          for (const time of DARK_REVEAL.previewSeconds) {
+            shots.push(await exportStill(spec, time, "jpg", 540));
+            if (!alive.current) return;
+          }
+          setFrames(shots);
+        } finally {
+          if (shots.length !== DARK_REVEAL.previewSeconds.length || !alive.current)
+            deletePreviewFiles(shots);
+        }
         return;
       }
       operation.current = "render";
