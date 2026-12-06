@@ -64,7 +64,9 @@ def stage(t, hero_x, floor, exposure, macro):
     vignette = np.clip(1 - (X ** 2 * 2.4 + (Y - 0.48) ** 2 * 1.55), 0.23, 1)
     light *= vignette[..., None]
     bg = Image.fromarray(np.uint8(np.clip(light, 0, 255))).resize(SIZE, Image.Resampling.BICUBIC)
-    return bg.filter(ImageFilter.GaussianBlur(9)) if macro else bg
+    if macro:
+        return bg.filter(ImageFilter.GaussianBlur(9))
+    return bg
 
 
 def layout(t):
