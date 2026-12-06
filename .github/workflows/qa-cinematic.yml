@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cinematic-build-${{ github.ref }}
+  group: cinematic-build-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
