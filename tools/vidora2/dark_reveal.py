@@ -75,7 +75,7 @@ def layout(t):
         return 0.51 - 0.02 * move, 0.717, 0.44 + 0.075 * move
     if t < 8:
         move = ease(6, 8, t)
-        return 0.53 - 0.05 * move, 1.002 - 0.055 * move, 0.85 + 0.035 * move
+        return 0.53 - 0.05 * move, 1.18 - 0.03 * move, 1.02 + 0.035 * move
     move = ease(8, 10, t)
     return 0.5, 0.69, 0.52 - 0.024 * move
 
