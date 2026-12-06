@@ -29,3 +29,9 @@ Sınıflar: 1 çalışıyor ve doğrulandı, 2 çalışıyor ve kalite yetersiz,
 Linux üzerinde FFmpeg mevcut. Xcode ve NVIDIA aracı saptanmadı. Ekli Instories videosu çalışma alanında bulunamadı. Başlangıç iOS videosu veya ekran görüntüsü üretilemedi. Dark Reveal sanat yönetimi kullanıcının yazılı storyboard'undan türetilecek.
 
 Parfüm kapısı için ilk beş girdi farklı çekim koşullarını kapsamalı. Cihazdan aynı renderer ile önizleme ve export alınmalı. 300 kare, 1080×1920, H.264 ve AAC teknik doğrulaması, etiket ve ürün kenarları boyunca görsel inceleme, erken ve geç karelerde güvenli kadraj, efektlerin ayrı hareketi ve ses piki kontrolü kaydedilmeli. Şablon prodüksiyon erişimi ve diğer kategorilerin açılması bu incelemeye bağlı.
+
+## Başlangıç doğrulama kayıtları
+
+- Tam başlangıç commit'ine ait arşiv adımı GitHub'da başarılı. Çalışmada indirilebilir medya artefaktı listelenmedi. [GitHub Actions çalışması](https://github.com/berkdemirokk/vidora-qa/actions/runs/47025053825)
+- Önceki `c816157d` Simulator QA medyası listeleniyor. Artefakt indirme sunucusu HTTP 403 döndürdü. Bu revizyonun kareleri karşılaştırma için kullanılamadı. [GitHub Actions çalışması](https://github.com/berkdemirokk/vidora-qa/actions/runs/46401081348)
+- Temiz başlangıç ağacında cloud ve i18n testlerinin 35 kontrolünden 33'ü geçti. `cloud/worker/src/styles.ts` ve `apps/mobile/store.config.json` kaynakları QA kopyasında olmadığı için iki kontrol başarısız oldu.
