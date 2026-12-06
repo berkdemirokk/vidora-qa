@@ -1,0 +1,42 @@
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: home-create
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: home-dark-reveal
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: home-dark-reveal
+- extendedWaitUntil:
+    visible:
+      id: dark-reveal-sample
+    timeout: 30000
+- tapOn:
+    id: dark-reveal-sample
+- extendedWaitUntil:
+    visible:
+      id: dark-reveal-render
+    timeout: 30000
+- takeScreenshot: evidence/studio
+- tapOn:
+    id: dark-reveal-render
+- extendedWaitUntil:
+    visible:
+      id: video-save
+    timeout: 240000
+- takeScreenshot: evidence/preview
+- tapOn:
+    id: video-save
+- tapOn:
+    text: "Allow|OK|İzin Ver|Tamam"
+    optional: true
+- extendedWaitUntil:
+    visible: "Kaydedildi|Saved|Fotoğraflar'a kaydedildi.*|Saved to Photos.*"
+    timeout: 60000
+- takeScreenshot: evidence/saved
