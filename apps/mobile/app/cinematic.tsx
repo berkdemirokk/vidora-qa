@@ -3,6 +3,8 @@ import { Image, StyleSheet, Text, TextInput, View } from "react-native";
 import { Asset } from "expo-asset";
 import { File } from "expo-file-system";
 import { Redirect, useRouter } from "expo-router";
+import soundtrack from "../assets/music/dark-reveal.m4a";
+import sampleCutout from "../assets/sample-product-cutout.png";
 import { describeError, LocalizedError } from "../src/media";
 import {
   cancelProductRender,
@@ -18,9 +20,6 @@ import { LAVENDER_CUTOUT } from "../src/sample-products";
 import { isWholePhotoCutout } from "../src/product-templates";
 import { buildDarkReveal, DARK_REVEAL } from "../src/recipes/dark-reveal";
 import { Button, Notice, Radius, Screen, Space, Theme, useT } from "../src/ui";
-
-const soundtrack = require("../assets/music/dark-reveal.m4a");
-const sampleCutout = require("../assets/sample-product-cutout.png");
 
 type Source = { uri: string; sample: boolean };
 

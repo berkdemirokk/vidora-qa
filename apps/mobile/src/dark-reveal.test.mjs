@@ -40,7 +40,7 @@ test("wide bottles remain in the side safe area through the detail move", () => 
       ? 0.5 - zoom * (shot.focusX ?? 0) * width
       : pose.x;
     const half = zoom * width / 2;
-    assert.ok(center - half >= 0.02 && center + half <= 0.98);
+    assert.ok(center - half >= 0.06 && center + half <= 0.94);
     assert.equal(pose.yaw, 0);
     assert.equal(pose.rotation, 0);
     assert.equal(pose.opacity, 1);

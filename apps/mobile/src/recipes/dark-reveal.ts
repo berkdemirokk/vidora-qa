@@ -32,7 +32,7 @@ export function buildDarkReveal(input: {
   const { cutout, audioUri } = input;
   const title = input.title?.trim().replace(/\s+/gu, " ").slice(0, 42);
   // Reserve side margins even on the detail cut, including broad bottles.
-  const scale = Math.min(0.51, ((9 / 16) * 0.72 * cutout.height) / cutout.width);
+  const scale = Math.min(0.51, ((9 / 16) * 0.66 * cutout.height) / cutout.width);
   const { reveal, hero, detail, end } = DARK_REVEAL.openings;
   return {
     product: cutout.uri,
