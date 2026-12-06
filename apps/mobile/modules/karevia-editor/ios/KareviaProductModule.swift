@@ -450,6 +450,15 @@ struct ProductParticleSpec: Record {
   @Field var size: Double = 1
 }
 
+struct ProductCinematicSpec: Record {
+  init() {}
+  @Field var preset: String = ""
+  @Field var beam: Double = 1
+  @Field var rearFog: Double = 1
+  @Field var frontFog: Double = 1
+  @Field var dust: Double = 1
+}
+
 struct ProductVideoSpec: Record {
   init() {}
   @Field var product: String = ""
@@ -500,6 +509,8 @@ struct ProductVideoSpec: Record {
   @Field var bleed: Bool = false
   /// LOOK V2 "productCrop": set by sceneSpec from the scene's `productCrop`; not read from JS.
   @Field var productCrop: [Double]? = nil
+  /// Optional effects on the single-product path. Older projects omit this field.
+  @Field var cinematic: ProductCinematicSpec? = nil
 }
 
 // MARK: - One render at a time
@@ -821,6 +832,10 @@ public class KareviaProductModule: Module {
         if isOutOfSpace(error) { throw ProductFailure.noSpace }
         throw error
       }
+    }
+
+    Function("cinematicFeatures") { () -> [String] in
+      ["dark-reveal"]
     }
 
     Function("cancelRender") {
@@ -2153,6 +2168,7 @@ private struct PreparedScene {
   let depth: DepthField?
   let finish: ProductFinish
   let vignette: CGGradient?
+  let cinematic: KareviaDarkReveal?
 }
 
 /// A multi-scene video, prepared once. The per-scene arrays run parallel to
@@ -2725,6 +2741,14 @@ private enum ProductRenderer {
     guard spec.fps == 30 || spec.fps == 60 else { throw ProductFailure.invalid("Unsupported frame rate.") }
     guard spec.quality == "720p" || spec.quality == "1080p" else { throw ProductFailure.invalid("Unsupported quality.") }
     guard !spec.keys.isEmpty, spec.keys.count <= 12 else { throw ProductFailure.invalid("Invalid product animation.") }
+    if let cinematic = spec.cinematic {
+      let layers = [cinematic.beam, cinematic.rearFog, cinematic.frontFog, cinematic.dust]
+      guard cinematic.preset == "dark-reveal", spec.scenes.isEmpty, spec.duration == 10,
+            spec.keys.allSatisfy({ $0.yaw == 0 && abs($0.rotation) <= 3 }),
+            layers.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else {
+        throw ProductFailure.invalid("Invalid cinematic template.")
+      }
+    }
     if let crop = spec.productCrop {
       guard crop.count == 4, crop.allSatisfy({ $0.isFinite }), crop[2] >= 0.05, crop[3] >= 0.05 else {
         throw ProductFailure.invalid("Invalid product crop.")
@@ -3499,6 +3523,7 @@ private enum ProductRenderer {
     applyCamera(ctx, zoom: backgroundZoom, focus: focus, frame: size)
     draw(scene.background, in: bgRect, ctx: ctx)
     ctx.restoreGState()
+    scene.cinematic?.drawRear(in: ctx, size: size, at: t)
 
     // Cover template: the title sits between the backdrop and the product, outside both camera
     // moves; the product's own alpha hides part of it. Nothing without `behind` texts.
@@ -3506,6 +3531,11 @@ private enum ProductRenderer {
 
     ctx.saveGState()
     applyCamera(ctx, zoom: zoom, focus: focus, frame: size)
+
+    if let cinematic = scene.cinematic {
+      let floorY = cy + h * (0.5 - (scene.shadow?.baseLift ?? 0))
+      cinematic.drawFloor(in: ctx, size: size, anchor: CGPoint(x: cx, y: floorY), at: t)
+    }
 
     if spec.shadow, opacity > 0.01 {
       // Marketplace main images keep only a softer contact shadow.
@@ -3516,7 +3546,7 @@ private enum ProductRenderer {
 
     // Product (with an optional light sweep) and its reflection share one transform.
     var image = product
-    for sweep in spec.sweeps where t >= sweep.start && t <= sweep.start + sweep.duration {
+    for sweep in spec.sweeps where scene.cinematic == nil && t >= sweep.start && t <= sweep.start + sweep.duration {
       if let lit = litProduct(product, p: (t - sweep.start) / sweep.duration) { image = lit }
       break
     }
@@ -3539,10 +3569,24 @@ private enum ProductRenderer {
     ctx.saveGState()
     ctx.translateBy(x: cx, y: cy)
     ctx.rotate(by: CGFloat(pose.rotation * Double.pi / 180))
+    let shade = scene.cinematic?.productShade(at: t) ?? 0
     if spec.reflection, let reflection {
-      draw(reflection, in: CGRect(x: -reflectionWidth / 2, y: h / 2, width: reflectionWidth, height: h), ctx: ctx, alpha: opacity)
+      draw(reflection, in: CGRect(x: -reflectionWidth / 2, y: h / 2, width: reflectionWidth, height: h),
+           ctx: ctx, alpha: opacity * (1 - shade))
     }
-    draw(image, in: CGRect(x: -w / 2, y: -drawHeight / 2, width: w, height: drawHeight), ctx: ctx, alpha: opacity)
+    let productRect = CGRect(x: -w / 2, y: -drawHeight / 2, width: w, height: drawHeight)
+    if shade > 0.001 {
+      // Apply the silhouette shade only to product pixels, retaining their alpha
+      // and keeping foreground effects, floor and original label separate.
+      ctx.beginTransparencyLayer(in: productRect, auxiliaryInfo: nil)
+      draw(image, in: productRect, ctx: ctx, alpha: opacity)
+      ctx.setBlendMode(.sourceAtop)
+      ctx.setFillColor(CGColor(srgbRed: 0.015, green: 0.016, blue: 0.019, alpha: shade))
+      ctx.fill(productRect)
+      ctx.endTransparencyLayer()
+    } else {
+      draw(image, in: productRect, ctx: ctx, alpha: opacity)
+    }
     ctx.restoreGState()
 
     // Sparkles twinkle around the product, added on top with light blending.
@@ -3564,6 +3608,13 @@ private enum ProductRenderer {
       ctx.restoreGState()
     }
     ctx.restoreGState()  // product camera
+    if let cinematic = scene.cinematic {
+      let labelCenter = CGPoint(x: W / 2 + (cx - focus.x) * zoom, y: H / 2 + (cy - focus.y) * zoom)
+      let labelRect = CGRect(x: labelCenter.x - w * zoom / 2, y: labelCenter.y - h * zoom * 0.32,
+                             width: w * zoom, height: h * zoom * 0.64)
+      cinematic.drawFront(in: ctx, size: size,
+                          labelSafeRect: labelRect, at: t)
+    }
 
     // Vignette belongs to the lens: fixed to the frame, under the texts.
     if let vignette = scene.vignette {
@@ -4893,6 +4944,24 @@ private enum ProductRenderer {
       }
     }
     let finish = ProductFinish(spec.look)
+    let cinematic = spec.cinematic.map {
+      KareviaDarkReveal(beam: $0.beam, rearFog: $0.rearFog, frontFog: $0.frontFog, dust: $0.dust)
+    }
+    if cinematic != nil {
+      // Identity lock needs actual separation from the plate. A flat photo or
+      // an empty mask cannot yield a valid cinematic composition.
+      guard let sample = ProductImages.pixels(original, size: CGSize(width: 64, height: 64)) else {
+        throw ProductFailure.unavailable
+      }
+      var clear = 0, solid = 0
+      for index in stride(from: 3, to: sample.data.count, by: 4) {
+        if sample.data[index] <= 16 { clear += 1 }
+        if sample.data[index] >= 230 { solid += 1 }
+      }
+      guard clear >= 16, solid >= 32 else {
+        throw ProductFailure.coded("product-no-subject", "Dark Reveal needs a product separated from its background.")
+      }
+    }
     let W = size.width, H = size.height
 
     // One fit factor for the whole animation: wide products are scaled so
@@ -4921,10 +4990,15 @@ private enum ProductRenderer {
       spec.background, size: bgSize, finish: finish,
       sharpY: (restRect.maxY + offset.y) / bgSize.height)
     // Outline cleanup first (cached), then colour match: same path for preview and final.
-    let refined = ProductComposite.refineEdges(working, strength: finish.edge, key: cacheKey) ?? working
-    let product = ProductComposite.harmonize(
-      refined, background: background, rest: restRect.offsetBy(dx: offset.x, dy: offset.y),
-      strength: finish.harmonize) ?? refined
+    let product: CGImage
+    if cinematic != nil {
+      product = working
+    } else {
+      let refined = ProductComposite.refineEdges(working, strength: finish.edge, key: cacheKey) ?? working
+      product = ProductComposite.harmonize(
+        refined, background: background, rest: restRect.offsetBy(dx: offset.x, dy: offset.y),
+        strength: finish.harmonize) ?? refined
+    }
 
     var sparkles: [Sparkle] = []
     // Sparkles read as dust on photographic scenes, so they only go on gradients.
@@ -4957,9 +5031,10 @@ private enum ProductRenderer {
       sparkles: sparkles,
       texts: spec.texts.compactMap { textImage($0, frame: size) },
       watermark: spec.watermark ? watermarkImage(frame: size) : nil,
-      depth: spec.relief > 0.01 ? ProductDepth.field(for: original, key: cacheKey) : nil,
+      depth: cinematic == nil && spec.relief > 0.01 ? ProductDepth.field(for: original, key: cacheKey) : nil,
       finish: finish,
-      vignette: vignette)
+      vignette: vignette,
+      cinematic: cinematic)
   }
 
   // MARK: Multi-scene preparation
@@ -5290,7 +5365,8 @@ private enum ProductRenderer {
           watermark: nil,
           depth: base.depth,
           finish: base.finish,
-          vignette: nil)
+          vignette: nil,
+          cinematic: nil)
         cutoutCache[key] = ready
       }
       specs.append(sceneSpec(spec, scene: scene, sweeps: shifted))
