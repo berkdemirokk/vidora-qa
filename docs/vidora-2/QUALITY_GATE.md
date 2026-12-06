@@ -42,3 +42,9 @@ Masaüstü referansı 1080×1920 H.264 MP4, 30 FPS ve 300 dekode kare içeriyor.
 Altı dekode kare sis ve zemin yansıması hareketini, ana kadrajı ve detay kesmesini gösteriyor. Hazır örnek şişede etiket yok. Cam kenarı, etiket okunabilirliği ve gerçek girdilerde Vision maskesi için beş parfüm dosyasının cihaz çıktısı gerekli. Tarihsel `c816157d` Pop kesimi ve Dark Reveal aynı amber şişeyi kullanıyor. Kare karşılaştırmasında Pop 720p fiyat kompozisyonunu, Dark Reveal 1080p katmanlı ışık ve sis kompozisyonunu gösteriyor. Şablon ve çözünürlük farkı nedeniyle bu inceleme sayısal regresyon ölçümü olarak kullanılmadı.
 
 Son tam JavaScript koşusunda 1.233 kontrolden 1.229'u geçti. Dört hata, temiz başlangıç ağacında da görülen QA kopyası eksiklerinden geliyor. Worker kaynakları ve `apps/mobile/store.config.json` depoda mevcut değil. Mobil ve web typecheck ile iOS JavaScript paket dışa aktarımı geçti.
+
+## Referansın karelerinden çıkarılan Dark Reveal revizyonu
+
+FORM 07 ve ilk iOS dışa aktarımının 0,6 / 2,3 / 4,5 / 6,8 / 8,9 saniye kareleri incelendi. FORM 07'de ana ürün, zemine oturan bir silüetle açılıyor. Detay planı boyun ve etikete geçtiğinde alt gövde kadraj dışına çıkıyor. Son plan, ana kadrajı geri getiriyor. İlk iOS çıktısında sis ürün çevresinde daha geniş bir alana yayılıyor ve 6,8 saniye karesi şişenin tamamını göstererek ana planla benzer bir kompozisyon üretiyordu.
+
+Revizyon sis, yer yansıması ve parçacık seviyelerini düşürüyor. Ana planlarda şişe tabanı aynı konumda kalıyor. Dar şişelerde detay kesmesi 2,08× büyütmeyle şişenin üst kısmına yöneliyor. Geniş şişelerde büyütme yan boşluğu koruyacak şekilde azalıyor. Kapanış ana kadraja dönüyor. Bu kararlar eldeki Vidora MP4'lerinden çıkarıldı. Kullanıcının sözünü ettiği Instories videosu çalışma alanında bulunmadı.

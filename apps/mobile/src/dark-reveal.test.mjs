@@ -47,6 +47,17 @@ test("wide bottles remain in the side safe area through the detail move", () => 
   }
 });
 
+test("a narrow bottle gets a distinct shoulder detail while closing restores the hero framing", () => {
+  const spec = buildDarkReveal(input);
+  const [detail, closing] = spec.shots;
+  assert.ok(detail.zoom >= 2);
+  assert.ok(detail.focusY < 0);
+  assert.equal(closing.zoom, 1);
+  const hero = poseAt(spec.keys, 4.5);
+  const final = poseAt(spec.keys, 9);
+  assert.equal(hero.y + hero.scale / 2, final.y + final.scale / 2);
+});
+
 test("cinematic data is rejected outside supported strengths, camera geometry and duration", () => {
   const spec = buildDarkReveal(input);
   assert.ok(specProblems({ ...spec, cinematic: { ...spec.cinematic, rearFog: NaN } }).includes("cinematic"));

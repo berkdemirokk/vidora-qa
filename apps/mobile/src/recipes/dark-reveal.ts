@@ -33,15 +33,17 @@ export function buildDarkReveal(input: {
   const title = input.title?.trim().replace(/\s+/gu, " ").slice(0, 42);
   // Reserve side margins even on the detail cut, including broad bottles.
   const scale = Math.min(0.51, ((9 / 16) * 0.66 * cutout.height) / cutout.width);
+  const bottleWidth = (scale * cutout.width * 16) / (cutout.height * 9);
+  const detailZoom = Math.min(2.08, 0.86 / bottleWidth);
   const { reveal, hero, detail, end } = DARK_REVEAL.openings;
   return {
     product: cutout.uri,
     cinematic: {
       preset: DARK_REVEAL.id,
-      beam: 0.78,
-      rearFog: 0.74,
-      frontFog: 0.42,
-      dust: 0.43,
+      beam: 0.66,
+      rearFog: 0.42,
+      frontFog: 0.21,
+      dust: 0.30,
     },
     quality: "1080p",
     ratio: "9:16",
@@ -51,7 +53,7 @@ export function buildDarkReveal(input: {
     background: {
       top: "#090B10",
       bottom: "#17161A",
-      glow: "#35303A",
+      glow: "#26323C",
       floor: true,
       image: "",
       imageX: 0,
@@ -59,15 +61,15 @@ export function buildDarkReveal(input: {
     },
     camera: { zoomFrom: 1, zoomTo: 1 },
     keys: [
-      key(0, 0.5, scale * 0.83, 0.72),
-      key(reveal, 0.492, scale * 0.85, 0.72),
-      key(hero, 0.494, scale * 0.95, 0.72),
-      key(detail, 0.5, scale, 0.72),
-      key(end, 0.5, scale * 0.97, 0.72),
-      key(10, 0.5, scale * 0.97, 0.72),
+      key(0, 0.5, scale * 0.80, 0.74),
+      key(reveal, 0.5, scale * 0.83, 0.74),
+      key(hero, 0.5, scale * 0.95, 0.74),
+      key(detail, 0.5, scale, 0.74),
+      key(end, 0.5, scale * 0.97, 0.74),
+      key(10, 0.5, scale * 0.97, 0.74),
     ],
     shots: [
-      { t: detail, zoom: 1.19, focusX: 0.05, focusY: 0.02 },
+      { t: detail, zoom: detailZoom, focusX: 0, focusY: -0.25 },
       { t: end, zoom: 1, focusX: 0, focusY: 0 },
     ],
     shadow: true,
@@ -102,7 +104,7 @@ export function buildDarkReveal(input: {
       parallax: 0.6,
       harmonize: 0,
       edge: 0,
-      reflectionStrength: 0.45,
+      reflectionStrength: 0.26,
     },
   };
 }
