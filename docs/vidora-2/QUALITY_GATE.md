@@ -34,3 +34,11 @@ Bu komut kareleri ve makine tarafından değerlendirilen raporu kaydeder. Sahne,
 Masaüstü referansı 1080×1920 H.264 MP4, 30 FPS ve 300 dekode kare içeriyor. Video ve iki kanallı AAC ses 10,000 saniye. Ses seviyesi −18,0 LUFS, gerçek tepe −5,9 dBTP. Altı dekode karede kapak ve etiket, ana pozdan detay ve kapanışa kadar tutarlı göründü. İlk kareler silüet olarak tasarlandı. Yansıma ve sis katmanlı simülasyonlar. Render, Blender ile üretilen FORM 07 şişesinin bilinen matını kullanıyor. Bu ölçüm iOS Vision segmentasyonu, cam geçirgenliği veya fiziksel cihaz performansı için kanıt sayılmıyor.
 
 25 girdilik paket iki kaynak manifesti içerir. Parfümde beş sentetik koşul var. Çanta, ayakkabı, takı ve kozmetikte her kategori için bir lisanslı gerçek kaynak ve dört kontrollü türev var. [Referansı yeniden üretme](../../tools/vidora2/README.md) · [Kaynak ve lisans ayrıntıları](SECONDARY_FIXTURES.md)
+
+## iOS Simulator doğrulaması
+
+`a3ee0ea` macOS koşusunda Swift ve iOS uygulaması derlendi. Maestro hazır amber şişe maskesini kullanarak Studio'dan Dark Reveal'e girdi, videoyu oynattı ve Fotoğraflar'a kaydetti. GitHub artefaktındaki uygulama MP4'ü çalışma alanında yeniden ölçüldü. On teknik kontrol geçti. Çıktı 1080×1920 H.264 MP4, 30 FPS ve 300 kare. Video ve AAC ses 10 saniye. Ses −18,0 LUFS ve −5,8 dBTP. [Simulator koşusu ve artefaktı](https://github.com/berkdemirokk/vidora-qa/actions/runs/47647962512)
+
+Altı dekode kare sis ve zemin yansıması hareketini, ana kadrajı ve detay kesmesini gösteriyor. Hazır örnek şişede etiket yok. Cam kenarı, etiket okunabilirliği ve gerçek girdilerde Vision maskesi için beş parfüm dosyasının cihaz çıktısı gerekli. Tarihsel `c816157d` Pop kesimi ve Dark Reveal aynı amber şişeyi kullanıyor. Kare karşılaştırmasında Pop 720p fiyat kompozisyonunu, Dark Reveal 1080p katmanlı ışık ve sis kompozisyonunu gösteriyor. Şablon ve çözünürlük farkı nedeniyle bu inceleme sayısal regresyon ölçümü olarak kullanılmadı.
+
+Son tam JavaScript koşusunda 1.233 kontrolden 1.229'u geçti. Dört hata, temiz başlangıç ağacında da görülen QA kopyası eksiklerinden geliyor. Worker kaynakları ve `apps/mobile/store.config.json` depoda mevcut değil. Mobil ve web typecheck ile iOS JavaScript paket dışa aktarımı geçti.

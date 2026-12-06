@@ -33,5 +33,5 @@ Parfüm kapısı için ilk beş girdi farklı çekim koşullarını kapsamalı. 
 ## Başlangıç doğrulama kayıtları
 
 - Tam başlangıç commit'ine ait arşiv adımı GitHub'da başarılı. Çalışmada indirilebilir medya artefaktı listelenmedi. [GitHub Actions çalışması](https://github.com/berkdemirokk/vidora-qa/actions/runs/47025053825)
-- Önceki `c816157d` Simulator QA medyası listeleniyor. Artefakt indirme sunucusu HTTP 403 döndürdü. Bu revizyonun kareleri karşılaştırma için kullanılamadı. [GitHub Actions çalışması](https://github.com/berkdemirokk/vidora-qa/actions/runs/46401081348)
+- Önceki `c816157d` Simulator QA çalışmasının `qa-all-q` artefaktı GitHub bağlayıcısıyla alındı. Dört MP4 ve editör, sonuç, kayıt ekranları saklandı. Pop kesiminde bulunan amber şişe Dark Reveal Simulator örneğiyle aynı. Başlangıç commit'inin kendi medya çıktısı bulunmadığından karşılaştırma bu daha eski atayı kullanıyor. [GitHub Actions çalışması](https://github.com/berkdemirokk/vidora-qa/actions/runs/46401081348)
 - Temiz başlangıç ağacında cloud ve i18n testlerinin 35 kontrolünden 33'ü geçti. `cloud/worker/src/styles.ts` ve `apps/mobile/store.config.json` kaynakları QA kopyasında olmadığı için iki kontrol başarısız oldu.
