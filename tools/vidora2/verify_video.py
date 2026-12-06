@@ -32,15 +32,17 @@ def inspect(path):
         "aac": audio.get("codec_name") == "aac",
         "10s_container": abs(float(media["format"]["duration"]) - 10) <= 0.05,
     }
-    stats = capture(
-        "ffmpeg", "-nostdin", "-hide_banner", "-i", str(path), "-vn",
-        "-af", "ebur128=peak=true", "-f", "null", "-",
-    ).stderr
-    summary = stats.rsplit("Summary:", 1)[-1]
-    integrated = re.search(r"\bI:\s*(-?\d+(?:\.\d+)?) LUFS", summary)
-    peak = re.search(r"\bPeak:\s*(-?\d+(?:\.\d+)?) dBFS", summary)
-    lufs = float(integrated[1]) if integrated else None
-    true_peak = float(peak[1]) if peak else None
+    lufs = true_peak = None
+    if audio:
+        stats = capture(
+            "ffmpeg", "-nostdin", "-hide_banner", "-i", str(path), "-map", "0:a:0",
+            "-af", "ebur128=peak=true", "-f", "null", "-",
+        ).stderr
+        summary = stats.rsplit("Summary:", 1)[-1]
+        integrated = re.search(r"\bI:\s*(-?\d+(?:\.\d+)?) LUFS", summary)
+        peak = re.search(r"\bPeak:\s*(-?\d+(?:\.\d+)?) dBFS", summary)
+        lufs = float(integrated[1]) if integrated else None
+        true_peak = float(peak[1]) if peak else None
     checks["audible_program"] = lufs is not None and -25 <= lufs <= -10
     checks["true_peak_headroom"] = true_peak is not None and true_peak <= -1
     return {
