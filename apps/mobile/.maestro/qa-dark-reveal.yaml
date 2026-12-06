@@ -19,11 +19,23 @@ appId: com.berkdemirok.vidora
     timeout: 30000
 - tapOn:
     id: dark-reveal-sample
+- scrollUntilVisible:
+    element:
+      id: dark-reveal-preview-shots
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: dark-reveal-preview-shots
 - extendedWaitUntil:
     visible:
-      id: dark-reveal-render
-    timeout: 30000
+      id: dark-reveal-shot-strip
+    timeout: 90000
 - takeScreenshot: evidence/studio
+- scrollUntilVisible:
+    element:
+      id: dark-reveal-render
+    direction: DOWN
+    timeout: 30000
 - tapOn:
     id: dark-reveal-render
 - extendedWaitUntil:

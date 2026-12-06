@@ -5,6 +5,7 @@ export const DARK_REVEAL = {
   title: "Dark Reveal",
   category: "perfume",
   duration: 10,
+  previewSeconds: [4.5, 6.8, 9],
   openings: { reveal: 1.5, hero: 3.5, detail: 6, end: 8 },
 } as const;
 

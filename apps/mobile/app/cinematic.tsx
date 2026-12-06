@@ -12,6 +12,7 @@ import {
   darkRevealAvailable,
   imageInfo,
   pickProductPhoto,
+  previewFrames,
   renderProductVideo,
   type Cutout,
 } from "../src/product";
@@ -31,6 +32,7 @@ export default function CinematicScreen() {
   const operation = useRef<"picker" | "cutout" | "render" | null>(null);
   const [photo, setPhoto] = useState<Source | null>(null);
   const [title, setTitle] = useState("");
+  const [frames, setFrames] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -52,7 +54,10 @@ export default function CinematicScreen() {
       const uri = sample
         ? (await Asset.loadAsync(sampleCutout))[0]?.localUri
         : await pickProductPhoto();
-      if (uri && alive.current) setPhoto({ uri, sample });
+      if (uri && alive.current) {
+        setPhoto({ uri, sample });
+        setFrames([]);
+      }
     } catch (cause) {
       if (alive.current) setError(describeError(cause, t));
     } finally {
@@ -61,7 +66,7 @@ export default function CinematicScreen() {
     }
   }
 
-  async function generate() {
+  async function generate(preview = false) {
     if (operation.current || proLoading || !photo || !darkRevealAvailable()) return;
     operation.current = "cutout";
     setBusy(true);
@@ -96,6 +101,14 @@ export default function CinematicScreen() {
         title,
         watermark: !isPro,
       });
+      if (preview) {
+        const shots = await previewFrames(spec, DARK_REVEAL.previewSeconds.map((time) => time / spec.duration));
+        if (!alive.current) return;
+        if (!shots)
+          throw new LocalizedError("Önizleme hazırlanamadı.", "The preview could not be made.");
+        setFrames(shots);
+        return;
+      }
       operation.current = "render";
       setProgress(0);
       const clip = await renderProductVideo(spec, DARK_REVEAL.title, (value) => {
@@ -161,13 +174,34 @@ export default function CinematicScreen() {
         <>
           <TextInput
             value={title}
-            onChangeText={setTitle}
+            onChangeText={(value) => {
+              setTitle(value);
+              setFrames([]);
+            }}
             editable={!busy}
             placeholder={t("Kapanış metni (isteğe bağlı)", "Closing text (optional)")}
             placeholderTextColor={Theme.muted}
             accessibilityLabel={t("Kapanış metni", "Closing text")}
             maxLength={42}
             style={styles.titleInput}
+          />
+          {frames.length > 0 && (
+            <View style={styles.shots} testID="dark-reveal-shot-strip">
+              {frames.map((uri, index) => (
+                <View key={uri} style={styles.shot}>
+                  <Image source={{ uri }} style={styles.shotImage} resizeMode="contain" />
+                  <Text style={styles.detail}>
+                    {[t("Ürün", "Product"), t("Detay", "Detail"), t("Kapanış", "Closing")][index]}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+          <Button
+            label={t("Planları önizle", "Preview shots")}
+            onPress={() => void generate(true)}
+            disabled={busy || proLoading}
+            testID="dark-reveal-preview-shots"
           />
           <Button
             primary
@@ -206,6 +240,9 @@ const styles = StyleSheet.create({
   },
   photo: { width: "100%", height: "100%" },
   detail: { color: Theme.muted, textAlign: "center", fontVariant: ["tabular-nums"] },
+  shots: { flexDirection: "row", gap: Space.s },
+  shot: { flex: 1, gap: Space.xs },
+  shotImage: { aspectRatio: 9 / 16, width: "100%", backgroundColor: Theme.text },
   titleInput: {
     color: Theme.text,
     borderColor: Theme.line,

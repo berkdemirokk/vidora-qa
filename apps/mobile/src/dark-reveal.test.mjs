@@ -23,6 +23,7 @@ test("Dark Reveal uses the native single-product path and original pixel layer",
   assert.equal(spec.music.uri, input.audioUri);
   assert.equal(spec.watermark, true);
   assert.deepEqual(spec.shots.map((shot) => shot.t), [6, 8]);
+  assert.deepEqual(DARK_REVEAL.previewSeconds.map((time) => spec.shots.findLast((shot) => shot.t <= time)?.t ?? 0), [0, 6, 8]);
   assert.deepEqual(spec.texts.map((text) => text.text), ["Maison Ambre"]);
   assert.deepEqual(buildDarkReveal(input).texts, []);
 });

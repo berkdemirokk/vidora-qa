@@ -514,12 +514,13 @@ function sweepPreviews() {
  */
 export async function previewFrames(
   spec: ProductVideoSpec,
+  moments: readonly number[] = PREVIEW_MOMENTS,
 ): Promise<string[] | null> {
   const frame = native?.frame;
   if (!frame || specProblems(spec).length > 0) return null;
   const round = ++previewRound;
   const uris: string[] = [];
-  for (const [index, moment] of PREVIEW_MOMENTS.entries()) {
+  for (const [index, moment] of moments.entries()) {
     // A fresh name per round so the Image component reloads it.
     const dest = new File(Paths.cache, `vidora-preview-${index}-${round}.jpg`);
     let uri: string;
