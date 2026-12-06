@@ -1,6 +1,8 @@
 """Generate five controlled synthetic perfume inputs from one original model."""
 
 import argparse
+import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -86,11 +88,29 @@ def main():
     if high.height < high_height:
         parser.error("High-resolution fixture would upscale its source")
     args.output.mkdir(parents=True, exist_ok=True)
+    fixtures = []
     for condition in CONDITIONS:
         product = high if condition == "high-resolution" else base
         image = place(product, condition)
         quality = 81 if condition == "phone-style" else 93
-        image.save(args.output / f"perfume-{condition}.jpg", quality=quality, optimize=True)
+        destination = args.output / f"perfume-{condition}.jpg"
+        image.save(destination, quality=quality, optimize=True)
+        fixtures.append({
+            "file": destination.name,
+            "condition": condition,
+            "width": image.width,
+            "height": image.height,
+            "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
+        })
+    manifest = {
+        "category": "perfume",
+        "source": "Original synthetic FORM 07 bottle model and composite set created for Vidora",
+        "source_script": "tools/vidora2/perfume_fixture.py",
+        "third_party_photo_assets": [],
+        "typography_license": "https://dejavu-fonts.github.io/License.html",
+        "fixtures": fixtures,
+    }
+    (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
 if __name__ == "__main__":
