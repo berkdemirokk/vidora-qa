@@ -12,7 +12,7 @@ import {
   darkRevealAvailable,
   imageInfo,
   pickProductPhoto,
-  previewFrames,
+  previewFlipbook,
   renderProductVideo,
   type Cutout,
 } from "../src/product";
@@ -102,9 +102,9 @@ export default function CinematicScreen() {
         watermark: !isPro,
       });
       if (preview) {
-        const shots = await previewFrames(spec, DARK_REVEAL.previewSeconds.map((time) => time / spec.duration));
+        const shots = await previewFlipbook(spec, [...DARK_REVEAL.previewSeconds], 360);
         if (!alive.current) return;
-        if (!shots)
+        if (shots?.length !== DARK_REVEAL.previewSeconds.length)
           throw new LocalizedError("Önizleme hazırlanamadı.", "The preview could not be made.");
         setFrames(shots);
         return;
@@ -185,24 +185,24 @@ export default function CinematicScreen() {
             maxLength={42}
             style={styles.titleInput}
           />
-          {frames.length > 0 && (
-            <View style={styles.shots} testID="dark-reveal-shot-strip">
-              {frames.map((uri, index) => (
-                <View key={uri} style={styles.shot}>
-                  <Image source={{ uri }} style={styles.shotImage} resizeMode="contain" />
-                  <Text style={styles.detail}>
-                    {[t("Ürün", "Product"), t("Detay", "Detail"), t("Kapanış", "Closing")][index]}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
           <Button
             label={t("Planları önizle", "Preview shots")}
             onPress={() => void generate(true)}
             disabled={busy || proLoading}
             testID="dark-reveal-preview-shots"
           />
+          {frames.length > 0 && (
+            <View style={styles.shots}>
+              {frames.map((uri, index) => (
+                <View key={uri} style={styles.shot}>
+                  <Image source={{ uri }} style={styles.shotImage} resizeMode="contain" />
+                  <Text style={styles.detail} testID={`dark-reveal-preview-frame-${index}`}>
+                    {[t("Ürün", "Product"), t("Detay", "Detail"), t("Kapanış", "Closing")][index]}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
           <Button
             primary
             busy={busy}

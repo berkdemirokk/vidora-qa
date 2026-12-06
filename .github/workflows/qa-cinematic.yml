@@ -65,7 +65,13 @@ jobs:
           curl -fLsS https://get.maestro.mobile.dev | bash
           mkdir -p evidence
           "$HOME/.maestro/bin/maestro" --device "$VIDORA_SIMULATOR" test \
-            --debug-output evidence/maestro apps/mobile/.maestro/qa-dark-reveal.yaml
+            --test-output-dir "$GITHUB_WORKSPACE/evidence/shots" \
+            --debug-output "$GITHUB_WORKSPACE/evidence/maestro" apps/mobile/.maestro/qa-dark-reveal.yaml
+      - name: Capture the simulator screen
+        if: always() && steps.simulator.outcome == 'success'
+        run: |
+          mkdir -p evidence
+          xcrun simctl io "$VIDORA_SIMULATOR" screenshot evidence/simulator.png
       - name: Verify the simulator export
         if: always() && steps.simulator.outcome == 'success'
         run: |

@@ -26,11 +26,16 @@ appId: com.berkdemirok.vidora
     timeout: 30000
 - tapOn:
     id: dark-reveal-preview-shots
-- extendedWaitUntil:
-    visible:
-      id: dark-reveal-shot-strip
+- scrollUntilVisible:
+    element:
+      id: dark-reveal-preview-frame-0
+    direction: DOWN
     timeout: 90000
-- takeScreenshot: evidence/studio
+- assertVisible:
+    id: dark-reveal-preview-frame-1
+- assertVisible:
+    id: dark-reveal-preview-frame-2
+- takeScreenshot: studio
 - scrollUntilVisible:
     element:
       id: dark-reveal-render
@@ -42,7 +47,7 @@ appId: com.berkdemirok.vidora
     visible:
       id: video-save
     timeout: 240000
-- takeScreenshot: evidence/preview
+- takeScreenshot: preview
 - tapOn:
     id: video-save
 - tapOn:
@@ -51,4 +56,4 @@ appId: com.berkdemirok.vidora
 - extendedWaitUntil:
     visible: "Kaydedildi|Saved|Fotoğraflar'a kaydedildi.*|Saved to Photos.*"
     timeout: 60000
-- takeScreenshot: evidence/saved
+- takeScreenshot: saved
