@@ -4,7 +4,7 @@ on:
   push:
     branches: [feat/vidora-2-cinematic-engine]
     paths:
-      - '.github/workflows/cinematic-build.yml'
+      - '.github/workflows/qa-cinematic.yml'
       - 'apps/mobile/**'
       - 'package-lock.json'
       - 'tools/vidora2/verify_video.py'
