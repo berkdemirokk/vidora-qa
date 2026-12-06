@@ -133,15 +133,15 @@ def reflection(frame, cutout, x, floor, exposure):
     frame.alpha_composite(reflected.filter(ImageFilter.GaussianBlur(7)), (x, floor))
 
 
-def typography():
+def typography(product_name, descriptor):
     layer = Image.new("RGBA", SIZE)
     draw = ImageDraw.Draw(layer)
     title = ImageFont.truetype(str(FONTS / "DejaVuSerif.ttf"), 78)
     caption = ImageFont.truetype(str(FONTS / "DejaVuSans.ttf"), 24)
-    draw.text((540, 1430), "FORM 07", font=title, fill=(234, 229, 212, 255), anchor="mm")
+    draw.text((540, 1430), product_name, font=title, fill=(234, 229, 212, 255), anchor="mm")
     draw.line((466, 1499, 614, 1499), fill=(167, 138, 92, 228), width=1)
     draw.text(
-        (540, 1544), "E X T R A I T   D E   P A R F U M",
+        (540, 1544), " ".join(descriptor),
         font=caption, fill=(207, 202, 183, 255), anchor="mm",
     )
     return layer
@@ -170,6 +170,8 @@ def frame_at(product, title, t):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("product", type=Path, help="RGBA product cutout from perfume_fixture.py")
+    parser.add_argument("--title", default="FORM 07", help="Closing product name")
+    parser.add_argument("--descriptor", default="EXTRAIT DE PARFUM", help="Closing product descriptor")
     parser.add_argument("--audio", type=Path, help="10-second PCM mix")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--still", type=float, help="Render the given second as a PNG instead")
@@ -180,7 +182,7 @@ def main():
     if not bounds:
         raise ValueError("Product image has an empty alpha matte")
     product = product.crop(bounds)
-    title = typography()
+    title = typography(args.title, args.descriptor)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     if args.still is not None:
         if not 0 <= args.still < DURATION:
@@ -199,7 +201,7 @@ def main():
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", str(DURATION),
         "-movflags", "+faststart",
-        "-metadata", "title=FORM 07 — Dark Reveal art-direction reference",
+        "-metadata", f"title={args.title} — Dark Reveal art-direction reference",
         str(args.output),
     ]
     with subprocess.Popen(ffmpeg, stdin=subprocess.PIPE) as encoder:
