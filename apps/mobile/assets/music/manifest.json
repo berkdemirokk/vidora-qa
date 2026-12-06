@@ -1,0 +1,25 @@
+{
+  "tracks": [
+    {
+      "id": "dark-reveal",
+      "file": "dark-reveal.m4a",
+      "source": "tools/vidora2/audio.py",
+      "provenance": "Original procedural synthesis created for Vidora. Contains no external recordings, samples, or interpolated songs.",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "usage": "May be used, edited, and redistributed, including in commercial product ads.",
+      "durationSeconds": 10,
+      "sampleRateHz": 48000,
+      "channels": 2,
+      "measuredIntegratedLufs": -18.0,
+      "measuredTruePeakDbtp": -5.9,
+      "cues": {
+        "atmosphere": 0.08,
+        "reveal": 1.55,
+        "keyLight": 3.50,
+        "detail": 6.00,
+        "close": 8.00
+      }
+    }
+  ]
+}
