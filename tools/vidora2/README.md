@@ -30,3 +30,5 @@ python tools/vidora2/dark_reveal.py apps/mobile/assets/sample-product-cutout.png
   --audio "$output/dark-reveal.wav" --title AMBRE --descriptor PARFUM \
   --output "$output/ambre-dark-reveal-reference.mp4"
 ```
+
+Add `--plinth` to the AMBRE command to reproduce the staged version with a lit display base and contact shadow. The Python render provides an art-direction comparison. The iOS renderer has its own Core Graphics implementation.

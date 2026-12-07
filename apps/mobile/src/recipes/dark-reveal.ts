@@ -41,9 +41,9 @@ export function buildDarkReveal(input: {
     product: cutout.uri,
     cinematic: {
       preset: DARK_REVEAL.id,
-      beam: 0.66,
-      rearFog: 0.42,
-      frontFog: 0.21,
+      beam: 0.47,
+      rearFog: 0.27,
+      frontFog: 0.13,
       dust: 0.30,
     },
     quality: "1080p",
@@ -75,7 +75,7 @@ export function buildDarkReveal(input: {
     ],
     shadow: true,
     shadowStyle: "contact",
-    reflection: true,
+    reflection: false,
     sweeps: [],
     sparkles: null,
     texts: title
@@ -105,7 +105,6 @@ export function buildDarkReveal(input: {
       parallax: 0.6,
       harmonize: 0,
       edge: 0,
-      reflectionStrength: 0.26,
     },
   };
 }

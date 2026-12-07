@@ -18,6 +18,7 @@ test("Dark Reveal uses the native single-product path and original pixel layer",
   assert.equal(spec.cinematic.preset, DARK_REVEAL.id);
   assert.equal(spec.scenes, undefined);
   assert.equal(spec.relief, 0);
+  assert.equal(spec.reflection, false);
   assert.equal(spec.look.harmonize, 0);
   assert.equal(spec.look.edge, 0);
   assert.equal(spec.music.uri, input.audioUri);

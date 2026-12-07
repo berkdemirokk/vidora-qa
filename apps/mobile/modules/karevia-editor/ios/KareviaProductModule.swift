@@ -3507,6 +3507,11 @@ private enum ProductRenderer {
       zoom *= CGFloat(shot.zoom)
       if shot.zoom > 1.0001 {
         focus = CGPoint(x: cx + CGFloat(shot.focusX) * w, y: cy + CGFloat(shot.focusY) * h)
+        if scene.cinematic != nil {
+          // Move from the neck toward the label during the detail shot.
+          let travel = ease("inOut", max(0, min(1, (t - shot.t) / 2)))
+          focus.y += h * CGFloat(travel) * 0.085
+        }
       }
     }
     // The background is a little larger than the frame, zooms less than the
@@ -3534,7 +3539,7 @@ private enum ProductRenderer {
 
     if let cinematic = scene.cinematic {
       let floorY = cy + h * (0.5 - (scene.shadow?.baseLift ?? 0))
-      cinematic.drawFloor(in: ctx, size: size, anchor: CGPoint(x: cx, y: floorY), at: t)
+      cinematic.drawPlinth(in: ctx, size: size, anchor: CGPoint(x: cx, y: floorY), productWidth: w, at: t)
     }
 
     if spec.shadow, opacity > 0.01 {

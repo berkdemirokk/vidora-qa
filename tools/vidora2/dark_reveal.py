@@ -133,21 +133,53 @@ def reflection(frame, cutout, x, floor, exposure):
     frame.alpha_composite(reflected.filter(ImageFilter.GaussianBlur(7)), (x, floor))
 
 
-def typography(product_name, descriptor):
+def draw_plinth(frame, center, floor, product_width, exposure):
+    width = min(840, max(590, round(product_width * 1.48)))
+    depth, rise = 105, 141
+    left = center - width // 2
+    top = floor - depth // 2
+    display = Image.new("RGBA", (width, depth + rise))
+    edge = Image.new("RGBA", display.size)
+    shape = Image.new("L", display.size)
+    mask = ImageDraw.Draw(shape)
+    mask.rectangle((0, depth // 2, width - 1, rise + depth // 2), fill=255)
+    mask.ellipse((0, rise, width - 1, rise + depth - 1), fill=255)
+    x = np.linspace(0, 1, width, dtype=np.float32)
+    y = np.linspace(0, 1, depth + rise, dtype=np.float32)
+    highlight = gaussian((x - 0.26) / 0.24)[None, :] * (1 - y[:, None] * 0.62)
+    tone = np.array([7, 11, 14]) + highlight[..., None] * np.array([41, 51, 55])
+    display.paste(Image.fromarray(np.uint8(tone)), (0, 0))
+    display.putalpha(shape)
+    outline = ImageDraw.Draw(edge)
+    outline.ellipse((0, 0, width - 1, depth - 1), fill=(24, 33, 37, 255),
+                    outline=(98, 79, 58, 244), width=3)
+    outline.arc((2, 3, width - 3, depth - 2), 187, 324, fill=(128, 148, 154, 250), width=2)
+    display.alpha_composite(edge)
+    contact = Image.new("RGBA", display.size)
+    span = min(product_width * 0.47, width * 0.38)
+    ImageDraw.Draw(contact).ellipse((width / 2 - span, depth / 2 - 7,
+                                    width / 2 + span, depth / 2 + 19),
+                                   fill=(2, 4, 5, 215))
+    display.alpha_composite(contact.filter(ImageFilter.GaussianBlur(7)))
+    display.putalpha(display.getchannel("A").point(lambda p: round(p * (0.18 + 0.82 * exposure))))
+    frame.alpha_composite(display, (left, top))
+
+
+def typography(product_name, descriptor, y_offset=0):
     layer = Image.new("RGBA", SIZE)
     draw = ImageDraw.Draw(layer)
     title = ImageFont.truetype(str(FONTS / "DejaVuSerif.ttf"), 78)
     caption = ImageFont.truetype(str(FONTS / "DejaVuSans.ttf"), 24)
-    draw.text((540, 1430), product_name, font=title, fill=(234, 229, 212, 255), anchor="mm")
-    draw.line((466, 1499, 614, 1499), fill=(167, 138, 92, 228), width=1)
+    draw.text((540, 1430 + y_offset), product_name, font=title, fill=(234, 229, 212, 255), anchor="mm")
+    draw.line((466, 1499 + y_offset, 614, 1499 + y_offset), fill=(167, 138, 92, 228), width=1)
     draw.text(
-        (540, 1544), " ".join(descriptor),
+        (540, 1544 + y_offset), " ".join(descriptor),
         font=caption, fill=(207, 202, 183, 255), anchor="mm",
     )
     return layer
 
 
-def frame_at(product, title, t):
+def frame_at(product, title, t, plinth=False):
     hero_x, floor, height = layout(t)
     macro = 6 <= t < 8
     exposure = 0.11 + 0.89 * ease(1.38, 3.37, t)
@@ -156,7 +188,10 @@ def frame_at(product, title, t):
     x = round(hero_x * SIZE[0] - cutout.width / 2)
     bottom = round(floor * SIZE[1])
     if not macro:
-        reflection(frame, cutout, x, bottom, exposure)
+        if plinth:
+            draw_plinth(frame, round(hero_x * SIZE[0]), bottom, cutout.width, exposure)
+        else:
+            reflection(frame, cutout, x, bottom, exposure)
     frame.alpha_composite(cutout, (x, bottom - cutout.height))
     particles(frame, t, exposure * (1 - 0.84 * ease(8, 8.7, t)))
     if t > 8.05:
@@ -172,6 +207,7 @@ def main():
     parser.add_argument("product", type=Path, help="RGBA product cutout from perfume_fixture.py")
     parser.add_argument("--title", default="FORM 07", help="Closing product name")
     parser.add_argument("--descriptor", default="EXTRAIT DE PARFUM", help="Closing product descriptor")
+    parser.add_argument("--plinth", action="store_true", help="Use an illuminated display plinth")
     parser.add_argument("--audio", type=Path, help="10-second PCM mix")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--still", type=float, help="Render the given second as a PNG instead")
@@ -182,12 +218,12 @@ def main():
     if not bounds:
         raise ValueError("Product image has an empty alpha matte")
     product = product.crop(bounds)
-    title = typography(args.title, args.descriptor)
+    title = typography(args.title, args.descriptor, 205 if args.plinth else 0)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     if args.still is not None:
         if not 0 <= args.still < DURATION:
             parser.error("--still must be between 0 and 10 seconds")
-        frame_at(product, title, args.still).save(args.output)
+        frame_at(product, title, args.still, args.plinth).save(args.output)
         return
     if not args.audio or not args.audio.is_file():
         parser.error("--audio is required for a video export")
@@ -207,7 +243,7 @@ def main():
     with subprocess.Popen(ffmpeg, stdin=subprocess.PIPE) as encoder:
         assert encoder.stdin is not None
         for index in range(FPS * DURATION):
-            encoder.stdin.write(frame_at(product, title, index / FPS).tobytes())
+            encoder.stdin.write(frame_at(product, title, index / FPS, args.plinth).tobytes())
         encoder.stdin.close()
         if encoder.wait() != 0:
             raise RuntimeError("FFmpeg failed to encode the reference")

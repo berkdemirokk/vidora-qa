@@ -34,6 +34,15 @@ struct KareviaDarkReveal {
     let strands = 0.68 + 0.16 * sin(28 * x + 11 * y) + 0.13 * sin(55 * x - y * 17)
     return pow(max(0, 1 - row * row), 2) * envelope * strands
   }
+  private static let backdropLight = CGGradient(
+    colorsSpace: colorSpace,
+    colors: [
+      CGColor(srgbRed: 0.16, green: 0.30, blue: 0.37, alpha: 0.88),
+      CGColor(srgbRed: 0.10, green: 0.21, blue: 0.27, alpha: 0.48),
+      CGColor(srgbRed: 0.06, green: 0.12, blue: 0.16, alpha: 0),
+    ] as CFArray,
+    locations: [0, 0.46, 1]
+  )
   private static let floorGlow = CGGradient(
     colorsSpace: colorSpace,
     colors: [
@@ -63,6 +72,16 @@ struct KareviaDarkReveal {
     let close = Self.smooth(7.6, 9.65, time)
     let pulse = 0.94 + 0.06 * sin(time * 0.83 + 0.5)
     let width = size.width, height = size.height
+    if let light = Self.backdropLight {
+      ctx.saveGState()
+      ctx.setBlendMode(.screen)
+      ctx.setAlpha(beam * CGFloat(0.28 + 0.44 * reveal - 0.20 * close))
+      ctx.translateBy(x: width * CGFloat(0.57 - 0.12 * reveal), y: height * 0.48)
+      ctx.scaleBy(x: 1, y: 1.4)
+      ctx.drawRadialGradient(light, startCenter: .zero, startRadius: 0,
+                             endCenter: .zero, endRadius: width * 0.62, options: [])
+      ctx.restoreGState()
+    }
     if let plate = Self.beamPlate {
       let pan = CGFloat(-0.11 + 0.13 * reveal - 0.04 * close)
       drawPlate(plate, in: CGRect(x: pan * width, y: -0.12 * height,
@@ -79,17 +98,54 @@ struct KareviaDarkReveal {
     }
   }
 
-  /// A pool of light on the product's support plane, under its contact shadow.
-  func drawFloor(in ctx: CGContext, size: CGSize, anchor: CGPoint, at time: Double) {
-    guard beam > 0.001, let glow = Self.floorGlow else { return }
-    let lit = Self.smooth(1.35, 3.48, time) * (1 - 0.27 * Self.smooth(7.6, 9.8, time))
+  private static let plinthFace = CGGradient(
+    colorsSpace: colorSpace,
+    colors: [
+      CGColor(srgbRed: 0.13, green: 0.17, blue: 0.19, alpha: 1),
+      CGColor(srgbRed: 0.055, green: 0.073, blue: 0.082, alpha: 1),
+      CGColor(srgbRed: 0.025, green: 0.031, blue: 0.038, alpha: 1),
+    ] as CFArray,
+    locations: [0, 0.38, 1]
+  )
+
+  /// The product, contact shadow and plinth share the same camera transform.
+  func drawPlinth(in ctx: CGContext, size: CGSize, anchor: CGPoint, productWidth: CGFloat, at time: Double) {
+    let reveal = CGFloat(Self.smooth(1.18, 2.84, time))
+    let width = min(size.width * 0.86, max(size.width * 0.55, productWidth * 1.34))
+    let depth = size.height * 0.055
+    let thickness = size.height * 0.074
+    let x = anchor.x - width / 2
+    let top = CGRect(x: x, y: anchor.y - depth / 2, width: width, height: depth)
     ctx.saveGState()
-    ctx.setBlendMode(.screen)
-    ctx.setAlpha(beam * CGFloat(0.35 + 0.65 * lit))
-    ctx.translateBy(x: anchor.x, y: anchor.y)
-    ctx.scaleBy(x: 1, y: 0.24)
-    ctx.drawRadialGradient(glow, startCenter: .zero, startRadius: 0,
-                           endCenter: .zero, endRadius: size.width * 0.58, options: [])
+    ctx.setAlpha(0.24 + 0.76 * reveal)
+
+    let wall = CGRect(x: x, y: anchor.y, width: width, height: thickness)
+    let base = top.offsetBy(dx: 0, dy: thickness)
+    ctx.saveGState()
+    ctx.addEllipse(in: base)
+    ctx.addRect(wall)
+    ctx.clip()
+    if let gradient = Self.plinthFace {
+      ctx.drawLinearGradient(gradient, start: CGPoint(x: wall.minX, y: wall.midY),
+                             end: CGPoint(x: wall.maxX, y: wall.midY), options: [])
+    }
+    ctx.restoreGState()
+
+    ctx.setFillColor(CGColor(srgbRed: 0.085, green: 0.11, blue: 0.13, alpha: 1))
+    ctx.fillEllipse(in: top)
+    if let glow = Self.floorGlow {
+      ctx.saveGState()
+      ctx.addEllipse(in: top)
+      ctx.clip()
+      ctx.translateBy(x: anchor.x - width * 0.21, y: anchor.y - depth * 0.24)
+      ctx.scaleBy(x: 1, y: 0.18)
+      ctx.drawRadialGradient(glow, startCenter: .zero, startRadius: 0,
+                             endCenter: .zero, endRadius: width * 0.51, options: [])
+      ctx.restoreGState()
+    }
+    ctx.setStrokeColor(CGColor(srgbRed: 0.55, green: 0.45, blue: 0.33, alpha: 0.38 * reveal))
+    ctx.setLineWidth(max(0.6, size.width * 0.0014))
+    ctx.strokeEllipse(in: top)
     ctx.restoreGState()
   }
 
