@@ -8,6 +8,7 @@ on:
       - 'apps/mobile/**'
       - 'package-lock.json'
       - 'tools/vidora2/verify_video.py'
+      - 'tools/vidora2/fixtures/**'
 
 permissions:
   contents: read
@@ -19,7 +20,7 @@ concurrency:
 jobs:
   simulator-build:
     runs-on: macos-26
-    timeout-minutes: 55
+    timeout-minutes: 65
     env:
       CI: "1"
       EXPO_PUBLIC_QA_CINEMATIC: "1"
@@ -60,6 +61,7 @@ jobs:
           echo "VIDORA_SIMULATOR=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
+          echo "VIDORA_SIMULATOR_APP=$app" >> "$GITHUB_ENV"
           xcrun simctl install "$udid" "$app"
       - name: Exercise Dark Reveal with the bundled cutout
         id: cinematic_ui
@@ -102,6 +104,46 @@ jobs:
           mkdir -p evidence
           cp "$video" evidence/dark-reveal-ios.mp4
           python3 tools/vidora2/verify_video.py evidence/dark-reveal-ios.mp4 evidence/frames
+      - name: Exercise Dark Reveal through the Photos picker
+        id: gallery_ui
+        if: always() && !cancelled() && steps.simulator.outcome == 'success'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/gallery
+          fixture=tools/vidora2/fixtures/chanel-no5-jonn-leffmann.jpg
+          printf '%s  %s\n' 8f7a066b39209cab16a1f30430e8b07f70414204af4a9eb8bdc51ba6ea151d56 "$fixture" | shasum -a 256 --check
+          cp "$fixture" evidence/gallery/input.jpg
+          cp tools/vidora2/fixtures/ATTRIBUTION.md evidence/gallery/
+          # The control's old exports must not satisfy gallery verification.
+          xcrun simctl uninstall "$VIDORA_SIMULATOR" com.berkdemirok.vidora
+          xcrun simctl install "$VIDORA_SIMULATOR" "$VIDORA_SIMULATOR_APP"
+          xcrun simctl addmedia "$VIDORA_SIMULATOR" "$fixture"
+          "$HOME/.maestro/bin/maestro" --device "$VIDORA_SIMULATOR" test \
+            --test-output-dir "$GITHUB_WORKSPACE/evidence/gallery/shots" \
+            --debug-output "$GITHUB_WORKSPACE/evidence/gallery/maestro" apps/mobile/.maestro/qa-dark-reveal-gallery.yaml
+      - name: Capture an unsuccessful gallery stage
+        if: failure() && steps.gallery_ui.outcome == 'failure'
+        run: |
+          xcrun simctl io "$VIDORA_SIMULATOR" screenshot evidence/gallery/last-screen.png
+      - name: Verify the gallery export
+        if: always() && !cancelled() && steps.gallery_ui.outcome == 'success'
+        run: |
+          set -euo pipefail
+          command -v ffmpeg >/dev/null || brew install ffmpeg
+          app_container=$(xcrun simctl get_app_container "$VIDORA_SIMULATOR" com.berkdemirok.vidora data)
+          video=$(python3 - "$app_container/Documents" <<'PYTHON'
+          import sys
+          from pathlib import Path
+
+          videos = sorted(Path(sys.argv[1]).rglob("*.mp4"))
+          if len(videos) != 1 or not videos[0].is_file() or not videos[0].stat().st_size:
+              sys.exit("Expected one newly exported gallery MP4 in the clean app container")
+          print(videos[0])
+          PYTHON
+          )
+          cp "$video" evidence/gallery/dark-reveal-gallery-ios.mp4
+          python3 tools/vidora2/verify_video.py evidence/gallery/dark-reveal-gallery-ios.mp4 evidence/gallery/frames
       - uses: actions/upload-artifact@v4
         if: always()
         with:
