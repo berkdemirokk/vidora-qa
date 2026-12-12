@@ -1,0 +1,64 @@
+# Run only on the fresh VidoraCinematic simulator, after adding exactly one JPEG.
+# Never fall back to the bundled sample: this path must exercise native cutout.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: home-create
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: home-dark-reveal
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: home-dark-reveal
+- extendedWaitUntil:
+    visible:
+      id: dark-reveal-photo
+    timeout: 30000
+- tapOn:
+    id: dark-reveal-photo
+- extendedWaitUntil:
+    visible: "(Fotoğraf|Photo), .*"
+    timeout: 30000
+- takeScreenshot: gallery-picker
+- tapOn:
+    text: "(Fotoğraf|Photo), .*"
+    index: 0
+- extendedWaitUntil:
+    notVisible:
+      id: dark-reveal-sample
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: dark-reveal-preview-shots
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: gallery-selected
+- tapOn:
+    id: dark-reveal-preview-shots
+- scrollUntilVisible:
+    element:
+      id: dark-reveal-preview-frame-0
+    direction: DOWN
+    timeout: 90000
+- assertVisible:
+    id: dark-reveal-preview-frame-1
+- assertVisible:
+    id: dark-reveal-preview-frame-2
+- takeScreenshot: gallery-shots
+- scrollUntilVisible:
+    element:
+      id: dark-reveal-render
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: dark-reveal-render
+- extendedWaitUntil:
+    visible:
+      id: video-save
+    timeout: 240000
+- takeScreenshot: gallery-export

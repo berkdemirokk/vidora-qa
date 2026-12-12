@@ -32,3 +32,22 @@ python tools/vidora2/dark_reveal.py apps/mobile/assets/sample-product-cutout.png
 ```
 
 Add `--plinth` to the AMBRE command to reproduce the staged version with a lit display base and contact shadow. The Python render provides an art-direction comparison. The iOS renderer has its own Core Graphics implementation.
+
+## iOS simulator: actual Photos input
+
+The cinematic QA workflow keeps the bundled cutout as a control and tests a
+second, isolated app install with the [unmasked JPEG fixture](fixtures/ATTRIBUTION.md).
+It seeds Photos via `xcrun simctl addmedia`, taps the system Photos picker,
+requires all three native preview frames, renders through the app and verifies a
+newly generated MP4 from that fresh app container. It does not silently use the
+bundled sample if the picker or cutout fails. The fixture, screenshots, MP4 and
+review frames are kept under `evidence/gallery`; Maestro logs and the last screen
+show where a failed run stopped. For manual runs, use a newly created simulator
+with exactly this one photo; don't uninstall a personal device's app or erase
+a simulator with data you need.
+
+Review the source beside frames at 4.5, 6.8 and 8.9 seconds: label spelling and
+legibility, cap and shoulder contours, bottle transparency, edge halos and
+whether the camera move hides any of these. Technical format/audio checks alone
+do not pass this visual review. Simulator results are not TestFlight or
+physical-iPhone results.
