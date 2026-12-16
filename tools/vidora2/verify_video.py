@@ -14,6 +14,19 @@ def capture(*command):
     return subprocess.run(command, check=True, capture_output=True, text=True)
 
 
+def movement_checks(path):
+    """Catch stalled exports and blank gaps without treating an intentional hold as a fault."""
+    log = capture(
+        "ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(path), "-an",
+        "-vf", "scale=216:-2,freezedetect=n=0.0004:d=2.5,blackdetect=d=0.4:pix_th=0.012:pic_th=0.995",
+        "-f", "null", "-",
+    ).stderr
+    return {
+        "no_freeze_over_2_5s": "freeze_start:" not in log,
+        "no_black_gap_over_400ms": "black_start:" not in log,
+    }
+
+
 def inspect(path):
     media = json.loads(capture(
         "ffprobe", "-v", "error", "-count_frames", "-show_streams",
@@ -32,6 +45,7 @@ def inspect(path):
         "aac": audio.get("codec_name") == "aac",
         "10s_container": abs(float(media["format"]["duration"]) - 10) <= 0.05,
     }
+    checks.update(movement_checks(path))
     lufs = true_peak = None
     if audio:
         stats = capture(

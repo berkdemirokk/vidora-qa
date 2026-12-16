@@ -118,7 +118,7 @@ test("the testIDs the UI flows use are still there", () => {
 });
 
 test("the preview freezes for the whole render", () => {
-  assert.match(create, /usePlayingPreview\(\s*spec,\s*stageBox\.current,\s*progress !== null/);
+  assert.match(create, /usePlayingPreview\(\s*spec,\s*previewMediaKey,\s*stageBox\.current,\s*progress !== null \|\| exportAllLine !== null/);
   // WP6: a proxy keeps looping under the progress line; flipbooks still freeze.
   assert.match(create, /\(progress !== null && !proxy\) \|\| !!result \|\| !isFocused/);
 });

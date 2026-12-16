@@ -149,13 +149,27 @@ jobs:
             <key>teamID</key><string>$TEAM_ID</string>
             <key>signingStyle</key><string>automatic</string>
             <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           EOF
           echo "archived entitlements:"
           codesign -d --entitlements - "$RUNNER_TEMP/Vidora.xcarchive/Products/Applications/"*.app 2>/dev/null | grep -oE 'com\.apple\.[a-z.-]+' | sort -u
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Vidora.xcarchive"             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export"             -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH"             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa); echo "IPA=$IPA" >> "$GITHUB_ENV"
-          cd "$RUNNER_TEMP" && rm -rf chk && mkdir chk && cd chk && unzip -q "$IPA"
+          packages=("$RUNNER_TEMP"/export/*.ipa)
+          [[ ${#packages[@]} -eq 1 && -f "${packages[0]}" ]] || exit 1
+          IPA="${packages[0]}"
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+          cd "$(mktemp -d "$RUNNER_TEMP/vidora-check.XXXXXX")"
+          unzip -q "$IPA"
+          apps=(Payload/*.app)
+          [[ ${#apps[@]} -eq 1 && -d "${apps[0]}" ]] || exit 1
+          plist="${apps[0]}/Info.plist"
+          [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" == "$BUNDLE_ID" &&
+             "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" == "$APP_VERSION" &&
+             "$(plutil -extract CFBundleVersion raw -o - "$plist")" == "$BUILD_NUMBER" ]] ||
+            { echo "::error::Signed package has the wrong app, version or build"; exit 1; }
+          codesign --verify --strict "${apps[0]}"
+          echo "Verified signed Vidora $APP_VERSION ($BUILD_NUMBER)"
           echo "exported entitlements:"
           codesign -d --entitlements - Payload/*.app 2>/dev/null | tee ent.txt | grep -oE 'com\.apple\.[a-z.-]+|beta-reports-active' | sort -u
           grep -q applesignin ent.txt || { echo "Sign in with Apple entitlement missing"; exit 1; }

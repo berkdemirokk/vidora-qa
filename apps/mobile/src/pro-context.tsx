@@ -100,8 +100,13 @@ export function ProProvider({ children }: { children: ReactNode }) {
   const productsSeq = useRef(0);
 
   const apply = useCallback((payload: unknown) => {
+    // Restores and native approvals/revocations supersede any pending refresh.
+    seq.current++;
     const active = parseEntitlement(payload).active;
-    if (live.current) setIsPro(active);
+    if (live.current) {
+      setIsPro(active);
+      setLoading(false);
+    }
     return active;
   }, []);
 
@@ -116,7 +121,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
     } catch {
       // Offline or StoreKit hiccup: try again on the next foreground.
     } finally {
-      if (live.current) setLoading(false);
+      if (live.current && id === seq.current) setLoading(false);
     }
   }, [apply]);
 
@@ -183,16 +188,11 @@ export function ProProvider({ children }: { children: ReactNode }) {
         if (!nativeStore) return unavailable();
         const status = parsePurchaseStatus(await nativeStore.purchase(id));
         if (status === "purchased") {
-          seq.current++;
-          // The purchase was verified natively, so grant Pro even if the
-          // follow-up check fails or lags; the next refresh corrects it.
-          let active = false;
-          try {
-            active = apply(await nativeStore.entitlement());
-          } catch {
-            active = false;
-          }
-          if (!active && live.current) setIsPro(true);
+          // A newer native event (including a revocation) wins over this follow-up.
+          const check = ++seq.current;
+          const result = await nativeStore.entitlement().catch(() => null);
+          if (check === seq.current && !apply(result) && live.current)
+            setIsPro(true); // The purchase was verified natively before "purchased".
         }
         return status;
       },

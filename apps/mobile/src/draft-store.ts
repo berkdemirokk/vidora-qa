@@ -14,10 +14,9 @@
  * Sub-folders keep these files out of media.list(), which reads only the
  * top level, so parseClipMetadata never sees them.
  *
- * Safety: a save never deletes before the new file is written. Each file is
- * written as `<name>.tmp` and then moved over the old one; readers use the
- * `.tmp` when a kill landed between the two steps. An unchanged cut-out is
- * not copied again.
+ * A save stages changed media together. Its complete JSON commits the set.
+ * Interrupted moves resume before reading. Text-only edits still use one
+ * temporary JSON and never copy the photos again.
  */
 import { Directory, File, Paths } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
@@ -79,8 +78,36 @@ function present(file: File): File | null {
   const temp = new File(file.uri + TMP);
   return temp.exists ? temp : null;
 }
+/** A complete staged JSON means every new photo is ready. Move it last,
+ * so an interruption can resume the remaining moves on the next open. */
+function finishSave(folder: Directory, key: string, beforeWrite = false) {
+  const stage = new Directory(folder, key + ".stage");
+  if (!stage.exists) return;
+  const json = new File(stage, key + ".json");
+  if (json.exists) {
+    for (const file of stage.list()) {
+      if (!(file instanceof File) || !file.name.startsWith(key + ".") ||
+          file.name === json.name || file.name.endsWith(TMP)) continue;
+      file.moveSync(new File(folder, file.name), { overwrite: true });
+    }
+    json.moveSync(new File(folder, key + ".json"), { overwrite: true });
+  }
+  try {
+    stage.delete();
+  } catch (error) {
+    // Committed files are readable. Only a new save needs an empty stage.
+    if (beforeWrite) throw error;
+  }
+}
 /** Parse a stored JSON, falling back to a complete `.tmp` copy. */
 function readDraftFile(folder: Directory, key: string): Draft | null {
+  if (!isDraftId(key)) return null;
+  try {
+    finishSave(folder, key);
+  } catch {
+    // A still-interrupted save must never show a mix of two products.
+    return null;
+  }
   for (const name of [key + ".json", key + ".json" + TMP]) {
     const file = new File(folder, name);
     if (!file.exists) continue;
@@ -101,16 +128,20 @@ function removeFiles(kind: Kind, key: string) {
   const folder = new Directory(media(), kind);
   if (!folder.exists) return;
   for (const entry of folder.list())
-    if (entry instanceof File && entry.name.startsWith(key + "."))
+    if ((entry instanceof File && entry.name.startsWith(key + ".")) || entry.name === key + ".stage")
       try {
         entry.delete();
       } catch {
         // A leftover file; removed with "delete all data".
       }
 }
-function sceneFile(kind: Kind, key: string): File | null {
+function sceneFile(kind: Kind, key: string, source?: string): File | null {
   const folder = new Directory(media(), kind);
   if (!folder.exists) return null;
+  if (source) {
+    const expected = present(new File(folder, `${key}.scene.${extOf(source)}`));
+    if (expected) return expected;
+  }
   const files = folder
     .list()
     .filter(
@@ -126,11 +157,17 @@ function sceneFile(kind: Kind, key: string): File | null {
 }
 
 const PHOTO_EXTS = ["jpg", "jpeg", "png", "heic", "heif", "webp"];
-/** Copy `uri` to `dest` unless the same file was copied there last time. */
-function copyOnce(cacheKey: string, uri: string, dest: File) {
-  if (savedCutouts.get(cacheKey) === uri && dest.exists) return;
-  copyInto(uri, dest);
-  savedCutouts.set(cacheKey, uri);
+type PendingSave = {
+  folder: Directory;
+  stage: Directory;
+  copied: Map<string, string>;
+};
+/** The copy cache describes committed files only. A failed save can always be retried. */
+function copyOnce(save: PendingSave, cacheKey: string, uri: string, name: string) {
+  if (savedCutouts.get(cacheKey) === uri && new File(save.folder, name).exists) return;
+  if (!save.stage.exists) save.stage.create();
+  copyInto(uri, new File(save.stage, name));
+  save.copied.set(cacheKey, uri);
 }
 /** True only when the source file is really gone (not a failed copy). */
 function sourceGone(uri: string): boolean {
@@ -147,7 +184,7 @@ function sourceGone(uri: string): boolean {
  * cut-out and the stored copies stay.
  */
 function writeExtras(
-  folder: Directory,
+  save: PendingSave,
   entry: string,
   id: string,
   list: readonly ExtraPhoto[] | undefined,
@@ -158,7 +195,7 @@ function writeExtras(
     const ext = extOf(photo.source);
     const name = `${id}.x${n}.${PHOTO_EXTS.includes(ext) ? ext : "jpg"}`;
     try {
-      copyOnce(`${entry}|x${n}`, photo.source, new File(folder, name));
+      copyOnce(save, `${entry}|x${n}`, photo.source, name);
     } catch (error) {
       // The picked file is gone (cache cleared): the video keeps the others.
       if (sourceGone(photo.source)) continue;
@@ -169,7 +206,7 @@ function writeExtras(
     if (photo.cutout && photo.width && photo.height) {
       const cutName = `${id}.x${n}c.png`;
       try {
-        copyOnce(`${entry}|x${n}c`, photo.cutout, new File(folder, cutName));
+        copyOnce(save, `${entry}|x${n}c`, photo.cutout, cutName);
         kept.cutout = cutName;
         kept.width = photo.width;
         kept.height = photo.height;
@@ -208,7 +245,7 @@ function dropOldExtras(folder: Directory, id: string, stored: ExtraPhoto[]) {
  * picked file is gone. Any other copy failure throws, like the cut-out.
  */
 function writeMainPhoto(
-  folder: Directory,
+  save: PendingSave,
   entry: string,
   id: string,
   uri: string | undefined,
@@ -217,7 +254,7 @@ function writeMainPhoto(
   const ext = extOf(uri);
   const name = `${id}.p.${PHOTO_EXTS.includes(ext) ? ext : "jpg"}`;
   try {
-    copyOnce(`${entry}|p`, uri, new File(folder, name));
+    copyOnce(save, `${entry}|p`, uri, name);
   } catch (error) {
     // The picked file is gone (cache cleared): the cut-out stands in.
     if (sourceGone(uri)) return null;
@@ -246,7 +283,7 @@ function dropOldMainPhoto(folder: Directory, id: string, keep: string | null) {
  * Any other copy failure throws, like the cut-out.
  */
 function writeAiShots(
-  folder: Directory,
+  save: PendingSave,
   entry: string,
   id: string,
   list: readonly (string | null)[] | undefined,
@@ -257,7 +294,7 @@ function writeAiShots(
     const ext = extOf(uri);
     const name = `${id}.a${i + 1}.${PHOTO_EXTS.includes(ext) ? ext : "jpg"}`;
     try {
-      copyOnce(`${entry}|a${i + 1}`, uri, new File(folder, name));
+      copyOnce(save, `${entry}|a${i + 1}`, uri, name);
     } catch (error) {
       if (sourceGone(uri)) return null;
       throw error;
@@ -313,37 +350,36 @@ function write(
   cutoutUri: string,
   sceneUri: string | null,
 ) {
+  if (!isDraftId(draft.id)) throw new Error("Invalid draft id");
   const folder = dir(kind);
-  const image = new File(folder, draft.id + ".png");
+  finishSave(folder, draft.id, true);
   const entry = kind + "/" + draft.id;
-  // Copy the cut-out only when it changed (or is missing).
-  if (savedCutouts.get(entry) !== cutoutUri || !image.exists) {
-    copyInto(cutoutUri, image);
-    savedCutouts.set(entry, cutoutUri);
-  }
+  const save: PendingSave = {
+    folder, stage: new Directory(folder, draft.id + ".stage"), copied: new Map(),
+  };
+  copyOnce(save, entry, cutoutUri, draft.id + ".png");
   const oldScene = sceneFile(kind, draft.id);
   let scene = draft.scene;
   let keepScene: string | null = null;
   if (scene && sceneUri) {
     const dest = new File(folder, `${draft.id}.scene.${extOf(sceneUri)}`);
     try {
-      copyInto(sceneUri, dest);
+      copyOnce(save, entry + "|scene", sceneUri, dest.name);
       keepScene = dest.uri;
-    } catch {
-      // The AI scene file is gone (cache cleared): keep the draft without it.
+    } catch (error) {
+      if (!sourceGone(sceneUri)) throw error;
       scene = null;
     }
   }
-  const extras = writeExtras(folder, entry, draft.id, draft.extraPhotos);
-  const photo = writeMainPhoto(folder, entry, draft.id, draft.photo);
-  const aiShots = writeAiShots(folder, entry, draft.id, draft.aiShots);
+  const extras = writeExtras(save, entry, draft.id, draft.extraPhotos);
+  const photo = writeMainPhoto(save, entry, draft.id, draft.photo);
+  const aiShots = writeAiShots(save, entry, draft.id, draft.aiShots);
   const { extraPhotos: _uris, photo: _photo, aiShots: _shots, ...rest } = draft;
   void _uris;
   void _photo;
   void _shots;
-  bumpLibraryVersion();
   writeText(
-    new File(folder, draft.id + ".json"),
+    new File(save.stage.exists ? save.stage : folder, draft.id + ".json"),
     serializeDraft({
       ...rest,
       scene,
@@ -352,6 +388,10 @@ function write(
       ...(aiShots.some(Boolean) ? { aiShots } : {}),
     }),
   );
+  for (const key of save.copied.keys()) savedCutouts.delete(key);
+  finishSave(folder, draft.id);
+  for (const [key, uri] of save.copied) savedCutouts.set(key, uri);
+  bumpLibraryVersion();
   // Photos removed (or renumbered) since the last save go now.
   dropOldExtras(folder, draft.id, extras);
   dropOldMainPhoto(folder, draft.id, photo);
@@ -416,17 +456,17 @@ function readExtras(
 function read(kind: Kind, key: string): Restored | null {
   if (!isDraftId(key)) return null;
   const folder = new Directory(media(), kind);
-  const image = present(new File(folder, key + ".png"));
-  if (!image) return null;
   const draft = readDraftFile(folder, key);
   if (!draft) return null;
+  const image = present(new File(folder, key + ".png"));
+  if (!image) return null;
   // The editor works on cache copies, so deleting or replacing this draft
   // never pulls a file out from under the live preview.
   const tag = randomUUID().slice(0, 8);
   const cutout = new File(Paths.cache, `vidora-cutout-${tag}.png`);
   image.copySync(cutout);
   let scene = draft.scene;
-  const storedScene = scene ? sceneFile(kind, key) : null;
+  const storedScene = scene ? sceneFile(kind, key, scene.uri) : null;
   if (scene && storedScene) {
     const copy = new File(
       Paths.cache,
@@ -520,15 +560,14 @@ export function listDrafts(): DraftSummary[] {
   const drafts: DraftSummary[] = [];
   const seen = new Set<string>();
   for (const entry of folder.list()) {
-    if (!(entry instanceof File)) continue;
-    const match = /^(.+)\.json(?:\.tmp)?$/.exec(entry.name);
+    const match = (entry instanceof File ? /^(.+)\.json(?:\.tmp)?$/ : /^(.+)\.stage$/).exec(entry.name);
     if (!match || seen.has(match[1])) continue;
     const id = match[1];
     seen.add(id);
-    const image = present(new File(folder, id + ".png"));
-    if (!image) continue;
     const draft = readDraftFile(folder, id);
-    if (draft) drafts.push({ ...draft, thumbnail: image.uri });
+    if (!draft) continue;
+    const image = present(new File(folder, id + ".png"));
+    if (image) drafts.push({ ...draft, thumbnail: image.uri });
   }
   return sortDrafts(drafts);
 }
@@ -608,7 +647,7 @@ export function hasEdit(clipId: string): boolean {
   const folder = new Directory(media(), "edits");
   return (
     folder.exists &&
-    !!present(new File(folder, clipId + ".json")) &&
+    !!readDraftFile(folder, clipId) &&
     !!present(new File(folder, clipId + ".png"))
   );
 }
@@ -651,6 +690,9 @@ function inUse(file: string, exceptDraft?: string): boolean {
     const folder = new Directory(media(), kind);
     if (!folder.exists) continue;
     for (const entry of folder.list()) {
+      // Keep shared media until an interrupted save has been recovered.
+      if (entry instanceof Directory && entry.name.endsWith(".stage") &&
+          new File(entry, entry.name.slice(0, -6) + ".json").exists) return true;
       if (!(entry instanceof File) || !/\.json(\.tmp)?$/.test(entry.name))
         continue;
       if (

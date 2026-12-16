@@ -22,7 +22,6 @@
  */
 import { baseLang } from "./i18n/lang";
 import { useContext, useEffect, useState } from "react";
-import { Image } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
 import { Asset } from "expo-asset";
 import Constants from "expo-constants";
@@ -44,7 +43,7 @@ import type { Look as CuratedLook } from "./looks";
 import { isStaleError, nativePreviewQueue } from "./native-queue";
 import { clean, diag } from "./diag";
 import { QA_DIAG } from "./config";
-import { assertNativeProduct, cutOut, type Cutout } from "./product";
+import { assertNativeProduct, cutOut, photoPixelSize, type Cutout } from "./product";
 import {
   bundledSampleCutout,
   copyIsComplete,
@@ -275,19 +274,6 @@ export function usePosterDiag(template: TemplateId): string | null {
     };
   }, [template]);
   return QA_DIAG ? text : null;
-}
-
-/** Pixel size of an image file; null when it cannot be read. */
-function imageSize(
-  uri: string,
-): Promise<{ width: number; height: number } | null> {
-  return new Promise((resolve) =>
-    Image.getSize(
-      uri,
-      (width, height) => resolve({ width, height }),
-      () => resolve(null),
-    ),
-  );
 }
 
 // --- The sample's cut-out ----------------------------------------------
@@ -656,7 +642,7 @@ export function templatePoster(
     let productSize: { width: number; height: number } | null = null;
     if (look.backdrop) {
       at("size");
-      const size = await imageSize(product);
+      const size = await photoPixelSize(product);
       if (!size) return fail("product size unreadable");
       productSize = size;
       at("scene");

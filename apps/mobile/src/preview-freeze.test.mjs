@@ -123,6 +123,15 @@ test("dispose() mid-pass: no frames committed, no retry timer, no native call", 
   assert.deepEqual(calls, ["quick", "quick"]);
 });
 
+test("replacing source photos clears the previous product before the next preview", () => {
+  const hook = readFileSync(new URL("./studio/use-playing-preview.ts", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../app/create.tsx", import.meta.url), "utf8");
+  assert.match(hook, /useLayoutEffect\(\(\) => \{\s*schedule\.current\?\.dispose\(\);\s*setFlipbook\(null\);\s*setProxy\(null\);[^}]+\}, \[mediaKey\]\)/);
+  assert.match(screen, /spec \? JSON\.stringify\(\[cutoutUri, \.\.\.photos\.map\(\(p\) => p\.source\), \.\.\.aiShots\]\) : ""/);
+  assert.match(screen, /const paywallProxy = proxyStale \|\| previewFailed \? null : proxy/);
+  assert.match(screen, /setPaywallVideo\(paywallProxy\?\.uri \?\? null\)/);
+});
+
 test("the hook freezes through previewFreezeStep and guards onFrames", () => {
   const hook = readFileSync(
     new URL("./studio/use-playing-preview.ts", import.meta.url),

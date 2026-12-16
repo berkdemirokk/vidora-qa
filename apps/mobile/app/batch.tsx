@@ -31,8 +31,8 @@ import {
   saveBatchQueue,
   saveEdit,
 } from "../src/draft-store";
-import type { EditState } from "../src/drafts";
-import { cancelProductRender, cutOut, pickProductPhotos, renderProductVideo } from "../src/product";
+import { maskMeasurements, type EditState } from "../src/drafts";
+import { cancelProductRender, photoPixelSize, prepareProductPhoto, pickProductPhotos, renderProductVideo, type Cutout } from "../src/product";
 import { samplePhotoUri } from "../src/sample-photo";
 import { SAMPLE_COPY, sampleEditorCutout } from "../src/sample-frames";
 import { CATEGORY_BACKDROP } from "../src/backdrops";
@@ -54,7 +54,8 @@ const SAMPLE_PHOTO = "sample:product";
 
 /** The look every batch video gets: the single flow's default design. */
 function defaultState(
-  cutout: { width: number; height: number },
+  cutout: Cutout,
+  photoSize: EditState["photoSize"] | null,
   lang: "tr" | "en",
   sample: boolean,
   cutId: string,
@@ -87,7 +88,8 @@ function defaultState(
     oldPrice: sample ? copy.oldPrice : "",
     priceTag: null,
     brandAccent: brandAccent(kit),
-    cutout: { width: cutout.width, height: cutout.height },
+    cutout: maskMeasurements(cutout),
+    ...(photoSize ? { photoSize } : {}),
     editorial: true,
     aiShots: [],
     editorialCut: cutId,
@@ -109,6 +111,7 @@ export default function Batch() {
   const live = useRef<BatchQueue | null>(null),
     cancelled = useRef(false),
     mounted = useRef(true),
+    inRender = useRef(false),
     busy = useRef(false);
   const langRef = useRef<"tr" | "en">(lng);
   langRef.current = lng;
@@ -131,6 +134,7 @@ export default function Batch() {
     if (saved) store(resumeBatch(saved));
     return () => {
       mounted.current = false;
+      if (busy.current) stop();
     };
   }, [store]);
 
@@ -155,7 +159,7 @@ export default function Batch() {
     busy.current = true;
     try {
       const picked = await pickProductPhotos(room);
-      if (picked.length === 0) return;
+      if (!mounted.current || picked.length === 0) return;
       addToQueue(picked.slice(0, room).map((uri) => importBatchPhoto(uri)));
     } catch (error) {
       setMessage(describeError(error, t));
@@ -166,16 +170,20 @@ export default function Batch() {
 
   async function process(item: BatchItem): Promise<string> {
     const sample = item.photo === SAMPLE_PHOTO;
-    const cut = sample ? await sampleEditorCutout() : await cutOut(item.photo);
+    const photo = sample ? await samplePhotoUri() : item.photo;
+    const { cutout: cut, size, whole } = sample
+      ? { cutout: await sampleEditorCutout(), size: photo ? await photoPixelSize(photo) : null, whole: false }
+      : await prepareProductPhoto(item.photo, true);
     try {
       const kit = kitRef.current ?? (await loadBrandKit());
       const state = defaultState(
         cut,
+        size,
         langRef.current,
         sample,
         cutRef.current,
         kit,
-        sample ? null : item.photo,
+        photo === cut.uri ? null : photo,
         { name: (item.name ?? "").trim(), price: (item.price ?? "").trim() },
       );
       const index = (live.current?.items.findIndex((i) => i.id === item.id) ?? 0) + 1;
@@ -190,10 +198,9 @@ export default function Batch() {
       const spec = withLogo(buildEditorialSpec(
         {
           ai: [null, null, null],
-          photos: [sample ? ((await samplePhotoUri()) ?? cut.uri) : item.photo],
-          cutouts: [cut.uri],
-          // One photo: the cut's one-photo film, the cut-out no larger than its own pixels allow (LOOK V2 10.2).
-          sizes: { photos: [null], cutout: { width: cut.width, height: cut.height } },
+          photos: [photo ?? cut.uri],
+          cutouts: [whole ? null : cut.uri],
+          sizes: { photos: [size], cutout: state.cutout },
           name: state.headline,
           price: state.price,
           palette: state.palette,
@@ -209,6 +216,8 @@ export default function Batch() {
         },
         cutUsed,
       ), logo, kit?.logoSize);
+      if (cancelled.current) throw new Error("batch-cancelled");
+      inRender.current = true;
       const clip = await renderProductVideo(
         spec,
         (state.headline || t("Video", "Video")) + " · " + index + ".mp4",
@@ -221,13 +230,14 @@ export default function Batch() {
       }
       return clip.id;
     } finally {
-      discardEditorFile(cut.uri);
+      inRender.current = false;
+      if (cut.uri !== item.photo) discardEditorFile(cut.uri);
     }
   }
 
   async function start() {
     const current = live.current;
-    if (!current || busy.current) return;
+    if (!mounted.current || !current || busy.current) return;
     busy.current = true;
     cancelled.current = false;
     setRunning(true);
@@ -266,7 +276,7 @@ export default function Batch() {
 
   function stop() {
     cancelled.current = true;
-    cancelProductRender();
+    if (inRender.current) cancelProductRender();
   }
 
   function clear() {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useVideoPlayer } from "expo-video";
 import { Image, PixelRatio } from "react-native";
 import {
@@ -84,6 +84,7 @@ const MAX_RETRIES = 8;
  */
 export function usePlayingPreview(
   spec: ProductVideoSpec | null,
+  mediaKey: string,
   boxWidth = 0,
   frozen = false,
   /** Turns the spec into what the proxy draws (adds the beat music, like the final render). */
@@ -245,18 +246,20 @@ export function usePlayingPreview(
     settled.current = false;
     schedule.current?.update(next);
   }, []);
+  // Text and beat edits keep the last frame. A different product must never inherit it.
+  useLayoutEffect(() => {
+    schedule.current?.dispose();
+    setFlipbook(null);
+    setProxy(null);
+    setProxyStale(false);
+    proxyShown.current = null;
+  }, [mediaKey]);
   useEffect(() => {
-    if (!spec) {
-      setFlipbook(null);
-      setProxy(null);
-      setProxyStale(false);
-      proxyShown.current = null;
-    }
     setFailed(false);
     // While frozen nothing is asked; the thaw below asks for the latest spec.
     if (!frozenNow.current) ask(spec);
     // `prepareKey`: the beat changed, the same spec needs a new proxy.
-  }, [spec, prepareKey, ask]);
+  }, [spec, mediaKey, prepareKey, ask]);
   const retry = useCallback(() => {
     if (frozenNow.current) return;
     setFailed(false);

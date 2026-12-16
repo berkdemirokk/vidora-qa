@@ -243,6 +243,17 @@ test("batch: music, the message labels and each photo's own name and price reach
   assert.doesNotMatch(batch, /music: null,\s*watermark/);
   assert.match(batch, /labels: cutLabels\(t\),/);
   assert.match(batch, /\{ name: \(item\.name \?\? ""\)\.trim\(\), price: \(item\.price \?\? ""\)\.trim\(\) \}/);
+  assert.match(batch, /if \(cancelled\.current\) throw new Error\("batch-cancelled"\);\s*inRender\.current = true;\s*const clip = await renderProductVideo/);
+  assert.match(batch, /if \(inRender\.current\) cancelProductRender\(\)/);
+  assert.match(batch, /finally \{\s*inRender\.current = false;/);
+  assert.match(batch, /if \(!mounted\.current \|\| picked\.length === 0\) return;/);
+  assert.match(batch, /await prepareProductPhoto\(item\.photo, true\)/);
+  assert.match(batch, /cutouts: \[whole \? null : cut\.uri\]/);
+  assert.match(batch, /sizes: \{ photos: \[size\], cutout: state\.cutout \}/);
+  assert.match(batch, /cutout: maskMeasurements\(cutout\)/);
+  assert.match(batch, /if \(cut.uri !== item.photo\) discardEditorFile\(cut.uri\)/);
+  assert.match(read("../app/create.tsx"), /await prepareProductPhoto\(photo, editorial\)/);
+  assert.match(read("./product.ts"), /allowOriginal \? filmCutout\(uri\) : cutOut\(uri\)/);
   assert.match(batch, /testID=\{"batch-name-" \+ \(index \+ 1\)\}/);
   assert.match(batch, /testID=\{"batch-price-" \+ \(index \+ 1\)\}/);
 });

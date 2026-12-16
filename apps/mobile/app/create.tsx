@@ -253,7 +253,8 @@ import {
   aiCopySuggestions,
   cancelProductRender,
   cutOut,
-  filmCutout,
+  photoPixelSize,
+  prepareProductPhoto,
   hasBackgroundRender,
   hasStillExport,
   imageInfo,
@@ -360,16 +361,6 @@ const unique = (items: string[], max: number) =>
 const aspectOf = (ratio: AspectRatio) =>
   ratio === "1:1" ? 1 : ratio === "4:5" ? 4 / 5 : 9 / 16;
 
-/** Pixel size of a local image; null when it cannot be read. */
-const imageSizeOf = (uri: string) =>
-  new Promise<{ width: number; height: number } | null>((resolve) =>
-    Image.getSize(
-      uri,
-      (width, height) => resolve({ width, height }),
-      () => resolve(null),
-    ),
-  );
-
 /** Route values like "4x5" for Home's intent tiles. */
 const ratioParam = (value: unknown): AspectRatio | null => {
   if (typeof value !== "string") return null;
@@ -385,15 +376,6 @@ const otherLangCta = (cta: string, lang: "tr" | "en") => {
   const other = lang === "tr" ? "en" : "tr";
   return CATEGORIES.some((item) => item.ctas[other].includes(cta));
 };
-/** Pixel size of a picked photo; null when it cannot be read. */
-const photoPixelSize = (uri: string) =>
-  new Promise<{ width: number; height: number } | null>((resolve) =>
-    Image.getSize(
-      uri,
-      (width, height) => resolve({ width, height }),
-      () => resolve(null),
-    ),
-  );
 const photoHintHeight = (fontScale: number) =>
   Math.max(44, 4 + 2 * Math.ceil(18 * Math.min(fontScale, 1.3)));
 
@@ -1465,6 +1447,7 @@ export default function CreateProductVideo() {
 
   // Real frames from the native renderer, redrawn shortly after each change.
   const stageBox = useRef(0);
+  const previewMediaKey = spec ? JSON.stringify([cutoutUri, ...photos.map((p) => p.source), ...aiShots]) : "";
   const {
     flipbook,
     proxy,
@@ -1475,12 +1458,15 @@ export default function CreateProductVideo() {
     retry: retryPreview,
   } = usePlayingPreview(
     spec,
+    previewMediaKey,
     stageBox.current,
     progress !== null || exportAllLine !== null,
     // The proxy carries the same beat music the final render gets.
     withBeat,
     `${beatPattern ?? ""}|${beatBpm}|${beatTag}`,
   );
+
+  const paywallProxy = proxyStale || previewFailed ? null : proxy;
 
   /** Photo 1's original photo when the cut-out was made from it. */
   const photo0 =
@@ -1904,7 +1890,7 @@ export default function CreateProductVideo() {
    */
   function showPaywall(reason: PaywallEntry) {
     const frame =
-      proxy?.poster ??
+      paywallProxy?.poster ??
       (flipbook && flipbook.uris.length > 0
         ? flipbook.uris[
             Math.max(
@@ -2033,15 +2019,10 @@ export default function CreateProductVideo() {
   // The proxy file can be swept after the editor closes: never leave it behind.
   useEffect(() => () => setPaywallVideo(null), []);
   useEffect(() => {
-    setPaywallVideo(proxy?.uri ?? null);
-    if (proxy?.poster) {
-      setPaywallProof(proxy.poster);
-      return;
-    }
+    setPaywallVideo(paywallProxy?.uri ?? null);
     const uris = flipbook?.uris;
-    if (!uris || uris.length === 0) return;
-    setPaywallProof(uris[Math.max(0, uris.length - 2)] ?? uris[0]);
-  }, [flipbook, proxy]);
+    setPaywallProof(paywallProxy?.poster ?? (uris?.length ? uris[Math.max(0, uris.length - 2)] : null));
+  }, [flipbook, paywallProxy]);
 
   // ?sample=1 goes on to a first video at once (Pro or the screenshot
   // build); without Pro the preview stays and the paywall gate is kept.
@@ -2123,17 +2104,12 @@ export default function CreateProductVideo() {
   }, []);
 
   const openPhoto = async (photo: string) => {
-    const [mask, size] = await Promise.all([
-      editorial ? filmCutout(photo) : cutOut(photo),
-      photoPixelSize(photo),
-    ]);
-    const next = mask ?? (size && { uri: photo, ...size });
-    if (!next) throw new LocalizedError("Fotoğraf açılamadı.", "Could not open the photo.");
+    const { cutout: next, size, whole } = await prepareProductPhoto(photo, editorial);
     openEditor(next, true);
     // Photo 1 of a recipe is the picked photo itself (photo-mode scenes).
     setSourcePhoto({ cutout: next.uri, photo });
     setSourceSize(size ? { uri: photo, ...size } : null);
-    setWholePhotoUri(!mask || isWholePhotoCutout(next, size) ? next.uri : null);
+    setWholePhotoUri(whole ? next.uri : null);
   };
 
   const choosePhoto = () =>
@@ -2781,7 +2757,7 @@ export default function CreateProductVideo() {
       // The native reading gives the upright size and the brightness where
       // texts sit; older builds fall back to the image size and light text.
       const info = await imageInfo(local).catch(() => null);
-      const size = info ?? (await imageSizeOf(local));
+      const size = info ?? (await photoPixelSize(local));
       // Left meanwhile: the new photo is used nowhere, so it goes.
       if (!mounted.current) {
         releaseOwnBackdrop(file);

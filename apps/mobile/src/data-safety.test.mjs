@@ -157,6 +157,73 @@ test("finding 2: an interrupted save keeps the stored draft readable", () => {
   assert.equal(store.loadDraft(ID)?.draft.headline, "Beşinci");
 });
 
+test("a late write failure cannot pair the old offer with a new product or reordered photos", () => {
+  fresh();
+  const first = cutout(), second = cutout();
+  const a = "file:///cache/ImagePicker/one.jpg", b = "file:///cache/ImagePicker/two.jpg";
+  fs.files.set(a, "first photo");
+  fs.files.set(b, "second photo");
+  const before = state({ headline: "A", photo: a, extraPhotos: [{ source: b }] });
+  const after = state({ headline: "B", photo: b, extraPhotos: [{ source: a }] });
+  store.saveDraft(meta(), before, first);
+  fs.fail = (op, path) => op === "write" && path.endsWith(".json.tmp");
+  assert.throws(() => store.saveDraft(meta(), after, second));
+  fs.fail = null;
+  const rollback = store.loadDraft(ID);
+  assert.equal(rollback.draft.headline, "A");
+  assert.equal(fs.files.get(rollback.cutoutUri), fs.files.get(first));
+  assert.equal(fs.files.get(rollback.draft.photo), "first photo");
+  assert.equal(fs.files.get(rollback.draft.extraPhotos[0].source), "second photo");
+  store.saveDraft(meta(), after, second);
+  const retry = store.loadDraft(ID);
+  assert.equal(fs.files.get(retry.cutoutUri), fs.files.get(second));
+  assert.equal(fs.files.get(retry.draft.photo), "second photo");
+});
+
+test("Home can recover a first draft after its last file move was interrupted", () => {
+  fresh();
+  const cut = cutout();
+  fs.fail = (op, path) => op === "move" && path.endsWith("/drafts/" + ID + ".json");
+  assert.throws(() => store.saveDraft(meta(), state({ headline: "First", price: "89" }), cut));
+  assert.deepEqual(store.listDrafts(), []);
+  fs.fail = null;
+  assert.deepEqual(store.listDrafts().map((d) => d.headline), ["First"]);
+  const draft = store.loadDraft(ID);
+  assert.equal(draft.draft.price, "89");
+  assert.equal(fs.files.get(draft.cutoutUri), fs.files.get(cut));
+  assert.equal(store.listDrafts().length, 1);
+});
+
+test("a leftover staging directory cannot hide a committed draft or contaminate a retry", () => {
+  fresh();
+  const cut = cutout();
+  fs.fail = (op, path) => op === "delete" && path.endsWith(".stage/");
+  store.saveDraft(meta(), state({ headline: "Saved" }), cut);
+  assert.equal(store.listDrafts()[0]?.headline, "Saved");
+  assert.throws(() => store.saveDraft(meta(), state({ headline: "Blocked" }), cutout()));
+  assert.equal(store.loadDraft(ID).draft.headline, "Saved");
+  fs.fail = null;
+  store.saveDraft(meta(), state({ headline: "Next" }), cut);
+  assert.equal(store.loadDraft(ID).draft.headline, "Next");
+});
+
+test("interrupted publication recovers the complete video edit, including unchanged files", () => {
+  fresh();
+  const cut = cutout(), next = cutout();
+  const uri = "file:///cache/ImagePicker/changed.jpg";
+  fs.files.set(uri, "new photo");
+  store.saveEdit(OLD, state({ headline: "Old" }), cut);
+  fs.fail = (op, path) => op === "move" && path.endsWith("/edits/" + OLD + ".p.jpg");
+  assert.throws(() => store.saveEdit(OLD, state({ headline: "New", photo: uri }), next));
+  fs.fail = null;
+  assert.ok(store.hasEdit(OLD));
+  const saved = store.loadEdit(OLD);
+  assert.equal(saved.draft.headline, "New");
+  assert.equal(fs.files.get(saved.cutoutUri), fs.files.get(next));
+  assert.equal(fs.files.get(saved.draft.photo), "new photo");
+  assert.equal([...fs.files.keys()].some((key) => key.includes(".stage/")), false);
+});
+
 test("finding 2: an unchanged cut-out is not copied again", () => {
   fresh();
   const cut = cutout();

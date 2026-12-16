@@ -6,6 +6,7 @@
 #   UDID=<booted simulator> bash apps/mobile/.maestro/run-all.sh <a|b|c>     (from the repo root)
 #
 # Groups (each is its own CI job with its own bundle flags, see qa-flow.yml):
+#   release  plans, three single-photo edits and an in-library batch render
 #   a  sample, Home, 9 editorial cuts, 2 sample products (canta, ayakkabi), proxy preview, paywall layout, Dergi kapagi (auto mask)
 #   b  8 newer cuts (renk .. vitrin), 2 Sezon packs (+caption), sample products krem + mum, batch cut picker, cut sheet,
 #      "3 kurgu" chooser, Dergi kapagi (person mask)
@@ -26,7 +27,14 @@ mkdir -p "$OUT/shots" "$OUT/video" "$OUT/strip" "$OUT/diag"
 : > "$SUM"
 SCRIPT_START=$(date +%s)
 
-videos() { find "$DCIM" -type f \( -iname '*.mp4' -o -iname '*.mov' \) 2>/dev/null | sort; }
+videos() {
+  local dir="$DCIM"
+  # Batch saves in the app Library without adding a copy to Photos.
+  if [ "$1" = batch ]; then
+    dir="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/KareviaMedia"
+  fi
+  find "$dir" -type f \( -iname '*.mp4' -o -iname '*.mov' \) 2>/dev/null | sort
+}
 clean_ansi() { perl -pe 's/\e\[[0-9;]*m//g'; }
 
 # strip_video <file> <name>: a 10-frame strip (small) and a 5-frame strip (bigger) of the video.
@@ -54,7 +62,7 @@ run_flow() {
     start=$(date +%s)
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
     sleep 2
-    videos > "$OUT/.before"
+    videos "$name" > "$OUT/.before"
     if [ -n "$link" ]; then
       xcrun simctl openurl "$UDID" "$link" || true
       sleep 4
@@ -87,7 +95,7 @@ run_flow() {
   if [ "$rc" -ne 0 ]; then
     note=$(clean_ansi < "$d/maestro.out" | grep -m1 -E "FAILED|Failed|Assertion|not found|Timeout" | tr '\t' ' ' | cut -c1-160)
   fi
-  videos > "$OUT/.after"
+  videos "$name" > "$OUT/.after"
   new=$(comm -13 "$OUT/.before" "$OUT/.after" | head -50)
   local vid=""
   if [ -n "$new" ]; then
@@ -157,6 +165,7 @@ case "$GROUP" in
     product taki signature
     product mum detay
     product canta ritim
+    run_flow batch qa-all-batch.yaml 25 "vidora:///batch"
     ;;
   a)
     run_flow sample qa-all-sample.yaml 40 ""

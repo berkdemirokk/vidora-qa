@@ -23,9 +23,14 @@ appId: com.berkdemirok.vidora
 - assertVisible:
     id: "batch-item-1"
 - takeScreenshot: ${OUT}-2-cut-chosen
+- scrollUntilVisible:
+    element:
+      id: "batch-start"
+    direction: DOWN
+    timeout: 20000
 - tapOn:
     id: "batch-start"
 - extendedWaitUntil:
-    visible: ".*1/1.*"
+    visible: ".*1/1 (hazır|done).*"
     timeout: 1200000
 - takeScreenshot: ${OUT}-3-done

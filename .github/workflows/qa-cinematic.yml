@@ -34,6 +34,24 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Select a compatible iPhone runtime
+        run: |
+          # Device-specific runtimes (e.g. iOS-27-2-iPhone19-4) reject ordinary iPhones.
+          pair=$(xcrun simctl list runtimes available -j | python3 -c '
+          import json, re, sys
+          runtimes = [r for r in json.load(sys.stdin)["runtimes"]
+                      if re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-\d+(-\d+)*", r["identifier"])]
+          runtime = max(runtimes, key=lambda r: tuple(map(int, r["version"].split("."))))
+          devices = {d["name"]: d["identifier"] for d in runtime.get("supportedDeviceTypes", [])}
+          choices = ["iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e"] if sys.argv[1] == "free" else []
+          choices.extend(("iPhone 17", "iPhone 16"))
+          device = next((devices[name] for name in choices if name in devices), "com.apple.CoreSimulator.SimDeviceType.iPhone-17")
+          print(runtime["identifier"], device)
+          ' "${{ matrix.flow }}")
+          read -r runtime device <<< "$pair"
+          echo "Simulator: $device $runtime"
+          udid=$(xcrun simctl create VidoraCinematic "$device" "$runtime")
+          echo "VIDORA_SIMULATOR=$udid" >> "$GITHUB_ENV"
       - run: npm ci --no-audit --no-fund
       - name: Generate the iOS workspace
         working-directory: apps/mobile
@@ -57,17 +75,7 @@ jobs:
         id: simulator
         run: |
           app=$(find "$RUNNER_TEMP/vidora-cinematic/Build/Products" -maxdepth 2 -name '*.app' -type d | head -1)
-          runtime=$(xcrun simctl list runtimes available -j | python3 -c 'import json, sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if "SimRuntime.iOS-" in r["identifier"]][-1])')
-          device=$(xcrun simctl list runtimes available -j | python3 -c '
-          import json, sys
-          runtime = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == sys.argv[1])
-          devices = {d["name"]: d["identifier"] for d in runtime.get("supportedDeviceTypes", [])}
-          choices = ["iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e"] if sys.argv[2] == "free" else []
-          print(next((devices[name] for name in choices if name in devices), "com.apple.CoreSimulator.SimDeviceType.iPhone-17"))
-          ' "$runtime" "${{ matrix.flow }}")
-          echo "Simulator: $device $runtime"
-          udid=$(xcrun simctl create VidoraCinematic "$device" "$runtime")
-          echo "VIDORA_SIMULATOR=$udid" >> "$GITHUB_ENV"
+          udid="$VIDORA_SIMULATOR"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           echo "VIDORA_SIMULATOR_APP=$app" >> "$GITHUB_ENV"
@@ -182,7 +190,7 @@ jobs:
           "$HOME/.maestro/bin/maestro" --device "$VIDORA_SIMULATOR" test -e OUT=choose \
             --test-output-dir "$GITHUB_WORKSPACE/evidence/chooser" \
             --debug-output "$GITHUB_WORKSPACE/evidence/debug-chooser" apps/mobile/.maestro/qa-all-chooser.yaml
-      - name: Inspect Turkish plans and render three product edits
+      - name: Inspect Turkish plans and render three product edits and a batch
         if: always() && !cancelled() && matrix.flow == 'studio' && steps.simulator.outcome == 'success'
         timeout-minutes: 90
         run: |
@@ -203,7 +211,7 @@ jobs:
           xcrun simctl privacy "$UDID" grant photos com.berkdemirok.vidora
           bash apps/mobile/.maestro/run-all.sh release
           cat qa-all-release/summary.tsv
-          awk -F'\t' '$2!="PASS" || ($1 ~ /^product-/ && $4=="-"){f=1} END{exit (f || NR!=4)}' qa-all-release/summary.tsv
+          awk -F'\t' '$2!="PASS" || ($1 != "paywall" && $4=="-"){f=1} END{exit (f || NR!=5)}' qa-all-release/summary.tsv
       - name: Inspect exported editor video and audio tracks
         if: always() && !cancelled() && matrix.flow == 'studio' && steps.simulator.outcome == 'success'
         run: |
@@ -211,7 +219,8 @@ jobs:
           from pathlib import Path
           import json, subprocess
           from fractions import Fraction
-          files = sorted(Path("qa-all-release/video").glob("product-*.mp4"))
+          from tools.vidora2.verify_video import movement_checks
+          files = sorted(Path("qa-all-release/video").glob("*.mp4"))
           for path in files:
               tracks = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-count_frames", "-show_streams", "-of", "json", path]))["streams"]
               video = next(s for s in tracks if s["codec_type"] == "video")
@@ -221,11 +230,14 @@ jobs:
               assert (video["width"], video["height"]) in [(1080,1920),(720,1280)] and Fraction(video["avg_frame_rate"]) == 30
               assert duration >= 5 and abs(int(video["nb_read_frames"]) - duration * 30) <= 1
               assert video["codec_name"] == "h264" and audio["codec_name"] == "aac" and abs(float(audio["duration"]) - duration) < 0.2
+              motion = movement_checks(path)
+              print(path.name, motion)
+              assert all(motion.values())
               folder = Path("evidence") / path.stem / "frames"
               folder.mkdir(parents=True, exist_ok=True)
               for index, time in enumerate((0.55, 2.65, duration * .52, duration * .7, duration - .45)):
                   subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(time), "-i", path, "-frames:v", "1", "-q:v", "2", folder / f"{index}.jpg"], check=True)
-          assert len(files) == 3
+          assert {p.stem for p in files} == {"product-taki-signature", "product-mum-detay", "product-canta-ritim", "batch"}
           PY
       - name: Review small simulator thumbnails from public fixtures only
         if: always() && !cancelled() && steps.simulator.outcome == 'success'
@@ -233,9 +245,9 @@ jobs:
           # No artifact or cache storage. Limit the printed diagnostics to public test images.
           xcrun simctl io "$VIDORA_SIMULATOR" screenshot evidence/finish.png
           if [[ -d qa-all-release/shots ]]; then
-            find qa-all-release/shots -type f \( -name 'product-*-1-editor.png' -o -name 'product-*-2-result.png' -o -name 'paywall-*.png' \) -exec cp {} evidence/ \;
+            find qa-all-release/shots -type f \( -name 'product-*-1-editor.png' -o -name 'product-*-2-result.png' -o -name 'paywall-*.png' -o -name 'batch-*.png' \) -exec cp {} evidence/ \;
           fi
-          find evidence -type f \( -name 'detail.png' -o -name 'product-*.png' -o -name 'paywall-*.png' -o -path '*/frames/*.jpg' -o -name 'home.png' -o -name 'studio.png' -o -name 'cancelled.png' -o -name 'saved.png' -o -name 'preview.png' -o -name 'gallery-*.png' -o -name 'choose-*.png' -o -name 'free-*.png' -o -name '*failure.png' -o -name 'last-screen.png' -o -name 'finish.png' \) | sort | while read -r img; do
+          find evidence -type f \( -name 'detail.png' -o -name 'product-*.png' -o -name 'paywall-*.png' -o -name 'batch-*.png' -o -path '*/frames/*.jpg' -o -name 'home.png' -o -name 'studio.png' -o -name 'cancelled.png' -o -name 'saved.png' -o -name 'preview.png' -o -name 'gallery-*.png' -o -name 'choose-*.png' -o -name 'free-*.png' -o -name '*failure.png' -o -name 'last-screen.png' -o -name 'finish.png' \) | sort | while read -r img; do
             sips -Z 800 -s format jpeg -s formatOptions 70 "$img" --out "$RUNNER_TEMP/review.jpg" >/dev/null
             echo "THUMB $(basename "$(dirname "$(dirname "$img")")")/$(basename "$img")"
             base64 -i "$RUNNER_TEMP/review.jpg" -b 1500 | sed 's/^/JPEG /'

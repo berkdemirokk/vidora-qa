@@ -2,6 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
 import { requireOptionalNativeModule } from "expo";
 import * as ImagePicker from "expo-image-picker";
+import { Image } from "react-native";
 import {
   LocalizedError,
   discardTarget,
@@ -15,6 +16,7 @@ import { look2, setLook2Native, setSprint4Native } from "./native-gate";
 import {
   fallbackErrorText,
   frameSize,
+  isWholePhotoCutout,
   posterTime,
   specProblems,
   stillSize,
@@ -385,6 +387,27 @@ export async function filmCutout(uri: string): Promise<Cutout | null> {
         (error.code === "product-no-subject" || error.code === "product-cutout-failed")) return null;
     throw error;
   }
+}
+
+/** Source dimensions also bound close-ups when Vision cannot separate the product. */
+export const photoPixelSize = (uri: string) =>
+  new Promise<{ width: number; height: number } | null>((resolve) =>
+    Image.getSize(
+      uri,
+      (width, height) => resolve(width > 0 && height > 0 ? { width, height } : null),
+      () => resolve(null),
+    ),
+  );
+
+/** Editorial films and batches have a photo-only path. Cutout-only templates still require a mask. */
+export async function prepareProductPhoto(uri: string, allowOriginal: boolean) {
+  const [mask, size] = await Promise.all([
+    allowOriginal ? filmCutout(uri) : cutOut(uri),
+    photoPixelSize(uri),
+  ]);
+  const cutout = mask ?? (size && { uri, ...size });
+  if (!cutout) throw new LocalizedError("Fotoğraf açılamadı.", "Could not open the photo.");
+  return { cutout, size, whole: !mask || isWholePhotoCutout(cutout, size) };
 }
 
 /** Only show the template on a binary that can render it. */

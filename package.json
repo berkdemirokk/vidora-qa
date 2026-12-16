@@ -13,7 +13,7 @@
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint apps packages",
     "format:check": "prettier --check \"apps/**/*.{ts,tsx,css,mjs}\" \"packages/**/*.{ts,mjs}\"",
-    "test": "node --test packages/shared/*.test.mjs apps/mobile/src/*.test.mjs",
+    "test": "node --test packages/shared/*.test.mjs apps/mobile/src/*.test.mjs apps/mobile/src/auth/*.test.mjs",
     "build": "npm run build -w apps/web && npm run build -w apps/mobile"
   },
   "devDependencies": {
