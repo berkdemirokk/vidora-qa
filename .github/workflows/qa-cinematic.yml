@@ -16,8 +16,8 @@ concurrency:
 
 jobs:
   simulator-build:
-    runs-on: macos-26
-    timeout-minutes: 100
+    runs-on: xcode-27
+    timeout-minutes: 180
     env:
       CI: "1"
       EXPO_PUBLIC_SCREENSHOT_MODE: "1"
@@ -53,13 +53,15 @@ jobs:
         run: |
           app=$(find "$RUNNER_TEMP/vidora-cinematic/Build/Products" -maxdepth 2 -name '*.app' -type d | head -1)
           runtime=$(xcrun simctl list runtimes available -j | python3 -c 'import json, sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if "SimRuntime.iOS-" in r["identifier"]][-1])')
-          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json, sys; print(next(d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if d["name"] == "iPhone 17 Pro Max"))')
+          device=$(xcrun simctl list devicetypes -j | python3 -c 'import json, sys; print(next(d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if d["name"] == "iPhone 17"))')
           udid=$(xcrun simctl create VidoraCinematic "$device" "$runtime")
           echo "VIDORA_SIMULATOR=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           echo "VIDORA_SIMULATOR_APP=$app" >> "$GITHUB_ENV"
           xcrun simctl install "$udid" "$app"
+          xcrun simctl privacy "$udid" grant photos-add com.berkdemirok.vidora
+          xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100
       - name: Exercise Dark Reveal with the bundled cutout
         id: cinematic_ui
         run: |
@@ -145,12 +147,60 @@ jobs:
           "$HOME/.maestro/bin/maestro" --device "$VIDORA_SIMULATOR" test -e OUT=choose \
             --test-output-dir "$GITHUB_WORKSPACE/evidence/chooser" \
             --debug-output "$GITHUB_WORKSPACE/evidence/debug-chooser" apps/mobile/.maestro/qa-all-chooser.yaml
+      - name: Inspect Turkish plans and render three product edits
+        if: always() && !cancelled() && steps.simulator.outcome == 'success'
+        timeout-minutes: 90
+        run: |
+          set -eo pipefail
+          export UDID="$VIDORA_SIMULATOR"
+          export PATH="$HOME/.maestro/bin:$PATH"
+          xcrun simctl terminate "$UDID" com.berkdemirok.vidora || true
+          xcrun simctl spawn "$UDID" defaults write -g AppleLanguages -array tr
+          xcrun simctl spawn "$UDID" defaults write -g AppleLocale -string tr_TR
+          xcrun simctl shutdown "$UDID"
+          PLIST="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Preferences/com.apple.launchservices.schemeapproval.plist"
+          for WHO in com.apple.CoreSimulator.CoreSimulatorBridge com.apple.mobilesafari com.apple.springboard; do
+            /usr/libexec/PlistBuddy -c "Add :$WHO-->vidora string com.berkdemirok.vidora" "$PLIST" 2>/dev/null || true
+          done
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl privacy "$UDID" grant photos-add com.berkdemirok.vidora
+          xcrun simctl privacy "$UDID" grant photos com.berkdemirok.vidora
+          bash apps/mobile/.maestro/run-all.sh release
+          cat qa-all-release/summary.tsv
+          awk -F'\t' '$2!="PASS" || ($1 ~ /^product-/ && $4=="-"){f=1} END{exit (f || NR!=4)}' qa-all-release/summary.tsv
+      - name: Inspect exported editor video and audio tracks
+        if: always() && !cancelled() && steps.simulator.outcome == 'success'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, subprocess
+          from fractions import Fraction
+          files = sorted(Path("qa-all-release/video").glob("product-*.mp4"))
+          for path in files:
+              tracks = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-count_frames", "-show_streams", "-of", "json", path]))["streams"]
+              video = next(s for s in tracks if s["codec_type"] == "video")
+              audio = next(s for s in tracks if s["codec_type"] == "audio")
+              duration = float(video["duration"])
+              print(path.name, video["width"], video["height"], video["nb_read_frames"], duration, video["codec_name"], audio["codec_name"])
+              assert (video["width"], video["height"]) in [(1080,1920),(720,1280)] and Fraction(video["avg_frame_rate"]) == 30
+              assert duration >= 5 and abs(int(video["nb_read_frames"]) - duration * 30) <= 1
+              assert video["codec_name"] == "h264" and audio["codec_name"] == "aac" and abs(float(audio["duration"]) - duration) < 0.2
+              folder = Path("evidence") / path.stem / "frames"
+              folder.mkdir(parents=True, exist_ok=True)
+              for index, time in enumerate((0.55, 2.65, duration * .52, duration * .7, duration - .45)):
+                  subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(time), "-i", path, "-frames:v", "1", "-q:v", "2", folder / f"{index}.jpg"], check=True)
+          assert len(files) == 3
+          PY
       - name: Review small simulator thumbnails from public fixtures only
         if: always() && !cancelled() && steps.simulator.outcome == 'success'
         run: |
           # No artifact or cache storage. Limit the printed diagnostics to public test images.
           xcrun simctl io "$VIDORA_SIMULATOR" screenshot evidence/finish.png
-          find evidence -type f \( -path '*/frames/*.jpg' -o -name 'home.png' -o -name 'studio.png' -o -name 'preview.png' -o -name 'gallery-*.png' -o -name 'choose-*.png' -o -name '*failure.png' -o -name 'last-screen.png' -o -name 'finish.png' \) | sort | while read -r img; do
+          if [[ -d qa-all-release/shots ]]; then
+            find qa-all-release/shots -type f \( -name 'product-*-1-editor.png' -o -name 'product-*-2-result.png' -o -name 'paywall-*.png' \) -exec cp {} evidence/ \;
+          fi
+          find evidence -type f \( -name 'detail.png' -o -name 'product-*.png' -o -name 'paywall-*.png' -o -path '*/frames/*.jpg' -o -name 'home.png' -o -name 'studio.png' -o -name 'preview.png' -o -name 'gallery-*.png' -o -name 'choose-*.png' -o -name '*failure.png' -o -name 'last-screen.png' -o -name 'finish.png' \) | sort | while read -r img; do
             sips -Z 800 -s format jpeg -s formatOptions 70 "$img" --out "$RUNNER_TEMP/review.jpg" >/dev/null
             echo "THUMB $(basename "$(dirname "$(dirname "$img")")")/$(basename "$img")"
             base64 -i "$RUNNER_TEMP/review.jpg" -b 1500 | sed 's/^/JPEG /'

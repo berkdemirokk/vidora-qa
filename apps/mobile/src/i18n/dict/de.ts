@@ -394,6 +394,7 @@ export const de: Readonly<Record<string, string>> = {
   Fiyat: "Preis",
   Format: "Format",
   "Fotoğraf {0}": "Foto {0}",
+  "Fotoğrafı arka planıyla kullanıyoruz. Değiştirmek için dokun.": "Das Originalbild bleibt erhalten. Zum Ändern tippen.",
   "Fotoğraf açılamadı.": "Das Foto konnte nicht geöffnet werden.",
   "Fotoğraf çek": "Foto aufnehmen",
   "Fotoğraf hazırlanıyor…": "Foto wird vorbereitet …",

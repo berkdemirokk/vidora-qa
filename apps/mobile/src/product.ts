@@ -198,6 +198,10 @@ export type Cutout = {
   uri: string;
   width: number;
   height: number;
+  /** Center in the upright source and opaque share of the cropped mask. */
+  x?: number;
+  y?: number;
+  fill?: number;
   /** Missing on builds made before the photo check; see `photoWarnings`. */
   quality?: PhotoQuality;
 };
@@ -368,6 +372,17 @@ export async function cutOut(
     diag("cut-out failed", { error });
     if (dest.exists) dest.delete();
     throw localized(error, "cutout");
+  }
+}
+
+/** Only a failed separation can use the original. Storage, permission and decoding errors still surface. */
+export async function filmCutout(uri: string): Promise<Cutout | null> {
+  try {
+    return await cutOut(uri);
+  } catch (error) {
+    if (error instanceof LocalizedError &&
+        (error.code === "product-no-subject" || error.code === "product-cutout-failed")) return null;
+    throw error;
   }
 }
 

@@ -41,37 +41,42 @@ enum SubjectMasks {
         forInstances: observation.allInstances, from: handler)
       return SubjectMaskResult(
         mask: CIImage(cvPixelBuffer: buffer), method: "instance",
-        instances: observation.allInstances.count, largest: largestInstance(observation))
+        instances: observation.allInstances.count, largest: instanceBounds(observation, largestOnly: true))
     } catch {
       NSLog("[VidoraCover] instance mask failed: %@", String(describing: error))
       return nil
     }
   }
 
-  /// The instance with the most pixels, as fractions of the image (y down). The label buffer is small
+  /// The largest instance or all lifted instances, as fractions of the image (y down). The label buffer is small
   /// (UInt8, one label per pixel); rows and columns need at least max(3, 1 % of the width) pixels.
-  private static func largestInstance(_ observation: VNInstanceMaskObservation) -> CGRect? {
+  static func instanceBounds(_ observation: VNInstanceMaskObservation, largestOnly: Bool) -> CGRect? {
     let buffer = observation.instanceMask
-    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_OneComponent8,
+          CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
     defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
     guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
     let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
     let stride = CVPixelBufferGetBytesPerRow(buffer)
     guard w > 0, h > 0 else { return nil }
-    let ids = observation.allInstances
-    var counts: [Int: Int] = [:]
-    for y in 0..<h {
-      let row = base.advanced(by: y * stride).assumingMemoryBound(to: UInt8.self)
-      for x in 0..<w {
-        let id = Int(row[x])
-        if id > 0, ids.contains(id) { counts[id, default: 0] += 1 }
+    var best = 0
+    if largestOnly {
+      let ids = observation.allInstances
+      var counts: [Int: Int] = [:]
+      for y in 0..<h {
+        let row = base.advanced(by: y * stride).assumingMemoryBound(to: UInt8.self)
+        for x in 0..<w {
+          let id = Int(row[x])
+          if id > 0, ids.contains(id) { counts[id, default: 0] += 1 }
+        }
       }
+      guard let label = counts.max(by: { $0.value < $1.value })?.key else { return nil }
+      best = label
     }
-    guard let best = counts.max(by: { $0.value < $1.value })?.key else { return nil }
     var rows = [Int](repeating: 0, count: h), cols = [Int](repeating: 0, count: w)
     for y in 0..<h {
       let row = base.advanced(by: y * stride).assumingMemoryBound(to: UInt8.self)
-      for x in 0..<w where Int(row[x]) == best {
+      for x in 0..<w where row[x] != 0 && (!largestOnly || Int(row[x]) == best) {
         rows[y] += 1
         cols[x] += 1
       }

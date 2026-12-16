@@ -124,7 +124,9 @@ export type EditState = {
   /** Brand accent in use (src/brand-kit.ts); null for the template's own. */
   brandAccent: { accent: string; onAccent: string } | null;
   /** The cut-out size; the image itself is stored next to the JSON. */
-  cutout: { width: number; height: number };
+  cutout: { width: number; height: number; x?: number; y?: number; fill?: number };
+  /** Upright dimensions of the original used to frame the preview. */
+  photoSize?: { width: number; height: number };
   /**
    * Photos 2..8 of the video. On disk: file names next to the JSON
    * (`<id>.x<n>.<ext>`, cut-out `<id>.x<n>c.png`); in the editor: file URIs.
@@ -303,6 +305,18 @@ const finite = (value: unknown): value is number =>
 const text = (value: unknown) =>
   typeof value === "string" ? value.slice(0, MAX_TEXT) : "";
 
+/** Keep only the measured mask geometry. Native file URIs and quality hints stay out of JSON. */
+export function maskMeasurements({ width, height, fill, x, y }: {
+  width: number; height: number; fill?: unknown; x?: unknown; y?: unknown;
+}): EditState["cutout"] {
+  const fraction = (n: unknown): n is number => finite(n) && n >= 0 && n <= 1;
+  return {
+    width, height,
+    ...(fraction(fill) ? { fill } : {}),
+    ...(fraction(x) && fraction(y) ? { x, y } : {}),
+  };
+}
+
 function parseScene(value: unknown): SceneInput | null {
   if (!isRecord(value) || typeof value.uri !== "string" || !value.uri)
     return null;
@@ -350,6 +364,9 @@ export function parseEditState(value: unknown): EditState | null {
     cutout.height <= 0
   )
     return null;
+  const size = value.photoSize;
+  const photoSize = isRecord(size) && finite(size.width) && size.width > 0 && finite(size.height) && size.height > 0
+    ? { width: size.width, height: size.height } : null;
   const ownBackdrop = parseOwnBackdrop(value.ownBackdrop);
   const music =
     isRecord(value.music) &&
@@ -430,7 +447,8 @@ export function parseEditState(value: unknown): EditState | null {
     oldPrice: text(value.oldPrice),
     priceTag: oneOf(PRICE_TAG_IDS, value.priceTag),
     brandAccent: parseBrandAccent(value.brandAccent),
-    cutout: { width: cutout.width, height: cutout.height },
+    cutout: maskMeasurements({ width: cutout.width, height: cutout.height, x: cutout.x, y: cutout.y, fill: cutout.fill }),
+    ...(photoSize ? { photoSize } : {}),
   };
 }
 
@@ -484,7 +502,8 @@ export function pickEditState(state: EditState): EditState {
     oldPrice: state.oldPrice,
     priceTag: state.priceTag,
     brandAccent: state.brandAccent ? { ...state.brandAccent } : null,
-    cutout: { width: state.cutout.width, height: state.cutout.height },
+    cutout: maskMeasurements(state.cutout),
+    ...(state.photoSize ? { photoSize: { width: state.photoSize.width, height: state.photoSize.height } } : {}),
     ...(state.extraPhotos && state.extraPhotos.length > 0
       ? {
           extraPhotos: state.extraPhotos

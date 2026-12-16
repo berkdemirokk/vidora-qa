@@ -59,6 +59,8 @@ export type PhotoAt = {
   cap: number;
   /** The film's pictures: the original first, then a tight crop of it when there is one that is sharp enough. */
   sources: PhotoSource[];
+  /** A different shot. It has its own framing, never the first photo's mask. */
+  alternate?: PhotoSource;
   /** The subject's centre in the original (fractions); absent = a little under the middle. */
   subject?: { x: number; y: number };
   /** The cut-out box in the original (fractions of its width and height), when known: how much of a card crop the product fills. */
@@ -205,15 +207,27 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
   let cardGround: string | undefined;
   let beat = 0;
   rows.forEach((r, i) => {
-    const dir = i % 2 ? 1 : -1;
-    const [fx, fy] = FOCUS[beat % 4];
+    const dir = (i % 2 ? 1 : -1) * (c.look.mirror ? -1 : 1);
+    const [fx, fy] = FOCUS[(beat + shift) % FOCUS.length];
     let sc: ProductScene;
     if (r.code === "A") {
-      // The hook: a push-in from the whole picture, 22 % (Quiet 12 %), the roll settling.
-      sc = photo(src0, r, { z: 1, ...mid, tx: 0.5, ty: 0.5, r: -2 }, { z: up(quiet ? 1.12 : 1.22), ...mid, tx: 0.5, ty: 0.5, r: 1 });
+      // A restrained reveal for quiet edits, a closer opening on the beat for social cuts.
+      const pull = c.look.mirror || at.cutId === "detay";
+      const wide = { z: 1, ...mid, tx: 0.5, ty: 0.5, r: 0 };
+      const close = {
+        z: up(quiet ? (at.cutId === "detay" ? 1.28 : 1.12) : fam === "social" ? 1.32 : 1.22),
+        sx: s.x, sy: s.y, tx: 0.5 + (c.look.open === "photo" ? 0 : 0.055 * dir),
+        ty: 0.55, r: (quiet ? 2 : 3) * dir,
+      };
+      sc = photo(src0, r, pull ? close : wide, pull ? wide : close);
     } else if (r.code === "P") {
       // The price over the photo: pushed in, not tinted (the pills carry it; the next build adds a dim plate under them, see `plate` below).
       sc = photo(src0, r, { z: up(quiet ? 1.15 : 1.2), sx: s.x, sy: s.y, tx: 0.5, ty: 0.6, r: 2 }, { z: up(quiet ? 1.29 : 1.34), sx: s.x, sy: s.y, tx: 0.5, ty: 0.58, r: 0 });
+    } else if (r.code === "D" && beat === 0 && at.alternate) {
+      sc = photo(at.alternate, r,
+        { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: -2 * dir },
+        { z: quiet ? 1.12 : 1.24, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 0 });
+      beat++;
     } else if (r.code === "K") {
       // The one deliberate card of the film: the photo (its tight crop when there is one) as a framed card, tilting through, on a ground of its own.
       // The card keeps its own backdrop (the mask came with it), about the palette's cream: the ground must part from it by 1.25:1.

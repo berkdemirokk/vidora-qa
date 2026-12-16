@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Image,
+  Modal,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -13,10 +15,10 @@ import { File } from "expo-file-system";
 import { Redirect, useRouter } from "expo-router";
 import soundtrack from "../assets/music/dark-reveal.m4a";
 import sampleCutout from "../assets/sample-product-cutout.png";
-import { describeError, LocalizedError } from "../src/media";
+import { describeError, LocalizedError, remove as removeClip } from "../src/media";
 import {
   cancelProductRender,
-  cutOut,
+  filmCutout,
   darkRevealAvailable,
   imageInfo,
   pickProductPhoto,
@@ -62,19 +64,11 @@ function discard(uris: string[]) {
   }
 }
 
-function separationFailed(error: unknown) {
-  return (
-    error instanceof LocalizedError &&
-    (error.code === "product-no-subject" ||
-      error.code === "product-cutout-failed")
-  );
-}
-
 export default function CinematicScreen() {
   const router = useRouter();
   const t = useT();
   const { height } = useWindowDimensions();
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const { isPro, loading: proLoading } = usePro();
   const alive = useRef(true);
   const operation = useRef<"picker" | "preview" | "render" | null>(null);
@@ -82,7 +76,10 @@ export default function CinematicScreen() {
   const [title, setTitle] = useState("");
   const [mode, setMode] = useState<Mode>("studio");
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [zoom, setZoom] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const cancelled = useRef(false);
+  const [cancelling, setCancelling] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   const renderLatest = useRef<() => void>(() => {});
@@ -101,7 +98,10 @@ export default function CinematicScreen() {
     alive.current = true;
     return () => {
       alive.current = false;
-      if (operation.current === "render") cancelProductRender();
+      if (operation.current === "render") {
+        cancelled.current = true;
+        cancelProductRender();
+      }
     };
   }, []);
 
@@ -109,6 +109,7 @@ export default function CinematicScreen() {
     operation.current = null;
     if (alive.current) {
       setBusy(false);
+      setCancelling(false);
       setProgress(null);
     }
   }
@@ -122,6 +123,7 @@ export default function CinematicScreen() {
       const uri = sample
         ? (await Asset.loadAsync(sampleCutout))[0]?.localUri
         : await pickProductPhoto();
+      if (sample && !uri) throw new LocalizedError("Fotoğraf açılamadı.", "Could not open the photo.");
       if (uri && alive.current) {
         setPhoto({ uri, sample });
         setMode("studio");
@@ -182,16 +184,10 @@ export default function CinematicScreen() {
       const full = { uri: photo.uri, ...source };
       if (photo.sample) return await draw(full, false);
       if (mode === "studio") {
-        try {
-          mask = await cutOut(photo.uri);
-          if (!alive.current) return;
-          if (!isWholePhotoCutout(mask, source) && cutoutTrusted(mask, source))
-            return await draw(mask, false);
-        } catch (cause) {
-          if (!separationFailed(cause)) throw cause;
-        }
+        mask = await filmCutout(photo.uri);
         if (!alive.current) return;
-        discard(shots.splice(0));
+        if (mask && !isWholePhotoCutout(mask, source) && cutoutTrusted(mask, source))
+          return await draw(mask, false);
         if (mask) discard([mask.uri]);
         mask = null;
         setMode("original");
@@ -214,6 +210,7 @@ export default function CinematicScreen() {
       return;
     }
     operation.current = "render";
+    cancelled.current = false;
     setBusy(true);
     setError("");
     setProgress(0);
@@ -225,15 +222,18 @@ export default function CinematicScreen() {
           if (alive.current) setProgress(value);
         },
       );
-      operation.current = null;
-      if (alive.current)
+      if (cancelled.current) {
+        // A cancel can race the final native progress event. Only discard this new export.
+        removeClip(clip);
+      } else if (alive.current) {
+        operation.current = null;
         router.replace({ pathname: "/video", params: { id: clip.id } });
-    } catch (cause) {
-      if (alive.current) {
-        setError(describeError(cause, t));
-        setPreview(null);
       }
+    } catch (cause) {
+      if (alive.current && !cancelled.current) setError(describeError(cause, t));
     } finally {
+      if (alive.current && cancelled.current)
+        setError(t("Video iptal edildi.", "Video cancelled."));
       finish();
     }
   }
@@ -257,8 +257,13 @@ export default function CinematicScreen() {
           />
           <Button
             plain
-            label={t("İptal", "Cancel")}
-            onPress={cancelProductRender}
+            label={cancelling ? t("İptal ediliyor…", "Cancelling…") : t("İptal", "Cancel")}
+            disabled={cancelling}
+            onPress={() => {
+              cancelled.current = true;
+              setCancelling(true);
+              cancelProductRender();
+            }}
           />
         </>
       ) : !photo ? (
@@ -309,20 +314,22 @@ export default function CinematicScreen() {
       {preview ? (
         <View style={styles.shots}>
           {preview.frames.map((uri, index) => (
-            <View key={uri} style={styles.shot}>
+            <Pressable
+              key={uri}
+              style={styles.shot}
+              onPress={() => setZoom(index)}
+              accessibilityRole="button"
+              accessibilityLabel={labels[index] + ". " + t("Büyüt", "Larger")}
+              testID={`dark-reveal-preview-frame-${index}`}
+            >
               <Image
                 source={{ uri }}
                 style={styles.shotImage}
                 resizeMode="contain"
                 accessible={false}
               />
-              <Text
-                style={styles.label}
-                testID={`dark-reveal-preview-frame-${index}`}
-              >
-                {labels[index]}
-              </Text>
-            </View>
+              <Text style={styles.label}>{labels[index]}</Text>
+            </Pressable>
           ))}
         </View>
       ) : (
@@ -343,6 +350,22 @@ export default function CinematicScreen() {
             }
           />
         </View>
+      )}
+      {preview && zoom !== null && (
+        <Modal animationType="fade" onRequestClose={() => setZoom(null)}>
+          <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Space.s, backgroundColor: Theme.text }}>
+            <Pressable
+              style={{ flex: 1 }}
+              onPress={() => setZoom(null)}
+              accessibilityLabel={labels[zoom] + ". " + t("Kapat", "Close")}
+              accessibilityRole="button"
+              onAccessibilityEscape={() => setZoom(null)}
+            >
+              <Image source={{ uri: preview.frames[zoom] }} style={styles.photo} resizeMode="contain" />
+            </Pressable>
+            <Button onInk plain label={t("Kapat", "Close")} testID="dark-reveal-close-frame" onPress={() => setZoom(null)} />
+          </View>
+        </Modal>
       )}
       <Text style={styles.label}>9:16 · 1080p · 10 {t("sn", "sec")}</Text>
       {!photo ? (

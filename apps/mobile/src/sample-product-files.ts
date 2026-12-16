@@ -84,6 +84,9 @@ export async function sampleProductCutout(
     uri: copy.uri,
     width: found.cutout.width,
     height: found.cutout.height,
+    fill: found.cutout.fill,
+    x: found.cutout.x,
+    y: found.cutout.y,
     quality: { sharpness: 200, brightness: found.cutout.brightness },
   };
 }

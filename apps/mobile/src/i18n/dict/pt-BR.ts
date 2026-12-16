@@ -390,6 +390,7 @@ export const ptBR: Readonly<Record<string, string>> = {
   Fiyat: "Preço",
   Format: "Formato",
   "Fotoğraf {0}": "Foto {0}",
+  "Fotoğrafı arka planıyla kullanıyoruz. Değiştirmek için dokun.": "O fundo original foi mantido. Toque para trocar a foto.",
   "Fotoğraf açılamadı.": "Não foi possível abrir a foto.",
   "Fotoğraf çek": "Tirar foto",
   "Fotoğraf hazırlanıyor…": "Preparando a foto…",

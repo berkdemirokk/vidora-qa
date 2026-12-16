@@ -152,6 +152,12 @@ delete_logo_file() {
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 case "$GROUP" in
+  release)
+    run_flow paywall qa-all-paywall.yaml 10 ""
+    product taki signature
+    product mum detay
+    product canta ritim
+    ;;
   a)
     run_flow sample qa-all-sample.yaml 40 ""
     run_flow home qa-all-home.yaml 10 ""

@@ -46,6 +46,21 @@ function films(fn) {
     }
   }
 }
+test("a second real photo and its framing survive a two-photo lead edit", () => {
+  const inp = {
+    ...input(SAMPLE_PRODUCTS[0], "9:16"), independent: 2,
+    photos: ["main.jpg", "other.jpg"], cutouts: ["mask.png", null],
+    sizes: { photos: [{ width: 4032, height: 3024 }, null], cutout: { width: 590, height: 740, fill: 0.96, x: 0.35, y: 0.54 } },
+  };
+  for (const cut of EDITORIAL_CUTS) {
+    if (editorialRoute(inp, cut).route !== "lead") continue;
+    const spec = buildEditorialSpec(inp, cut);
+    assert.deepEqual(specProblems(spec), [], cut.id);
+    assert.ok(spec.scenes.some(s => s.image === "other.jpg" && s.mode === "photo"), cut.id);
+    assert.equal(spec.scenes.at(-1).image, "main.jpg");
+  }
+});
+
 const join = (s) => s.transition.kind + (s.transition.direction ?? "");
 const hit = (a, b) => a.left < b.right - 1e-6 && a.right > b.left + 1e-6 && a.top < b.bottom - 1e-6 && a.bottom > b.top + 1e-6;
 const ctaBox = (spec, ratio) => {

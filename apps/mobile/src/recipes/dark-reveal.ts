@@ -32,7 +32,14 @@ export function buildDarkReveal(input: {
   watermark: boolean;
 }): ProductVideoSpec {
   const { cutout, audioUri } = input;
-  const title = input.title?.trim().replace(/\s+/gu, " ").slice(0, 42);
+  // A single 42-character line would shrink to fine print. Break only at a word boundary.
+  let title = (input.title ?? "").trim().replace(/\s+/gu, " ").slice(0, 42).replace(/[\uD800-\uDBFF]$/u, "").trim();
+  if (title.length > 22) {
+    const spaces = [...title.matchAll(/ /gu)].map(m => m.index);
+    const middle = title.length / 2;
+    const split = spaces.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
+    if (split !== undefined) title = title.slice(0, split) + "\n" + title.slice(split + 1);
+  }
   // Reserve side margins even on the detail cut, including broad bottles.
   const scale = Math.min(
     0.51,
@@ -88,7 +95,7 @@ export function buildDarkReveal(input: {
             text: title,
             start: end + 0.1,
             end: 10,
-            y: 0.16,
+            y: title.includes("\n") ? 0.14 : 0.16,
             size: 0.053,
             weight: "regular",
             color: "#F4DFCC",

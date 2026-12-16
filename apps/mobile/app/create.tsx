@@ -144,6 +144,7 @@ import {
 } from "../src/media";
 import {
   draftTitle,
+  maskMeasurements,
   isDraftId,
   serializeEditState,
   type EditState,
@@ -252,6 +253,7 @@ import {
   aiCopySuggestions,
   cancelProductRender,
   cutOut,
+  filmCutout,
   hasBackgroundRender,
   hasStillExport,
   imageInfo,
@@ -747,6 +749,8 @@ export default function CreateProductVideo() {
     setSourcePhoto(
       state.photo ? { cutout: cutoutUri, photo: state.photo } : null,
     );
+    setSourceSize(state.photoSize ? { uri: state.photo ?? cutoutUri, ...state.photoSize } : null);
+    setWholePhotoUri(isWholePhotoCutout(state.cutout, state.photoSize) ? cutoutUri : null);
     setTemplate(state.template);
     setPalette(state.palette);
     setCategory(state.category);
@@ -1016,6 +1020,11 @@ export default function CreateProductVideo() {
   // Photo hints: quiet, never blocking. "blurry" stays hidden until its
   // threshold is calibrated; the measured values are logged for that.
   const photoHint = useMemo(() => {
+    if (editorial && cutout && wholePhotoUri === cutout.uri)
+      return t(
+        "Fotoğrafı arka planıyla kullanıyoruz. Değiştirmek için dokun.",
+        "Using the original background. Tap to change the photo.",
+      );
     if (cutout && wholePhotoUri === cutout.uri)
       return t(
         "Ürün zeminden tam ayrılmamış olabilir. Sade bir zeminde tekrar çek.",
@@ -1035,7 +1044,7 @@ export default function CreateProductVideo() {
       );
     return null;
     // `t` changes identity every render; the language is in `lang`.
-  }, [cutout, lang, wholePhotoUri]);
+  }, [cutout, editorial, lang, wholePhotoUri]);
   const loggedQuality = useRef<string | null>(null);
   useEffect(() => {
     if (!cutout?.quality || loggedQuality.current === cutout.uri) return;
@@ -1256,14 +1265,7 @@ export default function CreateProductVideo() {
               ? sampleProduct.card
               : null,
         ),
-        // (a sample's mask facts too: stage.ts cutoutTrusted routes a mask that cannot stand on a ground to the photo-first film)
-        cutout: photos[0]?.cutout
-          ? {
-              width: photos[0].cutout.width,
-              height: photos[0].cutout.height,
-              ...(sampleProduct ? { fill: sampleProduct.cutout.fill, ...(sampleProduct.cutout.x !== undefined ? { x: sampleProduct.cutout.x, y: sampleProduct.cutout.y } : {}) } : {}),
-            }
-          : null,
+        cutout: photos[0]?.cutout ? maskMeasurements(photos[0].cutout) : null,
       },
     }),
     [photos, derived, sourceSize, category, sampleProduct],
@@ -1504,7 +1506,10 @@ export default function CreateProductVideo() {
             oldPrice,
             priceTag,
             brandAccent: brandAccent(brandKit),
-            cutout: { width: cutout.width, height: cutout.height },
+            cutout: maskMeasurements(cutout),
+            ...(sourceSize && sourceSize.uri === (photo0 ?? cutout.uri)
+              ? { photoSize: { width: sourceSize.width, height: sourceSize.height } }
+              : {}),
             // File URIs here; draft-store copies them next to the JSON.
             ...(extras.length > 0
               ? {
@@ -1523,7 +1528,8 @@ export default function CreateProductVideo() {
             ...(musicChoice ? { musicPattern: musicChoice } : {}),
             ...(variantId ? { variant: variantId } : {}),
             // A file URI here; draft-store copies it next to the JSON.
-            ...(photo0 ? { photo: photo0 } : {}),
+            // When separation failed, the original is already saved as the main image.
+            ...(photo0 && photo0 !== cutout.uri ? { photo: photo0 } : {}),
             // File URIs here too (draft-store copies them).
             ...(editorial
               ? {
@@ -1548,6 +1554,7 @@ export default function CreateProductVideo() {
       musicChoice,
       variantId,
       photo0,
+      sourceSize,
       cutout,
       template,
       palette,
@@ -2097,15 +2104,17 @@ export default function CreateProductVideo() {
   }, []);
 
   const openPhoto = async (photo: string) => {
-    const [next, size] = await Promise.all([
-      cutOut(photo),
+    const [mask, size] = await Promise.all([
+      editorial ? filmCutout(photo) : cutOut(photo),
       photoPixelSize(photo),
     ]);
+    const next = mask ?? (size && { uri: photo, ...size });
+    if (!next) throw new LocalizedError("Fotoğraf açılamadı.", "Could not open the photo.");
     openEditor(next, true);
     // Photo 1 of a recipe is the picked photo itself (photo-mode scenes).
     setSourcePhoto({ cutout: next.uri, photo });
     setSourceSize(size ? { uri: photo, ...size } : null);
-    setWholePhotoUri(isWholePhotoCutout(next, size) ? next.uri : null);
+    setWholePhotoUri(!mask || isWholePhotoCutout(next, size) ? next.uri : null);
   };
 
   const choosePhoto = () =>

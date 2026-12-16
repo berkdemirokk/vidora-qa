@@ -57,6 +57,17 @@ test("serializeDraft and parseDraft round-trip", () => {
   assert.deepEqual(parseDraft(serializeDraft(draft), ID), draft);
 });
 
+test("editorial drafts keep framing and ignore corrupt or partial subject measurements", () => {
+  const photoSize = { width: 4032, height: 3024 };
+  const cutout = { width: 820, height: 740, x: 0.31, y: 0.57, fill: 0.93 };
+  const saved = { ...draft, editorial: true, photoSize, cutout };
+  assert.deepEqual(parseDraft(serializeDraft(saved), ID), saved);
+  const damaged = parseEditState({ ...saved, photoSize: { width: -1, height: 0 }, cutout: { ...cutout, y: 1.1, fill: "yes" } });
+  assert.equal(damaged.photoSize, undefined);
+  assert.deepEqual(damaged.cutout, { width: 820, height: 740 });
+  assert.equal(parseEditState(state).photoSize, undefined);
+});
+
 test("parseDraft rejects damaged or foreign data", () => {
   assert.equal(parseDraft("not json"), null);
   assert.equal(parseDraft("[]"), null);

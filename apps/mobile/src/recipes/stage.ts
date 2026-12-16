@@ -495,8 +495,7 @@ export type StageResult = {
  * `fill`, the opaque share of its box (0.90 or more: the backdrop came with it, a glass keeps its blue
  * wall), and `share`, its area against the photo's (under 0.17: a small cut of the picture, a ragged
  * edge on few pixels). The sample masks that stand sit at fill 0.40 to 0.83 and share 0.18 to 0.28; the
- * two that do not at fill 0.93 and share 0.16. `fill` is known where it was measured (the bundled
- * samples); the native cut-out does not report it, so a seller's photo meets `share` only.
+ * two that do not at fill 0.93 and share 0.16. Older builds report no fill, so only share is checked.
  */
 export const MASK_LIMITS = { fill: 0.9, share: 0.17 } as const;
 export function cutoutTrusted(cutout: (Px & { fill?: number }) | null | undefined, photo: Px | null | undefined): boolean {

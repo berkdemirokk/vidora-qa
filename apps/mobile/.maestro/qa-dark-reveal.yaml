@@ -36,6 +36,15 @@ appId: com.berkdemirok.vidora
     id: dark-reveal-preview-frame-2
 - takeScreenshot: studio
 - tapOn:
+    id: dark-reveal-preview-frame-1
+- extendedWaitUntil:
+    visible:
+      id: dark-reveal-close-frame
+    timeout: 10000
+- takeScreenshot: detail
+- tapOn:
+    id: dark-reveal-close-frame
+- tapOn:
     id: dark-reveal-render
 - extendedWaitUntil:
     visible:

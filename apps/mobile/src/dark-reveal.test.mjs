@@ -44,6 +44,15 @@ test("Dark Reveal uses the native single-product path and original pixel layer",
   assert.deepEqual(buildDarkReveal(input).texts, []);
 });
 
+test("a long closing message stays legible and never leaves a broken emoji", () => {
+  const title = "Özel koleksiyon şimdi satışta";
+  const [text] = buildDarkReveal({ ...input, title }).texts;
+  assert.equal(text.text.split("\n").length, 2);
+  assert.equal(text.text.replace("\n", " "), title);
+  assert.ok(text.y <= 0.15);
+  assert.equal(buildDarkReveal({ ...input, title: "A".repeat(41) + "🌿" }).texts[0].text, "A".repeat(41));
+});
+
 test("wide bottles remain in the side safe area through the detail move", () => {
   const cutout = { ...input.cutout, width: 1100, height: 600 };
   const spec = buildDarkReveal({ ...input, cutout });

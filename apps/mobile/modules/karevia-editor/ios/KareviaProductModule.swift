@@ -1336,11 +1336,15 @@ private enum ProductImages {
   /// (0...1) of the whole photo.
   static func quality(cutout: CGImage, photo: CGImage) -> [String: Double] {
     var sharpness = -1.0
+    var fill: Double?
     let longest = CGFloat(max(cutout.width, cutout.height))
     let scale = min(1, 512 / max(1, longest))
     if let p = pixels(cutout, size: CGSize(width: CGFloat(cutout.width) * scale, height: CGFloat(cutout.height) * scale)),
        p.width >= 3, p.height >= 3 {
       let d = p.data, w = p.width
+      var opaque = 0
+      for i in stride(from: 3, to: w * p.height * 4, by: 4) where d[i] >= 128 { opaque += 1 }
+      fill = Double(opaque) / Double(w * p.height)
       var sum = 0.0, sumSq = 0.0, count = 0
       for y in 1..<(p.height - 1) {
         for x in 1..<(w - 1) {
@@ -1373,7 +1377,9 @@ private enum ProductImages {
         brightness = lumaSum / alphaSum
       }
     }
-    return ["sharpness": sharpness, "brightness": brightness]
+    var info = ["sharpness": sharpness, "brightness": brightness]
+    info["fill"] = fill
+    return info
   }
 }
 
@@ -1388,7 +1394,7 @@ private enum ProductCutout {
 
   /// What Vision's subject lifting gave.
   enum VisionResult {
-    case found(CGImage)
+    case found(CGImage, CGRect?)
     /// No subject, or one too small to use: the photo may really have none.
     case empty
     /// The request itself failed; says nothing about the photo.
@@ -1407,19 +1413,23 @@ private enum ProductCutout {
       throw ProductFailure.coded("product-unreadable", "The photo could not be read.")
     }
     let cg: CGImage
+    let center: CGPoint?
     switch visionCutout(upright) {
-    case .found(let image):
+    case .found(let image, let bounds):
       cg = image
+      center = bounds.map { CGPoint(x: $0.midX, y: $0.midY) }
     case .empty:
       // Vision found nothing: try separating a plain background by colour.
       guard let plain = plainBackgroundCutout(upright) else { throw noSubject }
-      cg = plain
+      cg = plain.image
+      center = plain.center
     case .failed(let error):
       NSLog("[VidoraCutout] Vision failed: %@", String(describing: error))
       #if targetEnvironment(simulator)
       // The simulator has no subject lifting; QA runs use the colour cut-out.
       guard let plain = plainBackgroundCutout(upright) else { throw noSubject }
-      cg = plain
+      cg = plain.image
+      center = plain.center
       #else
       // Not the photo's fault: no reshoot hint, no colour-flood guess.
       throw ProductFailure.coded("product-cutout-failed", "The product could not be cut out. Try again.")
@@ -1427,8 +1437,15 @@ private enum ProductCutout {
     }
     guard cg.width >= 32, cg.height >= 32, let png = UIImage(cgImage: cg).pngData() else { throw noSubject }
     try writeFile(png, to: dest, options: [.withoutOverwriting])
-    return ["uri": dest.absoluteString, "width": cg.width, "height": cg.height,
-            "quality": ProductImages.quality(cutout: cg, photo: upright)]
+    var quality = ProductImages.quality(cutout: cg, photo: upright)
+    var result: [String: Any] = ["uri": dest.absoluteString, "width": cg.width, "height": cg.height]
+    result["fill"] = quality.removeValue(forKey: "fill")
+    result["quality"] = quality
+    if let center {
+      result["x"] = Double(center.x)
+      result["y"] = Double(center.y)
+    }
+    return result
   }
 
   /// Apple's subject lifting (the same as in Photos).
@@ -1446,7 +1463,8 @@ private enum ProductCutout {
       guard let cg = ProductRenderer.ciContext.createCGImage(ciImage, from: ciImage.extent) else {
         return .failed(ProductFailure.unavailable)
       }
-      return cg.width >= 32 && cg.height >= 32 ? .found(cg) : .empty
+      guard cg.width >= 32, cg.height >= 32 else { return .empty }
+      return .found(cg, SubjectMasks.instanceBounds(observation, largestOnly: false))
     } catch {
       return .failed(error)
     }
@@ -1557,7 +1575,7 @@ private enum ProductCutout {
   }
 
   /// The product of a plain-background photo with transparency, cropped to the product.
-  static func plainBackgroundCutout(_ image: CGImage) -> CGImage? {
+  static func plainBackgroundCutout(_ image: CGImage) -> (image: CGImage, center: CGPoint)? {
     guard let found = plainBackgroundMask(image) else { return nil }
     let full = CIImage(cgImage: image)
     guard let blend = CIFilter(name: "CIBlendWithMask") else { return nil }
@@ -1566,7 +1584,10 @@ private enum ProductCutout {
     blend.setValue(found.mask, forKey: kCIInputMaskImageKey)
     guard let output = blend.outputImage else { return nil }
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
-    return ProductRenderer.ciContext.createCGImage(output, from: found.box, format: .RGBA8, colorSpace: space)
+    guard let cutout = ProductRenderer.ciContext.createCGImage(output, from: found.box, format: .RGBA8, colorSpace: space)
+    else { return nil }
+    // Core Image uses y up. The editor locates the subject from the top.
+    return (cutout, CGPoint(x: found.box.midX / full.extent.width, y: 1 - found.box.midY / full.extent.height))
   }
 
   /// Applies the EXIF orientation and caps the longest side.
