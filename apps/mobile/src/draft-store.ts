@@ -165,6 +165,7 @@ function writeExtras(
       throw error;
     }
     const kept: ExtraPhoto = { source: name };
+    if (photo.sample) kept.sample = photo.sample;
     if (photo.cutout && photo.width && photo.height) {
       const cutName = `${id}.x${n}c.png`;
       try {
@@ -395,6 +396,7 @@ function readExtras(
       );
       source.copySync(copy);
       const restored: ExtraPhoto = { source: copy.uri };
+      if (photo.sample) restored.sample = photo.sample;
       const cut = photo.cutout ? present(new File(folder, photo.cutout)) : null;
       if (cut && photo.width && photo.height) {
         const cutCopy = new File(Paths.cache, `vidora-cutout-${tag}-${i + 1}.png`);

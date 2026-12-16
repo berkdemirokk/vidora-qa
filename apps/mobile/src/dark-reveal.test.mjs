@@ -144,5 +144,7 @@ test("cinematic export uses the approved preview and requires Pro, including aft
     /if \(!isPro\)\s*\{[^}]*offerAfterPurchase[^}]*openPaywall[^;]*;\s*return;\s*\}/,
   );
   assert.match(screen, /renderProductVideo\(\s*preview.spec,/);
+  assert.match(screen, /if \(cancelled\.current\) \{[\s\S]*?removeClip\(clip\);\s*\} else if \(alive\.current\)/);
+  assert.match(screen, /cancelled\.current = true;\s*setCancelling\(true\);\s*cancelProductRender\(\);/);
   assert.doesNotMatch(screen, /QA_CINEMATIC|testerPro|screenshotMode/);
 });

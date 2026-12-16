@@ -131,8 +131,8 @@ test("Arka plan: recipes show only the AI scene; classic picks never drop a scen
 test("minors: recipe file name, photo strip limits, poster key from the binary", () => {
   const src = read("../app/create.tsx");
   assert.match(src, /recipeUsed\?\.variant \?\? recipeUsed\?\.recipe \?\? templateById\(template\)/);
-  assert.match(src, /photosLeft\(1 \+ extrasNow\.current\.length, photoLimits\.max\)/);
-  assert.match(src, /1 \+ extras\.length <= photoLimits\.min/);
+  assert.match(src, /photosLeft\(1 \+ editableExtras\.length, photoLimits\.max\)/);
+  assert.match(src, /1 \+ editableExtras\.length <= photoLimits\.min/);
   assert.match(src, /min=\{photoLimits\.min\}\s+max=\{photoLimits\.max\}/);
   const strip = read("./studio/photo-strip.tsx");
   assert.match(strip, /const canRemove = photos\.length > min;/);
@@ -208,8 +208,8 @@ test("dropped texts: recipes and the editorial video show one quiet line", () =>
 
 test("editorial: the category is asked once before the first shots; Yeniden çek keeps it", () => {
   const src = read("../app/create.tsx");
-  const effect = src.slice(src.indexOf("const shotsAsked = useRef(false);"), src.indexOf("const colors = paletteById"));
-  assert.ok(effect.indexOf("askShotCategory.current = true;") < effect.indexOf("shootLatest.current();"));
+  assert.match(src, /const askShotCategory = useRef\(true\);/);
+  assert.match(src, /askShotCategory\.current = !state\.aiShots\?\.some\(Boolean\);/);
   const shoot = src.slice(src.indexOf("function shoot() {"), src.indexOf("function makeShots("));
   // Pro first, then the sheet (last used category preselected), then the shots.
   assert.ok(shoot.indexOf('showPaywall("shots")') < shoot.indexOf("if (askShotCategory.current)"));

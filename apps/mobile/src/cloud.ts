@@ -297,13 +297,13 @@ export async function generateShots(options: {
   /** Shots to ask for (the first `count`); default all that are needed. */
   count?: number;
 }): Promise<{ ai: (string | null)[]; error: CloudError | null; rejected: number }> {
-  if (!cloudAvailable()) throw new CloudError("not-configured");
+  if (!cloudAvailable() || !lockAvailable()) throw new CloudError("not-configured");
   if (!(await hasAiConsent())) throw new CloudError("consent-required");
   const plan: ShotPlan = {
     key: options.key,
     reroll: options.reroll,
     ...(options.heroStyle ? { hero: options.heroStyle } : {}),
-    ...(lockAvailable() ? { lock: true } : {}),
+    lock: true,
   };
   const { side } = planOf(plan);
   const needed = macroFromPhoto(options.sourceSize) ? 2 : 3;

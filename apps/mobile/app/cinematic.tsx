@@ -258,6 +258,7 @@ export default function CinematicScreen() {
           <Button
             plain
             label={cancelling ? t("İptal ediliyor…", "Cancelling…") : t("İptal", "Cancel")}
+            testID="dark-reveal-cancel"
             disabled={cancelling}
             onPress={() => {
               cancelled.current = true;
@@ -412,6 +413,7 @@ export default function CinematicScreen() {
             </Text>
           )}
           <TextInput
+            testID="dark-reveal-title"
             value={title}
             onChangeText={(value) => {
               setTitle(value);

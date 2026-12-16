@@ -173,6 +173,8 @@ export type EditState = {
 /** One extra photo: the picked file and, when it worked, its cut-out. */
 export type ExtraPhoto = {
   source: string;
+  /** Bundled sample id. A crop of photo 1 is never an independent product view. */
+  sample?: string;
   cutout?: string;
   width?: number;
   height?: number;
@@ -224,6 +226,8 @@ function parseExtraPhotos(value: unknown): ExtraPhoto[] | null {
     )
       continue;
     const photo: ExtraPhoto = { source: item.source };
+    if (typeof item.sample === "string" && /^(?:1|canta|ayakkabi|krem|kahve|taki|mum)$/.test(item.sample))
+      photo.sample = item.sample;
     if (
       typeof item.cutout === "string" &&
       EXTRA_CUTOUT.test(item.cutout) &&
@@ -260,7 +264,7 @@ export function restoreExtraPhotos(
     photos.push(
       photo.cutout && exists(photo.cutout)
         ? { ...photo }
-        : { source: photo.source },
+        : { source: photo.source, ...(photo.sample ? { sample: photo.sample } : {}) },
     );
   }
   return { photos, missing };
@@ -508,16 +512,11 @@ export function pickEditState(state: EditState): EditState {
       ? {
           extraPhotos: state.extraPhotos
             .slice(0, MAX_EXTRA_PHOTOS)
-            .map((p) =>
-              p.cutout
-                ? {
-                    source: p.source,
-                    cutout: p.cutout,
-                    width: p.width,
-                    height: p.height,
-                  }
-                : { source: p.source },
-            ),
+            .map((p) => ({
+              source: p.source,
+              ...(p.sample ? { sample: p.sample } : {}),
+              ...(p.cutout ? { cutout: p.cutout, width: p.width, height: p.height } : {}),
+            })),
         }
       : {}),
     ...(state.musicPattern ? { musicPattern: state.musicPattern } : {}),

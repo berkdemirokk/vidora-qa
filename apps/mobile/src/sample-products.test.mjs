@@ -71,10 +71,9 @@ test("deep link: a product id opens the editorial video on the sample; sample=1 
   assert.deepEqual(editorialStart({ sample: "krem", cut: "karusel" }, false), {
     editorial: true,
     sample: true,
-    shots: false,
   });
-  assert.deepEqual(editorialStart({ sample: "1" }, false), { editorial: false, sample: false, shots: false });
-  assert.deepEqual(editorialStart({ sample: "1", editorial: "1" }, false), { editorial: true, sample: true, shots: false });
+  assert.deepEqual(editorialStart({ sample: "1" }, false), { editorial: false, sample: false });
+  assert.deepEqual(editorialStart({ sample: "1", editorial: "1" }, false), { editorial: true, sample: true });
   assert.equal(editorialStart({ sample: "krem", draft: "x" }, false).editorial, false);
 });
 
@@ -122,7 +121,8 @@ test("LOOK V2: a sample is one photo; its default cut is a one-photo film of its
     }
   }
   // The editor, the posters and the previewer pass them.
-  assert.match(read("../app/create.tsx"), /setDerived\(files\.slice\(1\)\)/);
+  assert.match(read("../app/create.tsx"), /sample: sampleProduct\.id/);
+  assert.match(read("../app/create.tsx"), /sampleProductById\(p\.sample\)/);
   assert.match(read("../app/create.tsx"), /\.\.\.editorialSources,/);
   assert.match(read("./gallery-posters.ts"), /\.\.\.sampleSources\(product\),/);
 });

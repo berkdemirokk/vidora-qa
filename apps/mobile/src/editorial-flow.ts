@@ -31,8 +31,7 @@ export const NO_SHOTS: readonly (string | null)[] = [null, null, null];
 
 /**
  * How a new editor opens: `editorial` (route `editorial=1`, or the QA build's
- * sample flow), on the bundled `sample`, and whether to ask the cloud for
- * `shots` (photos picked on Home). A draft, a video or a gallery variant's
+ * sample flow), on the bundled `sample`. A draft, a video or a gallery variant's
  * sample is never started here: a draft brings its own mode.
  */
 export function editorialStart(
@@ -45,7 +44,7 @@ export function editorialStart(
     duplicate?: string;
   },
   qaEditorial: boolean,
-): { editorial: boolean; sample: boolean; shots: boolean } {
+): { editorial: boolean; sample: boolean } {
   const reopened = !!(params.draft || params.edit || params.duplicate);
   // sample=1 is the lavender set; a product id (sample-products.ts) opens the editorial video,
   // unless a recipe card's sheet asked for its own variant on that product (Home's Örnekle dene).
@@ -59,7 +58,6 @@ export function editorialStart(
   return {
     editorial,
     sample: editorial && sample,
-    shots: editorial && !sample,
   };
 }
 

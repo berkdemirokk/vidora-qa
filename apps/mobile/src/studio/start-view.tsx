@@ -153,11 +153,11 @@ function ViewfinderStart({ onChoosePhoto, onTrySample, busy }: StartProps) {
       ) : (
         <Text style={styles.claim}>
           <Text style={styles.claimBold}>
-            {t("Ürünün yeniden çizilmez.", "Your product is never redrawn.")}
+            {t("Önizleme telefonunda hazırlanır.", "Previewed on your phone.")}
           </Text>{" "}
           {t(
-            "Arka plan telefonunda silinir, fotoğrafın dışarı çıkmaz.",
-            "The background is removed on your phone; the photo never leaves it.",
+            "Yapay zekâ çekimlerine sen karar verirsin.",
+            "You choose whether to add AI shots.",
           )}
         </Text>
       )}

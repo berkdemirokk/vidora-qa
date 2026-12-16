@@ -24,6 +24,16 @@ appId: com.berkdemirok.vidora
     visible:
       id: dark-reveal-preview-shots
     timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: dark-reveal-title
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: dark-reveal-title
+- inputText: "Maison Ambre Collection 14"
+- pressKey: Enter
+- assertVisible: "Maison Ambre Collection 14"
 - tapOn:
     id: dark-reveal-preview-shots
 - extendedWaitUntil:
@@ -46,6 +56,22 @@ appId: com.berkdemirok.vidora
     id: dark-reveal-close-frame
 - tapOn:
     id: dark-reveal-render
+    retryTapIfNoChange: false
+- tapOn:
+    id: dark-reveal-cancel
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: dark-reveal-render
+    timeout: 60000
+- assertNotVisible:
+    id: video-save
+- assertVisible:
+    id: dark-reveal-preview-frame-0
+- takeScreenshot: cancelled
+- tapOn:
+    id: dark-reveal-render
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     visible:
       id: video-save

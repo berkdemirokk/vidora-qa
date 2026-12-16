@@ -24,11 +24,10 @@ import { specProblems } from "./product-templates.ts";
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("editorial route: editorial=1 opens the editorial video and asks for shots", () => {
+test("editorial route: editorial=1 opens the local editor without a cloud request", () => {
   assert.deepEqual(editorialStart({ editorial: "1", photos: "[]" }, false), {
     editorial: true,
     sample: false,
-    shots: true,
   });
   // A plain new video, a gallery variant or a draft: not editorial.
   assert.equal(editorialStart({}, false).editorial, false);
@@ -45,7 +44,6 @@ test("editorial route: editorial=1 opens the editorial video and asks for shots"
   assert.deepEqual(editorialStart({ editorial: "1", sample: "1" }, false), {
     editorial: true,
     sample: true,
-    shots: false,
   });
 });
 
@@ -54,7 +52,6 @@ test("QA flag: the sample flow opens the bundled editorial sample", () => {
   assert.deepEqual(editorialStart({ sample: "1" }, true), {
     editorial: true,
     sample: true,
-    shots: false,
   });
   // A variant's sample stays that variant.
   assert.equal(
@@ -72,7 +69,7 @@ test("Home hero sample: the signature editorial cut; the classic editor stays be
   );
   assert.match(home, /onSample=\{sample\}/);
   const hero = { sample: "1", editorial: "1" };
-  assert.deepEqual(editorialStart(hero, false), { editorial: true, sample: true, shots: false });
+  assert.deepEqual(editorialStart(hero, false), { editorial: true, sample: true });
   assert.equal(startCutId(hero), "signature");
   // Classic: the link without `editorial`, and a recipe card's sample.
   assert.equal(editorialStart({ sample: "1" }, false).editorial, false);
@@ -238,18 +235,24 @@ test("trial allowance: ask for what is left today, ignore a stale count", () => 
   );
 });
 
-test("editor: a new photo 1 asks before re-shooting; Hayır keeps the old shots", () => {
+test("replacing the main photo drops demo crops and stale shots unless the seller explicitly keeps them", () => {
   const src = read("../app/create.tsx");
   const open = src.slice(src.indexOf("const openEditor = ("), src.indexOf("const trySample = ()"));
-  assert.match(open, /if \(ask && editorial && aiShotsNow\.current\.some\(Boolean\)\)/);
-  assert.match(open, /"Yeni fotoğraf için çekimler yeniden üretilsin mi\?"/);
-  assert.match(open, /\{ text: t\("Hayır", "No"\), style: "cancel" \}/);
-  assert.match(open, /\{ text: t\("Evet", "Yes"\), onPress: \(\) => shootLatest\.current\(\) \}/);
-  // Otherwise (no shots, the sample, another mode) they go as before.
-  assert.match(open, /else \{\s*for \(const uri of aiShotsNow\.current\) discardEditorFile\(uri\);\s*setAiShots\(\[\.\.\.NO_SHOTS\]\);/);
-  // Only a picked photo 1 asks.
-  assert.match(src, /openEditor\(next, true\);/);
+  assert.match(open, /setExtras\(\(list\) => list\.filter\(\(p\) => !p\.sample\)\)/);
+  assert.ok(open.indexOf("setAiShots([...NO_SHOTS])") >= 0);
+  assert.ok(open.indexOf("setAiShots([...NO_SHOTS])") < open.indexOf("Alert.alert("));
+  assert.match(open, /if \(ask && editorial && !fromSample && previous\.some\(Boolean\)\)/);
+  assert.match(open, /"Mevcut çekimleri koru".*setAiShots\(previous\)/);
+  assert.match(open, /"Yalnızca fotoğraflarımı kullan".*style: "cancel"/);
+  assert.match(src, /openEditor\(next, true/);
   assert.match(src, /openEditor\(sampleCutout\);/);
+});
+
+test("editorial edits can add or remove real source photos and preview the same material as the film", () => {
+  const screen = read("../app/create.tsx");
+  assert.match(screen, /<EditorialPanel\s+photoStrip=\{photoStrip\}/);
+  assert.match(read("./studio/editorial-panel.tsx"), /\{photoStrip\}/);
+  assert.match(screen, /ownCutouts = photos\.map\(\(p\) => \(p.cutout && p.cutout.uri !== wholePhotoUri/);
 });
 
 test("export-all saves the quality it rendered, not the editor's", () => {
@@ -292,7 +295,7 @@ test("editor wiring: editorial mode builds buildEditorialSpec and renders withBe
   assert.match(src, /showPaywall\("shots"\)/);
   assert.match(src, /generateShots\(/);
   assert.match(src, /shotsNote\(/);
-  assert.match(src, /onReshoot=\{cloudAvailable\(\) \? shoot : undefined\}/);
+  assert.match(src, /onReshoot=\{canShoot \? shoot : undefined\}/);
   assert.match(
     read("./studio/editorial-panel.tsx"),
     /testID="editorial-reshoot"/,

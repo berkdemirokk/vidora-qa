@@ -14,6 +14,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { photoStripHeight } from "./photo-strip";
 import { moodWords } from "../cut-ux";
 import type { CutMaterial } from "../gallery-posters";
 import { CutPicture } from "./cut-loop";
@@ -152,6 +153,7 @@ export function cutShortNote(
 }
 
 export function EditorialPanel({
+  photoStrip,
   shots,
   cut,
   onCut,
@@ -167,6 +169,7 @@ export function EditorialPanel({
   hint?: string;
   /** The seller's photos and texts: the cut tiles are drawn from them, never from a sample product. */
   own?: CutMaterial | null;
+  photoStrip: React.ReactNode;
   shots: readonly (string | null)[];
   /** The cut in use (an EDITORIAL_CUTS id) and the switch to another. */
   cut: string;
@@ -201,7 +204,7 @@ export function EditorialPanel({
     room =
       space === undefined
         ? undefined
-        : space - Space.s - captions - shotsRoom - Space.s,
+        : space - Space.s - captions - shotsRoom - photoStripHeight(false) - Space.s,
     thumb =
       room === undefined
         ? THUMB
@@ -237,6 +240,7 @@ export function EditorialPanel({
           />
         ))}
       </ScrollView>
+      {photoStrip}
       {short && (
         <Text
           testID="editorial-cut-short"

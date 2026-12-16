@@ -212,7 +212,11 @@ test("Home keeps the hero's ids in the compact hero", () => {
     "utf8",
   );
   assert.match(source, /compactHeroLayout\(\{/);
+  assert.match(source, /isPro\s*\? t\("En fazla 8 fotoğraf seç/);
+  assert.match(source, /!missing && pickError/);
+  assert.match(source, /pickError=\{pickError\}/);
   for (const id of [
+    "home-hero-sample",
     "sample-try",
     "home-create",
     "home-sample",

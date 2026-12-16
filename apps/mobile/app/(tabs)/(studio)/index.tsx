@@ -51,7 +51,6 @@ import type { GalleryCard } from "../../../src/gallery";
 import { SIGNATURE, cutById, cutMinPhotos } from "../../../src/recipes/editorial";
 import { CutPicture } from "../../../src/studio/cut-loop";
 import { usePro } from "../../../src/pro-context";
-import { cloudAvailable } from "../../../src/cloud";
 import { photosMissing } from "../../../src/cut-ux";
 import { File, Paths } from "expo-file-system";
 import { editorialSample } from "../../../src/editorial-sample";
@@ -429,6 +428,7 @@ function CompactHero({
   const t = useT(),
     window = useWindowDimensions(),
     insets = useSafeAreaInsets();
+  const { isPro } = usePro();
   const layout = compactHeroLayout({
     width: window.width,
     height: window.height,
@@ -472,12 +472,17 @@ function CompactHero({
             onPress={onOpen}
             style={StyleSheet.absoluteFill}
           />
-        ) : null}
+        ) : (
+          <Pressable
+            testID="home-hero-sample"
+            accessibilityRole="button"
+            accessibilityLabel={t("Örnekle dene", "Try a sample")}
+            onPress={onSample}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
         <View
-          accessible
-          accessibilityLabel={
-            clip ? t("Son videon", "Your latest video") : "Vidora"
-          }
+          accessible={false}
           pointerEvents="none"
           style={styles.compactBadge}
         >
@@ -516,13 +521,15 @@ function CompactHero({
           style={styles.compactClaim}
         >
           <Text style={styles.compactClaimBold}>
-            {t("Ürünün yeniden çizilmez.", "Your product is never redrawn.")}
+            {t("Kurguları karşılaştır.", "Compare video styles.")}
           </Text>
           {"\n"}
-          {t(
-            "Önizleme ücretsiz. Dışa aktarmak için Vidora Pro gerekir.",
-            "The preview is free. Exporting needs Vidora Pro.",
-          )}
+          {isPro
+            ? t("En fazla 8 fotoğraf seç, metni ve müziği düzenle.", "Choose up to 8 photos, then edit the text and music.")
+            : t(
+                "Önizleme ücretsiz. Dışa aktarmak için Vidora Pro gerekir.",
+                "The preview is free. Exporting needs Vidora Pro.",
+              )}
         </Text>
         <View style={styles.compactActions}>
           <Button
@@ -701,21 +708,24 @@ function ClassicShelf({
 
 /** Inline row (no alert) for a recipe or a cut that needs more photos than were picked. */
 function MissingPhotos({
+  pickError,
   bottom,
   missing,
   onAdd,
   onCancel,
 }: {
+  pickError: boolean;
   bottom: number;
   missing: number;
   onAdd: () => void;
   onCancel: () => void;
 }) {
   const t = useT();
-  const text = t(
+  const needed = t(
     `Bu şablon için ${missing} fotoğraf daha lazım.`,
     `Photos still needed for this template: ${missing}.`,
   );
+  const text = pickError ? t("Fotoğraf açılamadı.", "Could not open the photo.") + " " + needed : needed;
   // The old Alert was announced by itself; this inline row has to be.
   useAnnounce(text);
   return (
@@ -826,10 +836,6 @@ export default function Studio() {
     start: NonNullable<Parameters<typeof openEditor>[1]["start"]>;
     photos: string[];
   } | null>(null);
-  // AI shots can stand in for missing photos only with Pro and the cloud.
-  const { isPro } = usePro();
-  const shotsFill = useRef(false);
-  shotsFill.current = isPro && cloudAvailable();
   // Loops move only while Home is on screen, near the top, and no sheet is up.
   const [focused, setFocused] = useState(true);
   const [nearTop, setNearTop] = useState(true);
@@ -963,8 +969,7 @@ export default function Studio() {
     });
   }, []);
   // An Editoryal card: up to 8 photos, then the editor in editorial mode
-  // with that cut (it asks the cloud for the AI shots); nothing picked keeps
-  // Home.
+  // with that cut. Dismissing the picker keeps Home.
   const pickEditorial = useCallback(async (cut: string, season?: string): Promise<boolean> => {
     if (picking.current) return false;
     picking.current = true;
@@ -975,9 +980,8 @@ export default function Studio() {
       const start = { editorial: "1", cut, ...(season ? { season } : {}) };
       // "Fotoğraf seç" (no cut, no season): show only cuts these photos can make.
       if (!cut && !season) setChooser(photos);
-      // Too few photos for this cut and no AI shots to stand in: the inline
-      // row asks for the rest, so the cut never opens as another one unsaid.
-      else if (!shotsFill.current && photosMissing(cutMinPhotos(cutById(cut)), photos.length) > 0)
+      // Use only real sources for the first preview, including for Pro.
+      else if (photosMissing(cutMinPhotos(cutById(cut)), photos.length) > 0)
         setMissing({ min: cutMinPhotos(cutById(cut)), max: 8, start, photos });
       else openEditor(routerNow.current, { start, photos });
       return true;
@@ -1159,7 +1163,7 @@ export default function Studio() {
         )}
         {!armed && <View style={{ height: tabInset }} />}
       </ScrollView>
-      {pickError && (
+      {!missing && pickError && (
         <View style={[styles.pickError, { paddingBottom: tabInset }]}>
           <Notice text={t("Fotoğraf açılamadı.", "Could not open the photo.")}
             action={{ label: t("Kapat", "Close"), onPress: () => setPickError(false) }} />
@@ -1167,10 +1171,11 @@ export default function Studio() {
       )}
       {missing && (
         <MissingPhotos
+          pickError={pickError}
           bottom={tabInset - Space.l + Space.s}
           missing={photosMissing(missing.min, missing.photos.length)}
           onAdd={() => void addMissing()}
-          onCancel={() => setMissing(null)}
+          onCancel={() => { setMissing(null); setPickError(false); }}
         />
       )}
       <CutSheet

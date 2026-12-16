@@ -436,6 +436,21 @@ test("coordinator 5: listSync matches list and the library version moves", async
 });
 
 // ---------------------------------------------------------------- several photos
+test("a restored sample crop keeps its origin but a seller's second photo stays independent", () => {
+  fresh();
+  const crop = "file:///cache/vidora-photo-ring.jpg";
+  const own = "file:///cache/ImagePicker/p2.jpg";
+  fs.files.set(crop, "sample crop");
+  fs.files.set(own, "product");
+  const extraPhotos = [{ source: crop, sample: "taki" }, { source: own }];
+  const photoSize = { width: 1100, height: 1375 };
+  store.saveDraft(meta(), state({ editorial: true, extraPhotos, photoSize }), cutout());
+  const opened = store.loadDraft(ID).draft;
+  assert.deepEqual(opened.extraPhotos.map(p => p.sample), ["taki", undefined]);
+  assert.deepEqual(opened.photoSize, photoSize);
+  assert.equal(fs.files.get(opened.extraPhotos[1].source), "product");
+});
+
 test("extra photos are stored with the draft and a deleted one is dropped", () => {
   fresh();
   const photo = (n) => {

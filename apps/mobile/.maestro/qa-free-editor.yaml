@@ -1,0 +1,131 @@
+# Local fixtures, a clean install and no Pro override. Never invoke a purchase.
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: home-create
+    timeout: 90000
+- takeScreenshot: free-home
+- tapOn:
+    id: home-create
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(Fotoğraf|Photo), .*"
+    timeout: 90000
+- tapOn:
+    text: "(Fotoğraf|Photo), .*"
+    index: 0
+- tapOn:
+    text: "Ekle|Add|Bitti|Done"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: chooser-signature
+    timeout: 90000
+- takeScreenshot: free-chooser
+- tapOn:
+    id: chooser-signature
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: field-headline
+    timeout: 120000
+- assertVisible:
+    id: pro-caption
+- assertNotVisible:
+    id: paywall-close
+- takeScreenshot: free-original-preview
+- tapOn:
+    id: field-headline
+    retryTapIfNoChange: false
+- inputText: "Studio 14"
+- assertVisible: "Studio 14"
+- tapOn:
+    id: field-price
+- inputText: "899"
+- assertVisible: "899"
+- tapOn:
+    text: "Bitti|Done"
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: tool-template
+    commands:
+      - hideKeyboard
+- takeScreenshot: free-edited
+- tapOn:
+    id: tool-template
+- scrollUntilVisible:
+    element:
+      id: photo-add
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: photo-add
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(Fotoğraf|Photo), .*"
+    timeout: 90000
+- tapOn:
+    text: "(Fotoğraf|Photo), .*"
+    index: 1
+- tapOn:
+    text: "Ekle|Add|Bitti|Done"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: photo-remove-2
+    timeout: 60000
+- takeScreenshot: free-two-photos
+- tapOn:
+    id: editor-back
+- extendedWaitUntil:
+    visible:
+      id: home-resume-draft
+    timeout: 45000
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: home-resume-draft
+    timeout: 60000
+- tapOn:
+    id: home-resume-draft
+- extendedWaitUntil:
+    visible: "Studio 14"
+    timeout: 60000
+- assertVisible: "899"
+- takeScreenshot: free-reopened
+- tapOn:
+    id: tool-template
+- scrollUntilVisible:
+    element:
+      id: photo-remove-2
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: photo-remove-2
+- assertNotVisible:
+    id: photo-thumb-2
+- assertVisible:
+    id: photo-thumb-1
+- tapOn:
+    id: render-button
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: paywall-close
+    timeout: 30000
+- takeScreenshot: free-paywall
+- tapOn:
+    id: paywall-close
+- extendedWaitUntil:
+    visible:
+      id: render-button
+    timeout: 30000
+- assertNotVisible:
+    id: save-photos
+- takeScreenshot: free-return

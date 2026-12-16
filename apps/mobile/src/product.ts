@@ -329,6 +329,7 @@ export async function pickProductPhotos(selectionLimit = 1): Promise<string[]> {
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsMultipleSelection: limit > 1,
+    orderedSelection: limit > 1,
     selectionLimit: limit,
     allowsEditing: false,
     quality: 1,

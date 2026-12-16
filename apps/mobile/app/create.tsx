@@ -263,6 +263,7 @@ import {
   renderProductVideo,
   type Cutout,
 } from "../src/product";
+import { lockAvailable } from "../src/product-lock";
 import {
   BACKDROPS,
   CATEGORY_BACKDROP,
@@ -519,12 +520,11 @@ export default function CreateProductVideo() {
     reduceMotion = useReduceMotion();
   // ?sample=1 is the lavender set; ?sample=<id> one of the sample products (src/sample-products.ts).
   const sampleProduct = sampleProductById(params.sample);
-  const isSample = params.sample === "1" || !!sampleProduct;
+  const [isSample, setIsSample] = useState(params.sample === "1" || !!sampleProduct);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   // The editorial video (recipes/editorial.ts): from Home's Editoryal card
   // (or the QA build's sample flow) for a new video, from the draft on restore.
-  const [startMode] = useState(() => editorialStart(params, QA_EDITORIAL));
-  const [editorial, setEditorial] = useState(startMode.editorial);
+  const [editorial, setEditorial] = useState(() => editorialStart(params, QA_EDITORIAL).editorial);
   // Its AI shots [context, hand, macro] (cache files or the bundled sample);
   // null = not made, the seller's photos stand in.
   const [aiShots, setAiShots] = useState<(string | null)[]>([...NO_SHOTS]);
@@ -570,7 +570,7 @@ export default function CreateProductVideo() {
     // Photos 2..8: the picked file and its cut-out, made one at a time after
     // the editor opens (`tried` once it was attempted; null = photo mode).
     [extras, setExtras] = useState<
-      { source: string; cutout: Cutout | null; tried: boolean }[]
+      { source: string; cutout: Cutout | null; tried: boolean; sample?: string }[]
     >([]),
     // The beat ("Ritim 1-4" / "Kapalı"); null follows the default.
     [musicChoice, setMusicChoice] = useState<MusicChoice>(null),
@@ -623,10 +623,8 @@ export default function CreateProductVideo() {
     [logoUri, setLogoUri] = useState<string | null>(null),
     // A sample's own six colours (LOOK V2 grounds), for as long as its cut-out is the first photo.
     [sampleLook, setSampleLook] = useState<{ uri: string; look: RawBands } | null>(null),
-    // LOOK V2 sharpness caps: the first photo's pixel size, and the files that are crops of it
-    // (a sample product's second and third frame), which are no pictures of their own.
+    // The first photo’s dimensions cap the close-up zoom.
     [sourceSize, setSourceSize] = useState<({ uri: string } & Px) | null>(null),
-    [derived, setDerived] = useState<string[]>([]),
     [store, setStore] = useState(""),
     [preset, setPreset] = useState<ExportPreset>("trendyol"),
     [aiCopy, setAiCopy] = useState<CopySuggestions | null>(null),
@@ -730,12 +728,14 @@ export default function CreateProductVideo() {
           photo.cutout && photo.width && photo.height
             ? { uri: photo.cutout, width: photo.width, height: photo.height }
             : null,
-        tried: false,
+        sample: photo.sample,
+        tried: !!photo.sample,
       })),
     );
     setMusicChoice(state.musicPattern ?? null);
     setEditorial(state.editorial === true);
     setAiShots([0, 1, 2].map((i) => state.aiShots?.[i] ?? null));
+    askShotCategory.current = !state.aiShots?.some(Boolean);
     setCutId(renderableCutId(state.editorialCut));
     setSeasonId(seasonById(state.season)?.id ?? null);
     setLines([0, 1, 2].map((i) => state.lines?.[i] ?? ""));
@@ -1188,6 +1188,11 @@ export default function CreateProductVideo() {
       stale = true;
     };
   }, [cutoutUri, lookUri]);
+  const derived = useMemo(
+    () => extras.filter((p) => sampleProductById(p.sample)).map((p) => p.source),
+    [extras],
+  );
+  const cropProduct = sampleProductById(extras[0]?.sample);
   const photos = useMemo(
     () =>
       cutout
@@ -1261,14 +1266,14 @@ export default function CreateProductVideo() {
         photos: photos.map((p, i) =>
           i === 0 && sourceSize && sourceSize.uri === p.source
             ? { width: sourceSize.width, height: sourceSize.height }
-            : i === 1 && sampleProduct?.card && derived.includes(p.source)
-              ? sampleProduct.card
+            : i === 1 && cropProduct?.card && derived.includes(p.source)
+              ? cropProduct.card
               : null,
         ),
         cutout: photos[0]?.cutout ? maskMeasurements(photos[0].cutout) : null,
       },
     }),
-    [photos, derived, sourceSize, category, sampleProduct],
+    [photos, derived, sourceSize, category, cropProduct],
   );
   // One or two sources: the cut plays as its one-photo film (editorialRoute), not as the signature cut.
   const onePhotoFilm = editorialSources.independent + aiShots.filter(Boolean).length < 3;
@@ -1513,16 +1518,15 @@ export default function CreateProductVideo() {
             // File URIs here; draft-store copies them next to the JSON.
             ...(extras.length > 0
               ? {
-                  extraPhotos: extras.map((p) =>
-                    p.cutout
-                      ? {
-                          source: p.source,
-                          cutout: p.cutout.uri,
-                          width: p.cutout.width,
-                          height: p.cutout.height,
-                        }
-                      : { source: p.source },
-                  ),
+                  extraPhotos: extras.map((p) => ({
+                    source: p.source,
+                    ...(p.sample ? { sample: p.sample } : {}),
+                    ...(p.cutout ? {
+                      cutout: p.cutout.uri,
+                      width: p.cutout.width,
+                      height: p.cutout.height,
+                    } : {}),
+                  })),
                 }
               : {}),
             ...(musicChoice ? { musicPattern: musicChoice } : {}),
@@ -1743,25 +1747,26 @@ export default function CreateProductVideo() {
       });
   }, [extras, cutout, isRecipe, busy, progress]);
 
-  /** "Fotoğraf ekle": more photos, up to the recipe's own maximum (8 at most). */
+  // Bundled crops are alternate framings, replaced as soon as a real second view is added.
+  const editableExtras = editorial ? extras.filter((p) => !derived.includes(p.source)) : extras;
   const addPhotos = () =>
     run(t("Fotoğraflar ekleniyor…", "Adding photos…"), async () => {
-      const left = photosLeft(1 + extrasNow.current.length, photoLimits.max);
+      const left = photosLeft(1 + editableExtras.length, photoLimits.max);
       if (left <= 0) return;
       const picked = await pickProductPhotos(left);
       if (!mounted.current || picked.length === 0) return;
       tap("select");
       setExtras((list) =>
-        list
+        (editorial ? list.filter((p) => !derived.includes(p.source)) : list)
           .concat(picked.map((source) => ({ source, cutout: null, tried: false })))
           .slice(0, MAX_PHOTOS - 1),
       );
     });
   /** Remove added photo `index` (1..7 in the strip). */
   function removePhoto(index: number) {
-    const gone = extras[index - 1];
+    const gone = editableExtras[index - 1];
     // Never below the recipe's minimum (Önce/Sonra keeps both photos).
-    if (!gone || 1 + extras.length <= photoLimits.min) return;
+    if (!gone || 1 + editableExtras.length <= photoLimits.min) return;
     // By identity: a second tap before the re-render removes nothing more.
     setExtras((list) => list.filter((p) => p !== gone));
     discardEditorFile(gone.source);
@@ -1914,7 +1919,7 @@ export default function CreateProductVideo() {
     openPaywall(router, reason, { frame, ratio });
   }
 
-  /** `ask`: a picked photo 1 in the editorial video asks before re-shooting. */
+  /** A new main photo requires explicit confirmation to reuse generated shots. */
   const openEditor = (next: Cutout, ask = false) => {
     // A new photo is a new video: never replace the library video being edited.
     editTarget.current = null;
@@ -1926,26 +1931,41 @@ export default function CreateProductVideo() {
     // A new photo: the AI scene was made for the old product (B7).
     heroStyle.current = undefined;
     setScene(null);
-    // The editorial shots too (cache files only; the sample's are bundled),
-    // unless the seller keeps them: a new photo 1 after shots were made asks
-    // first. Evet re-shoots with the current category (as "Yeniden çek":
-    // an old shot stays where a new one fails); Hayır keeps the old shots.
-    if (ask && editorial && aiShotsNow.current.some(Boolean))
+    const previous = aiShotsNow.current;
+    const fromSample = isSample || extrasNow.current.some((p) => !!p.sample);
+    setAiShots([...NO_SHOTS]);
+    const discardPrevious = () => {
+      for (const uri of previous) discardEditorFile(uri);
+    };
+    if (ask) {
+      askShotCategory.current = true;
+      setIsSample(false);
+      setExtras((list) => list.filter((p) => !p.sample));
+      setAiCopy(null);
+      setAiNote("");
+      setPaywallProof(null);
+      setPaywallVideo(null);
+      if (fromSample) {
+        const demo = cropProduct ?? sampleProduct;
+        const copy = SAMPLE_COPY[baseLang(lang)];
+        const prices = demo ? sampleProductPrices(demo, lang) : copy;
+        if (headline === (demo ? sampleProductName(demo, lang) : copy.headline)) setHeadline("");
+        if (price === prices.price) setPrice("");
+        if (oldPrice === prices.oldPrice) setOldPrice("");
+        if (badge === copy.badge) setBadge("");
+      }
+    }
+    // Never mix two products on cancel or a failed re-shoot.
+    if (ask && editorial && !fromSample && previous.some(Boolean))
       Alert.alert(
-        t(
-          "Yeni fotoğraf için çekimler yeniden üretilsin mi?",
-          "Make the shots again for the new photo?",
-        ),
-        undefined,
+        t("Aynı ürünün başka bir fotoğrafı mı?", "Is this another photo of the same product?"),
+        t("Çekimleri yalnızca ürün aynıysa koru.", "Keep the generated shots only if the product is the same."),
         [
-          { text: t("Hayır", "No"), style: "cancel" },
-          { text: t("Evet", "Yes"), onPress: () => shootLatest.current() },
+          { text: t("Yalnızca fotoğraflarımı kullan", "Use my photos only"), style: "cancel", onPress: discardPrevious },
+          { text: t("Mevcut çekimleri koru", "Keep current shots"), onPress: () => setAiShots(previous) },
         ],
       );
-    else {
-      for (const uri of aiShotsNow.current) discardEditorFile(uri);
-      setAiShots([...NO_SHOTS]);
-    }
+    else discardPrevious();
     setCutout(next);
   };
 
@@ -1973,11 +1993,10 @@ export default function CreateProductVideo() {
           const files = await sampleProductPhotos(sampleProduct.id);
           setSourcePhoto({ cutout: sampleCutout.uri, photo: files[0] });
           setSourceSize({ uri: files[0], ...sampleProduct.photo });
-          setDerived(files.slice(1));
           setExtras(
             files
               .slice(1)
-              .map((source) => ({ source, cutout: null, tried: true })),
+              .map((source) => ({ source, cutout: null, tried: true, sample: sampleProduct.id })),
           );
           setAiShots([...NO_SHOTS]);
           setCategory(sampleProduct.category);
@@ -1990,7 +2009,7 @@ export default function CreateProductVideo() {
           setExtras(
             sample.photos
               .slice(1)
-              .map((source) => ({ source, cutout: null, tried: true })),
+              .map((source) => ({ source, cutout: null, tried: true, sample: "1" })),
           );
           setAiShots(sample.ai);
         } else {
@@ -2033,7 +2052,7 @@ export default function CreateProductVideo() {
     if (!flipbook || running.current || rendering.current) return;
     sampleRendered.current = true;
     void renderLatest.current();
-  }, [spec, proLoading, isPro, cutout, headline, flipbook]);
+  }, [spec, proLoading, isPro, cutout, headline, flipbook, isSample]);
 
   const proWas = useRef<boolean | null>(null);
   useEffect(() => {
@@ -2488,8 +2507,9 @@ export default function CreateProductVideo() {
    * where none came) and says why; the video is then made from the
    * seller's photos.
    */
+  const canShoot = cloudAvailable() && !!cutout && wholePhotoUri !== cutout.uri && lockAvailable();
   function shoot() {
-    if (!editorial || !cutout || !cloudAvailable()) return;
+    if (!editorial || !cutout || !canShoot) return;
     if (!isPro) {
       offerFreeExport(null);
       // After the paywall's dismissal, or iOS drops the category sheet (F36).
@@ -2527,7 +2547,7 @@ export default function CreateProductVideo() {
    * only those are asked for.
    */
   function makeShots(shotCategory: CategoryId) {
-    if (!cutout || running.current) return;
+    if (!cutout || running.current || !canShoot || cutoutNow.current?.uri !== cutout.uri) return;
     const product = {
       uri: cutout.uri,
       width: cutout.width,
@@ -2542,7 +2562,8 @@ export default function CreateProductVideo() {
         }
         await grantAiConsent().catch(() => {});
       }
-      if (mounted.current) requestShotsNow(product, shotCategory);
+      if (mounted.current && cutoutNow.current?.uri === product.uri)
+        requestShotsNow(product, shotCategory);
     })();
   }
   /** The AI Sahne hero style, when the user chose one: the shots share its setting. */
@@ -2624,21 +2645,8 @@ export default function CreateProductVideo() {
   shootLatest.current = shoot;
   const cutoutNow = useRef(cutout);
   cutoutNow.current = cutout;
-  // Photos picked on Home's Editoryal card: once photo 1's cut-out is made
-  // and the editor is idle, the shots are asked for (once).
-  const shotsAsked = useRef(false);
-  /** Set until the category sheet before the first shots is answered. */
-  const askShotCategory = useRef(false);
-  useEffect(() => {
-    if (!startMode.shots || shotsAsked.current) return;
-    if (!editorial || !cutout || busy || proLoading) return;
-    shotsAsked.current = true;
-    askShotCategory.current = true;
-    // Without Pro the editor opens on the preview, never on a paywall: the
-    // shots stay the Şablon panel's own button (shoot() asks for Pro there).
-    if (!isPro) return;
-    shootLatest.current();
-  }, [startMode.shots, editorial, cutout, busy, proLoading, isPro]);
+  // Only an explicit tap on Add AI shots may start the cloud flow.
+  const askShotCategory = useRef(true);
 
   // A cut that lacks material is drawn as the signature cut: said once when
   // the editor opens, not only inside the Şablon panel.
@@ -2646,15 +2654,13 @@ export default function CreateProductVideo() {
   useEffect(() => {
     if (shortSaid.current || !editorial || !cutout || busy || proLoading) return;
     shortSaid.current = true;
-    // The AI shots on their way may fill it; the panel still says so if they do not.
-    if (startMode.shots && isPro && cloudAvailable()) return;
     const short = cutShortfall(cutById(cutId), {
       photos: photos.map((p) => p.source),
       ai: aiShots,
       independent: editorialSources.independent,
     });
     if (short) setMessage(cutShortNote(t, { ...short, plain: onePhotoFilm }));
-  }, [startMode.shots, editorial, cutout, busy, proLoading, isPro, cutId, photos, aiShots, editorialSources, onePhotoFilm, t]);
+  }, [editorial, cutout, busy, proLoading, cutId, photos, aiShots, editorialSources, onePhotoFilm, t]);
 
   const colors = paletteById(palette),
     bank = bankSuggestions(category, baseLang(lang)),
@@ -3527,7 +3533,7 @@ export default function CreateProductVideo() {
   // The Şablon panel's cut tiles show each cut on the seller's own photos and texts
   // (QA run 46: they showed a sample bag and shoe). The key names what the posters show.
   const ownSources = photos.map((p) => p.source),
-    ownCutouts = photos.map((p) => p.cutout?.uri ?? null);
+    ownCutouts = photos.map((p) => (p.cutout && p.cutout.uri !== wholePhotoUri ? p.cutout.uri : null));
   const ownCuts: CutMaterial | null =
     editorial && ownSources.length > 0
       ? {
@@ -3574,8 +3580,8 @@ export default function CreateProductVideo() {
   const photoStrip = (
     <PhotoStrip
       photos={[
-        { uri: cutout.uri, pending: false },
-        ...extras.map((p) => ({
+        { uri: editorial ? photo0 ?? cutout.uri : cutout.uri, pending: false },
+        ...editableExtras.map((p) => ({
           uri: p.source,
           // The cut-out queue runs only for recipes.
           pending: isRecipe && !p.cutout && !p.tried,
@@ -3986,11 +3992,12 @@ export default function CreateProductVideo() {
               <>
             {tool === "template" && editorial && (
               <EditorialPanel
+                photoStrip={photoStrip}
                 shots={aiShots}
                 own={ownCuts}
                 cut={cutId}
                 onCut={setCutId}
-                onReshoot={cloudAvailable() ? shoot : undefined}
+                onReshoot={canShoot ? shoot : undefined}
                 reshootBadge={!isPro && !proLoading ? "PRO" : undefined}
                 disabled={locked}
                 short={cutShortfall(cutById(cutId), {

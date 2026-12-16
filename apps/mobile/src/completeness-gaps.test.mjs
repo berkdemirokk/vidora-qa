@@ -164,7 +164,7 @@ test("cutMinPhotos is the photo count below which a cut falls back with no AI sh
   assert.match(sheet, /shown\.inset && \(/);
   assert.equal(translate("de", "3-8 fotoğraf", "3-8 photos"), "3-8 Fotos");
   const home = read("../app/(tabs)/(studio)/index.tsx");
-  assert.match(home, /!shotsFill\.current && photosMissing\(cutMinPhotos\(cutById\(cut\)\), photos\.length\) > 0/);
+  assert.match(home, /photosMissing\(cutMinPhotos\(cutById\(cut\)\), photos\.length\) > 0/);
 });
 
 test("withKitFont leaves a handwritten text alone", () => {
@@ -209,13 +209,13 @@ test("the caption opens in the app language; Turkish is the other one", () => {
   assert.match(video, /<CaptionSheet/);
 });
 
-test("no paywall before the first preview: without Pro the shots are the panel's own button", () => {
+test("every preview starts locally: only an explicit tap offers AI, even with Pro", () => {
   const src = read("../app/create.tsx");
-  const effect = src.slice(src.indexOf("const shotsAsked = useRef(false);"), src.indexOf("const shortSaid = useRef(false);"));
-  const gate = effect.indexOf("if (!isPro) return;");
-  assert.ok(gate > 0 && gate < effect.indexOf("shootLatest.current();"));
-  assert.ok(effect.indexOf("shotsAsked.current = true;") < gate, "asked once, also without Pro");
-  assert.match(effect, /\[startMode\.shots, editorial, cutout, busy, proLoading, isPro\]/);
+  assert.doesNotMatch(src, /startMode\.shots|shotsAsked|^\s*shootLatest\.current\(\);/m);
+  assert.match(src, /onReshoot=\{canShoot \? shoot : undefined\}/);
+  assert.match(src, /wholePhotoUri !== cutout.uri && lockAvailable\(\)/);
+  assert.match(read("./cloud.ts"), /!cloudAvailable\(\) \|\| !lockAvailable\(\)/);
+  assert.doesNotMatch(read("../app/(tabs)/(studio)/index.tsx"), /shotsFill/);
   // The progress line counts the shots asked for, not always 3.
   assert.match(src, /const shotsLabel = \(n: number, total: number\) =>/);
   assert.match(src, /setBusy\(shotsLabel\(i \+ 1, count\)\)/);

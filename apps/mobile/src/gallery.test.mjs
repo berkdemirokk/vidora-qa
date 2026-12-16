@@ -210,6 +210,8 @@ test("create.tsx: the variant param selects the recipe, the old path stays", () 
   assert.match(memo, /palette: recipeUsed\.palette \?\? palette/);
   assert.match(memo, /guardAiScene\(\s*buildSpec\(\{/);
   assert.doesNotMatch(src, /YENI_KOLEKSIYON/);
+  // Photo 1 is the hero in the editor and export. Show tap order in the native picker.
+  assert.match(read("./product.ts"), /orderedSelection: limit > 1/);
   // Photos picked on Home (cache files only): photo 1 is cut out, the rest
   // are added photos, set first so they survive a failed first cut-out.
   assert.match(src, /parsePhotosParam\(params\.photos, Paths\.cache\.uri\)/);
