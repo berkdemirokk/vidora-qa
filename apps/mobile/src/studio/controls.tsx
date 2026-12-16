@@ -693,8 +693,7 @@ export function EditorSheet({
   // Same spring as SwipePanel's snap-back. 1 = open, 0 = collapsed.
   const reduceMotion = useReduceMotion();
   const shut = collapsed && !keyboard && !flex,
-    open = useRef(new Animated.Value(shut ? 0 : 1)).current,
-    [natural, setNatural] = useState<number | null>(null);
+    open = useRef(new Animated.Value(shut ? 0 : 1)).current;
   useEffect(() => {
     if (reduceMotion) {
       open.setValue(shut ? 0 : 1);
@@ -722,26 +721,22 @@ export function EditorSheet({
         accessibilityElementsHidden={shut}
         importantForAccessibility={shut ? "no-hide-descendants" : "auto"}
         style={
-          flex || natural === null
-            ? flex
-              ? { flex: 1 }
-              : undefined
+          flex
+            ? { flex: 1 }
             : {
                 overflow: "hidden",
                 opacity: open,
-                height: open.interpolate({
+                // The editor supplies the available height. Measuring a collapsing
+                // ScrollView would feed zero back as its next expanded height.
+                maxHeight: space === undefined ? undefined : open.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0, natural],
+                  outputRange: [0, space],
+                  extrapolate: "clamp",
                 }),
               }
         }
       >
-        <View
-          style={flex ? { flex: 1 } : undefined}
-          onLayout={(e) => setNatural(e.nativeEvent.layout.height)}
-        >
-          <PanelSpace.Provider value={space}>{children}</PanelSpace.Provider>
-        </View>
+        <PanelSpace.Provider value={space}>{children}</PanelSpace.Provider>
       </Animated.View>
       {footer}
     </View>

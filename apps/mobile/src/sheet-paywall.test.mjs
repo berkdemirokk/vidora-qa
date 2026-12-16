@@ -13,6 +13,9 @@ test("the editor sheet collapses to its tab row with the controls.tsx spring", (
   // Same snap spring as SwipePanel: speed 24, no bounce.
   const sheet = controls.slice(controls.indexOf("export function EditorSheet"));
   assert.match(sheet, /Animated\.spring\(open[\s\S]*speed: 24[\s\S]*bounciness: 0/);
+  assert.match(sheet, /maxHeight: space === undefined \? undefined : open\.interpolate/);
+  assert.match(sheet, /outputRange: \[0, space\]/);
+  assert.doesNotMatch(sheet, /setNatural|outputRange: \[0, natural\]/);
   const create = read("app/create.tsx");
   assert.match(create, /collapsed: sheetShut/);
   const player = read("src/studio/preview-player.tsx");

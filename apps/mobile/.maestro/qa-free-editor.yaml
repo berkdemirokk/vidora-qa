@@ -67,6 +67,9 @@ appId: com.berkdemirok.vidora
     visible:
       id: field-headline
     timeout: 30000
+- assertVisible:
+    id: field-price
+- takeScreenshot: free-tools-restored
 - tapOn:
     id: field-headline
     retryTapIfNoChange: false
