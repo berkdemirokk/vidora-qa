@@ -522,21 +522,21 @@ export default function Paywall() {
             </View>
           </View>
         )}
-        <View style={styles.body}>
+        <View style={[styles.body, compact && styles.compactBody]}>
           <View style={{ gap: Space.m }}>
             <Text
               accessibilityRole="header"
               maxFontSizeMultiplier={MaxScale.paywallTitle}
-              style={styles.heading}
+              style={[styles.heading, compact && styles.compactHeading]}
             >
               {upper(heading)}
             </Text>
-            <View style={styles.mark} />
+            {!compact && <View style={styles.mark} />}
           </View>
 
           {/* What Pro gives, before any price: the first screen is headline, benefits, plans
               (QA run 46: the benefits were below the fold). */}
-          <View style={{ gap: Space.s }}>
+          <View style={{ gap: compact ? Space.xs : Space.s }}>
             {facts.map((fact) => (
               <View key={fact} style={styles.fact}>
                 <Icon name="checkmark" size={14} color={Theme.text} />
@@ -673,6 +673,7 @@ export default function Paywall() {
                     }}
                     style={({ pressed }) => [
                       styles.plan,
+                      compact && styles.compactPlan,
                       selected && styles.chosen,
                       pressed && !selected && { backgroundColor: Theme.pressed },
                     ]}
@@ -974,6 +975,9 @@ const styles = StyleSheet.create({
     paddingTop: Space.xl,
     gap: Space.l,
   },
+  compactBody: { paddingTop: Space.l, gap: Space.s },
+  compactHeading: displayMetrics(26, MaxScale.paywallTitle),
+  compactPlan: { minHeight: 60, paddingVertical: Space.s, paddingHorizontal: Space.m, gap: Space.s },
   // Room on the right for the close button.
   // Padding derived at the cap the heading Text uses (MaxScale.paywallTitle).
   heading: {

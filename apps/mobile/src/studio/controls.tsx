@@ -691,17 +691,22 @@ export function EditorSheet({
 }) {
   const insets = useSafeAreaInsets();
   // Same spring as SwipePanel's snap-back. 1 = open, 0 = collapsed.
+  const reduceMotion = useReduceMotion();
   const shut = collapsed && !keyboard && !flex,
     open = useRef(new Animated.Value(shut ? 0 : 1)).current,
     [natural, setNatural] = useState<number | null>(null);
   useEffect(() => {
+    if (reduceMotion) {
+      open.setValue(shut ? 0 : 1);
+      return;
+    }
     Animated.spring(open, {
       toValue: shut ? 0 : 1,
       useNativeDriver: false,
       speed: 24,
       bounciness: 0,
     }).start();
-  }, [shut, open]);
+  }, [shut, open, reduceMotion]);
   return (
     <View
       style={[

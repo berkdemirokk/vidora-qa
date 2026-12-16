@@ -769,14 +769,14 @@ export function PreviewPlayer({
     );
   } else if (!ready && updating) {
     row = (
-      <View
-        style={styles.statusLine}
-        accessible
-        accessibilityState={{ busy: true }}
-        accessibilityLabel={t("Önizleme hazırlanıyor", "Preparing the preview")}
-      >
-        <ActivityIndicator size="small" color={Theme.muted} />
-        <Text maxFontSizeMultiplier={CHROME_SCALE} style={styles.footnote}>
+      <View style={styles.statusLine}>
+        <ActivityIndicator accessible={false} size="small" color={Theme.muted} />
+        <Text
+          accessibilityRole="progressbar"
+          accessibilityState={{ busy: true }}
+          maxFontSizeMultiplier={CHROME_SCALE}
+          style={styles.footnote}
+        >
           {t("Önizleme hazırlanıyor", "Preparing the preview")}
         </Text>
         <View style={{ flex: 1 }} />

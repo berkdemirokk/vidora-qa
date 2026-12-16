@@ -159,6 +159,24 @@ test("routing (10.1): one photo plays the stage film, three sources stay photo-l
   assert.equal(buildEditorialSpec(input(canta), cutById("stok")).scenes.find((s) => s.mode === "photo" || s.mode === "depth").image, "canta.jpg");
 });
 
+test("single photo picker shows three distinct real shots before any price is entered", () => {
+  const own = {
+    ai: [], photos: ["jar.jpg"], cutouts: [null], name: "", price: "",
+    palette: "blush", music: null, watermark: false, quality: "720p",
+  };
+  const styles = new Set();
+  for (const id of ["signature", "ritim", "sakin-luks"]) {
+    const cut = cutById(id);
+    const spec = buildEditorialSpec(own, cut);
+    const at = posterTime(own, cut);
+    const shot = spec.scenes.filter(s => s.start <= at).at(-1);
+    assert.ok(at > 0 && at < spec.duration && shot.image === "jar.jpg", id);
+    styles.add(shot.background?.top ?? shot.mode);
+    assert.equal(posterTime({ ...own, price: "899" }, cut), STAGE_FILMS[id].price + 1);
+  }
+  assert.equal(styles.size, 3);
+});
+
 test("posters: a one-photo film shows its price a second after it lands; a photo-led video keeps the cut's own moment", () => {
   const canta = SAMPLE_PRODUCTS[0];
   for (const cut of EDITORIAL_CUTS) {

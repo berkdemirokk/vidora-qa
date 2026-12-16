@@ -139,7 +139,7 @@ jobs:
       - name: Exercise Dark Reveal through the Photos picker
         id: gallery_ui
         if: always() && !cancelled() && matrix.flow == 'studio' && steps.simulator.outcome == 'success'
-        timeout-minutes: 20
+        timeout-minutes: 40
         run: |
           set -euo pipefail
           mkdir -p evidence/gallery

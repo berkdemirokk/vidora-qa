@@ -389,7 +389,7 @@ export function CutChooser({
   const own: CutMaterial | null =
     count > 0
       ? {
-          key: materialKey("chooser", ...photos),
+          key: materialKey("chooser-2", ...photos),
           input: {
             ai: [null, null, null],
             photos: [...photos],
@@ -436,16 +436,19 @@ export function CutChooser({
               style={{ flexGrow: 0, alignSelf: "stretch", height: stripHeight }}
               contentContainerStyle={styles.strip}
             >
-              {photos.map((uri) => (
+              {photos.map((uri, index) => (
                 <Image
-                  key={uri}
+                  key={uri + index}
                   accessible={false}
                   accessibilityIgnoresInvertColors
                   source={{ uri }}
-                  resizeMode="cover"
+                  resizeMode={count === 1 ? "contain" : "cover"}
                   style={[
                     styles.stripPhoto,
-                    { height: stripHeight, width: Math.round(stripHeight * 0.8) },
+                    {
+                      height: stripHeight,
+                      width: count === 1 ? width - 2 * Space.gutter : Math.round(stripHeight * 0.8),
+                    },
                   ]}
                 />
               ))}
@@ -565,7 +568,7 @@ const styles = StyleSheet.create({
     color: Theme.muted,
     paddingHorizontal: Space.gutter,
   },
-  strip: { gap: Space.s, paddingHorizontal: Space.gutter },
+  strip: { flexGrow: 1, justifyContent: "center", gap: Space.s, paddingHorizontal: Space.gutter },
   stripPhoto: { borderRadius: Radius.m, backgroundColor: Theme.surface },
   pager: { height: 44, width: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: Theme.surface },
   dim: { opacity: 0.35 },

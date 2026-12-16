@@ -15,6 +15,12 @@ test("the editor sheet collapses to its tab row with the controls.tsx spring", (
   assert.match(sheet, /Animated\.spring\(open[\s\S]*speed: 24[\s\S]*bounciness: 0/);
   const create = read("app/create.tsx");
   assert.match(create, /collapsed: sheetShut/);
+  const player = read("src/studio/preview-player.tsx");
+  assert.match(player, /<Text\s+accessibilityRole="progressbar"\s+accessibilityState=\{\{ busy: true \}\}/);
+  assert.doesNotMatch(player, /style=\{styles\.statusLine\}\s+accessible\s+accessibilityState/);
+  assert.match(create, /sheetShut \? "preview-shrink" : "preview-expand"/);
+  assert.match(create, /onPress=\{\(\) => setSheetShut\(\(v\) => !v\)\}/);
+  assert.match(read("src/studio/controls.tsx"), /if \(reduceMotion\) \{\s*open\.setValue\(shut \? 0 : 1\)/);
   assert.match(create, /onActiveTap=\{\(\) => setSheetShut/);
   // Picking another tool opens the sheet again.
   assert.match(create, /function chooseTool[\s\S]*setSheetShut\(false\)/);
@@ -36,6 +42,8 @@ test("paywall: own-video hero, two plan rows, weekly behind Diğer planlar, ids 
   assert.match(src, /testID="paywall-hero"/);
   // Short phones drop the hero so every plan row sits above the footer.
   assert.match(src, /heroOn = !!ownVideo && !compact/);
+  assert.match(src, /compact && styles\.compactPlan/);
+  assert.match(src, /compactHeading: displayMetrics\(26, MaxScale\.paywallTitle\)/);
   assert.match(src, /height \* 0\.45/);
   assert.match(src, /testID="paywall-more-plans"/);
   assert.match(read("src/pro-rules.ts"), /p\.period !== "week"/);

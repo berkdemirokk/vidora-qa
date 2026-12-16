@@ -1222,6 +1222,8 @@ export const it: Readonly<Record<string, string>> = {
   "Kokulu Mum": "Candela profumata",
   "Bu ürün": "Questo prodotto",
   "Fiyat:": "Prezzo:",
+  "Düzenleme panelini aç": "Mostra strumenti di modifica",
+  "Önizlemeyi büyüt": "Ingrandisci anteprima",
   "Önizleme": "Anteprima",
   "Bu şablonu kullan": "Usa questo modello",
   "Uygulamadan çıkabilirsin": "Puoi uscire dall'app",

@@ -43,7 +43,30 @@ appId: com.berkdemirok.vidora
     id: pro-caption
 - assertNotVisible:
     id: paywall-close
+- extendedWaitUntil:
+    visible:
+      id: preview-expand
+    timeout: 60000
 - takeScreenshot: free-original-preview
+- tapOn:
+    id: preview-expand
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: preview-shrink
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: field-headline
+    timeout: 30000
+- takeScreenshot: free-expanded
+- tapOn:
+    id: preview-shrink
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: field-headline
+    timeout: 30000
 - tapOn:
     id: field-headline
     retryTapIfNoChange: false

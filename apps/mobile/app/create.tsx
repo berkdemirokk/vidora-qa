@@ -3867,6 +3867,19 @@ export default function CreateProductVideo() {
                         onPress={() => setShowResult(true)}
                       />
                     )}
+                    {SINGLE_FLOW && !waiting && !kbMode && (
+                      <TransportButton
+                        testID={sheetShut ? "preview-shrink" : "preview-expand"}
+                        icon={sheetShut ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"}
+                        label={
+                          sheetShut
+                            ? t("Düzenleme panelini aç", "Show editing tools")
+                            : t("Önizlemeyi büyüt", "Enlarge preview")
+                        }
+                        disabled={locked || !!result}
+                        onPress={() => setSheetShut((v) => !v)}
+                      />
+                    )}
                     <TransportButton
                       testID="pick-photo"
                       icon="photo.on.rectangle"

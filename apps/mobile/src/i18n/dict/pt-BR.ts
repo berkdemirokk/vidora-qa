@@ -1223,6 +1223,8 @@ export const ptBR: Readonly<Record<string, string>> = {
   "Kokulu Mum": "Vela perfumada",
   "Bu ürün": "Este produto",
   "Fiyat:": "Preço:",
+  "Düzenleme panelini aç": "Mostrar ferramentas de edição",
+  "Önizlemeyi büyüt": "Ampliar prévia",
   "Önizleme": "Prévia",
   "Bu şablonu kullan": "Usar este modelo",
   "Uygulamadan çıkabilirsin": "Você pode sair do app",

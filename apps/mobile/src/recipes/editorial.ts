@@ -900,8 +900,14 @@ export function editorialRoute(
  * The moment a cut's poster shows for `input`: the cut's own `poster` (authored on its shot list),
  * or, in a one-photo film, one second after the price lands: the offer on screen, the entrance over.
  */
-export function posterTime(input: Parameters<typeof editorialRoute>[0], given: EditorialCut): number {
+export function posterTime(input: Parameters<typeof editorialRoute>[0] & { price?: string }, given: EditorialCut): number {
   const { route, cut } = editorialRoute(input, given);
+  // Before editing there is no price to feature. Show the actual opening
+  // compositions and Quiet Luxury's full-frame detail instead of three tags.
+  if (route === "kit" && input.photos.length === 1 && !input.price?.trim()) {
+    const closeup = cut.id === "sakin-luks" && STAGE_FILMS[cut.id].rows.find(([code]) => code === "F");
+    return closeup ? r4(closeup[2] + 0.5) : cut.poster;
+  }
   return route === "photo" ? given.poster : onePhotoPosterTime(cut);
 }
 /** The poster's moment in a cut's one-photo film (a sample product's card): the price, landed. */
