@@ -353,7 +353,9 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
   const gap = GAP.text;
   const d = shown(src.size, frame);
   const cap = Math.max(1, Math.min(1.6, reach(src, frame) / 1.03));
-  const minZ = Math.max(1, END_SHARE / (extent.h * d.h));
+  // At 1080p some originals hit their sharpness limit before filling 42%.
+  // Use the available pixels before considering a much smaller framed card.
+  const minZ = Math.max(1, Math.min(cap / 1.035, END_SHARE / (extent.h * d.h)));
   const maxZ = Math.min(cap, 0.96 / (extent.w * d.w));
   const poses = (zoom: number, ty: number): ProductKey[] =>
     [0, 0.9, end - start].map((t, i) => ({

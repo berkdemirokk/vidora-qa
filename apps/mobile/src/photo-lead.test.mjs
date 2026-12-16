@@ -5,7 +5,7 @@ import test from "node:test";
 import { setSprint4Native } from "./native-gate.ts";
 import { ratioLayout } from "./recipes/build.ts";
 import { EDITORIAL_CUTS, buildEditorialSpec, editorialRoute } from "./recipes/editorial.ts";
-import { boxOf, contrast, cutLook } from "./recipes/look.ts";
+import { boxOf, contrast, cutLook, photoZoom } from "./recipes/look.ts";
 import { END_SHARE, SAFE, leadBox } from "./recipes/photo-first.ts";
 import { productBox, stageGeo } from "./recipes/stage.ts";
 import { frameSize, specProblems } from "./product-templates.ts";
@@ -46,6 +46,35 @@ function films(fn) {
     }
   }
 }
+test("1080p ring keeps the largest sharp photo instead of shrinking into a thumbnail", () => {
+  const p = SAMPLE_PRODUCTS.find(p => p.id === "taki");
+  const frame = frameSize("9:16", "1080p");
+  const w = p.cutout.width / p.photo.width, h = p.cutout.height / p.photo.height;
+  for (const native of [false, true]) {
+    setSprint4Native(native);
+    try {
+      for (const cut of EDITORIAL_CUTS) {
+        const spec = buildEditorialSpec({ ...input(p, "9:16"), quality: "1080p", cta: "Hemen al" }, cut);
+        const last = spec.scenes.at(-1);
+        assert.equal(last.mode, "photo", cut.id);
+        assert.ok(last.keys.at(-1).scale * h >= 0.34, cut.id);
+        const labels = spec.texts.filter(t => t.start >= last.start);
+        assert.ok(labels.some(t => t.text === p.price.tr) && labels.some(t => t.text === "Hemen al"));
+        for (const key of last.keys) {
+          assert.ok(key.scale * 1.03 <= photoZoom(p.photo, frame) + 0.0001);
+          const product = leadBox({ uri: last.image, size: p.photo }, frame, key, p.cutout, { w, h });
+          for (const t of labels) {
+            const box = boxOf(t, ratioLayout("9:16"));
+            assert.ok(t.y + box.h / 2 <= product.top || t.y - box.h / 2 >= product.bottom, cut.id);
+          }
+        }
+      }
+    } finally {
+      setSprint4Native(false);
+    }
+  }
+});
+
 test("a framed closing shot keeps one button and readable type on its solid ground", () => {
   const inp = {
     name: "Leather handbag collection 2027", price: "12.349,90 TL", oldPrice: "15.990,90 TL",
