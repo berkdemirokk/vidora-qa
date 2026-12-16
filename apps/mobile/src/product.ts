@@ -11,7 +11,6 @@ import {
 } from "./media";
 import { nativeErrorEnglish, nativeErrorTurkish } from "./native-errors";
 import { diag } from "./diag";
-import { QA_CINEMATIC } from "./config";
 import { look2, setLook2Native, setSprint4Native } from "./native-gate";
 import {
   fallbackErrorText,
@@ -241,7 +240,11 @@ function localized(
   const fallback = fallbackErrorText(context);
   if (tr === null || en === null)
     diag("product: unmapped native error", message);
-  return new LocalizedError(tr ?? fallback.tr, en ?? fallback.en);
+  return new LocalizedError(
+    tr ?? fallback.tr,
+    en ?? fallback.en,
+    message.includes("product-no-subject") ? "product-no-subject" : undefined,
+  );
 }
 
 /** Native error codes this file words itself (native-errors.ts may add them too). */
@@ -368,9 +371,8 @@ export async function cutOut(
   }
 }
 
-/** Check both the opt-in bundle flag and its native renderer's capability. */
+/** Only show the template on a binary that can render it. */
 export function darkRevealAvailable(): boolean {
-  if (!QA_CINEMATIC) return false;
   try {
     return native?.cinematicFeatures?.()?.includes("dark-reveal") === true;
   } catch {
@@ -451,8 +453,8 @@ export async function renderProductVideo(
   const product = needNative();
   if (spec.cinematic && !darkRevealAvailable())
     throw new LocalizedError(
-      "Dark Reveal için uyumlu bir iOS QA derlemesi gerekir.",
-      "Dark Reveal requires a compatible iOS QA build.",
+      "Dark Reveal için uyumlu bir iOS derlemesi gerekir.",
+      "Dark Reveal requires a compatible iOS build.",
     );
   const problems = specProblems(spec);
   if (problems.length > 0)

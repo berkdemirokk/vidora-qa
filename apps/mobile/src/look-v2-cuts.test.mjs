@@ -303,7 +303,7 @@ test("wiring: the key points field and the neden hint show on the next native bu
   const create = read("../app/create.tsx");
   assert.match(create, /editorial && sprint4Native\(\)\s*\? \{\s*values: lines,/);
   assert.match(create, /cutId === "neden" &&\s*sprint4Native\(\) &&\s*lines\.filter/);
-  assert.match(create, /\n\s+lines,\n/);
+  assert.match(create, /\n\s+lines,\r?\n/);
   const panels = read("./studio/panels.tsx");
   assert.match(panels, /testID: "field-line-" \+ \(i \+ 1\)/);
   assert.match(panels, /maxLength: 28,/);

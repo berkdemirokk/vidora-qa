@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Image,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Asset } from "expo-asset";
 import { File } from "expo-file-system";
 import { Redirect, useRouter } from "expo-router";
@@ -17,38 +25,77 @@ import {
   type Cutout,
 } from "../src/product";
 import { usePro } from "../src/pro-context";
+import { offerAfterPurchase, offerFreeExport } from "../src/pro";
+import { openPaywall } from "../src/studio/open-editor";
 import { LAVENDER_CUTOUT } from "../src/sample-products";
-import { isWholePhotoCutout } from "../src/product-templates";
+import {
+  isWholePhotoCutout,
+  type ProductVideoSpec,
+} from "../src/product-templates";
+import { cutoutTrusted } from "../src/recipes/stage";
 import { buildDarkReveal, DARK_REVEAL } from "../src/recipes/dark-reveal";
-import { Button, Notice, Radius, Screen, Space, Theme, useT } from "../src/ui";
+import {
+  Button,
+  Choice,
+  Face,
+  Notice,
+  ProgressBar,
+  Radius,
+  Screen,
+  Space,
+  Theme,
+  useT,
+} from "../src/ui";
 
 type Source = { uri: string; sample: boolean };
+type Preview = { spec: ProductVideoSpec; frames: string[]; mask?: string };
+type Mode = "studio" | "original";
 
-function deletePreviewFiles(uris: string[]) {
+function discard(uris: string[]) {
   for (const uri of uris) {
     try {
       const file = new File(uri);
       if (file.exists) file.delete();
     } catch {
-      // Best effort for cache files.
+      // Only temporary frames and masks created on this screen.
     }
   }
+}
+
+function separationFailed(error: unknown) {
+  return (
+    error instanceof LocalizedError &&
+    (error.code === "product-no-subject" ||
+      error.code === "product-cutout-failed")
+  );
 }
 
 export default function CinematicScreen() {
   const router = useRouter();
   const t = useT();
+  const { height } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
   const { isPro, loading: proLoading } = usePro();
   const alive = useRef(true);
-  const operation = useRef<"picker" | "cutout" | "render" | null>(null);
+  const operation = useRef<"picker" | "preview" | "render" | null>(null);
   const [photo, setPhoto] = useState<Source | null>(null);
   const [title, setTitle] = useState("");
-  const [frames, setFrames] = useState<string[]>([]);
+  const [mode, setMode] = useState<Mode>("studio");
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const renderLatest = useRef<() => void>(() => {});
 
-  useEffect(() => () => deletePreviewFiles(frames), [frames]);
+  useEffect(
+    () => () => {
+      if (preview)
+        discard(
+          preview.mask ? [...preview.frames, preview.mask] : preview.frames,
+        );
+    },
+    [preview],
+  );
 
   useEffect(() => {
     alive.current = true;
@@ -57,6 +104,14 @@ export default function CinematicScreen() {
       if (operation.current === "render") cancelProductRender();
     };
   }, []);
+
+  function finish() {
+    operation.current = null;
+    if (alive.current) {
+      setBusy(false);
+      setProgress(null);
+    }
+  }
 
   async function choosePhoto(sample = false) {
     if (operation.current) return;
@@ -69,37 +124,34 @@ export default function CinematicScreen() {
         : await pickProductPhoto();
       if (uri && alive.current) {
         setPhoto({ uri, sample });
-        setFrames([]);
+        setMode("studio");
+        setPreview(null);
       }
     } catch (cause) {
       if (alive.current) setError(describeError(cause, t));
     } finally {
-      operation.current = null;
-      if (alive.current) setBusy(false);
+      finish();
     }
   }
 
-  async function generate(preview = false) {
-    if (operation.current || proLoading || !photo || !darkRevealAvailable()) return;
-    operation.current = "cutout";
+  async function previewShots() {
+    if (operation.current || !photo) return;
+    operation.current = "preview";
     setBusy(true);
     setError("");
+    const shots: string[] = [];
     let mask: Cutout | null = null;
+    let retained = false;
     try {
-      let cutout: Cutout = { uri: photo.uri, ...LAVENDER_CUTOUT };
-      if (!photo.sample) {
-        const source = await imageInfo(photo.uri);
-        if (!alive.current) return;
-        mask = await cutOut(photo.uri);
-        if (!alive.current) return;
-        if (!source || isWholePhotoCutout(mask, source))
-          throw new LocalizedError(
-            "Ürün arka plandan ayrılamadı. Şişenin etrafında boşluk olan bir fotoğraf seç.",
-            "The product could not be separated. Choose a photo with space around the bottle.",
-          );
-        cutout = mask;
-      }
-
+      const source = photo.sample
+        ? LAVENDER_CUTOUT
+        : await imageInfo(photo.uri);
+      if (!alive.current) return;
+      if (!source)
+        throw new LocalizedError(
+          "Fotoğraf açılamadı.",
+          "Could not open the photo.",
+        );
       const [audio] = await Asset.loadAsync(soundtrack);
       if (!alive.current) return;
       if (!audio?.localUri)
@@ -108,166 +160,312 @@ export default function CinematicScreen() {
           "The Dark Reveal soundtrack could not be opened.",
         );
 
-      const spec = buildDarkReveal({
-        cutout,
-        audioUri: audio.localUri,
-        title,
-        watermark: !isPro,
-      });
-      if (preview) {
-        const shots: string[] = [];
-        try {
-          for (const time of DARK_REVEAL.previewSeconds) {
-            shots.push(await exportStill(spec, time, "jpg", 540));
-            if (!alive.current) return;
-          }
-          setFrames(shots);
-        } finally {
-          if (shots.length !== DARK_REVEAL.previewSeconds.length || !alive.current)
-            deletePreviewFiles(shots);
+      const draw = async (cutout: Cutout, original: boolean) => {
+        const spec = buildDarkReveal({
+          cutout,
+          audioUri: audio.localUri!,
+          title,
+          watermark: false,
+          original,
+        });
+        for (const time of DARK_REVEAL.previewSeconds) {
+          shots.push(await exportStill(spec, time, "jpg", 540));
+          if (!alive.current) return;
         }
-        return;
+        setPreview({
+          spec,
+          frames: shots,
+          mask: original ? undefined : mask?.uri,
+        });
+        retained = true;
+      };
+      const full = { uri: photo.uri, ...source };
+      if (photo.sample) return await draw(full, false);
+      if (mode === "studio") {
+        try {
+          mask = await cutOut(photo.uri);
+          if (!alive.current) return;
+          if (!isWholePhotoCutout(mask, source) && cutoutTrusted(mask, source))
+            return await draw(mask, false);
+        } catch (cause) {
+          if (!separationFailed(cause)) throw cause;
+        }
+        if (!alive.current) return;
+        discard(shots.splice(0));
+        if (mask) discard([mask.uri]);
+        mask = null;
+        setMode("original");
       }
-      operation.current = "render";
-      setProgress(0);
-      const clip = await renderProductVideo(spec, DARK_REVEAL.title, (value) => {
-        if (alive.current) setProgress(value);
-      });
-      operation.current = null;
-      if (alive.current) router.replace({ pathname: "/video", params: { id: clip.id } });
+      await draw(full, true);
     } catch (cause) {
       if (alive.current) setError(describeError(cause, t));
     } finally {
-      operation.current = null;
-      if (mask) {
-        try {
-          new File(mask.uri).delete();
-        } catch {
-          // Cache cleanup cannot invalidate a registered export.
-        }
-      }
-      if (alive.current) {
-        setBusy(false);
-        setProgress(null);
-      }
+      if (!retained) discard(mask ? [...shots, mask.uri] : shots);
+      finish();
     }
   }
 
+  async function render() {
+    if (!alive.current || operation.current || !preview || proLoading) return;
+    if (!isPro) {
+      offerFreeExport(null);
+      offerAfterPurchase(() => renderLatest.current());
+      openPaywall(router, "video", { frame: preview.frames[0], ratio: "9:16" });
+      return;
+    }
+    operation.current = "render";
+    setBusy(true);
+    setError("");
+    setProgress(0);
+    try {
+      const clip = await renderProductVideo(
+        preview.spec,
+        title.trim() || DARK_REVEAL.title,
+        (value) => {
+          if (alive.current) setProgress(value);
+        },
+      );
+      operation.current = null;
+      if (alive.current)
+        router.replace({ pathname: "/video", params: { id: clip.id } });
+    } catch (cause) {
+      if (alive.current) {
+        setError(describeError(cause, t));
+        setPreview(null);
+      }
+    } finally {
+      finish();
+    }
+  }
+  renderLatest.current = () => void render();
+
   if (!darkRevealAvailable()) return <Redirect href="/" />;
 
-  return (
-    <Screen title={DARK_REVEAL.title} back>
-      <View style={styles.stage}>
-        {photo ? (
-          <Image
-            source={{ uri: photo.uri }}
-            resizeMode="contain"
-            style={styles.photo}
-            accessibilityLabel={t("Seçilen parfüm fotoğrafı", "Selected perfume photo")}
+  const labels = [
+    t("Ürün", "Product"),
+    t("Detay", "Detail"),
+    t("Kapanış", "Closing"),
+  ];
+  const actions = (
+    <View style={[styles.actions, { paddingBottom: bottom + Space.s }]}>
+      {!!error && <Notice text={error} />}
+      {progress !== null ? (
+        <>
+          <ProgressBar
+            progress={progress}
+            label={t("Video hazırlanıyor…", "Rendering the video…")}
           />
-        ) : (
-          <Text style={styles.stageText}>
-            {t("Parfüm fotoğrafını seç", "Choose a perfume photo")}
-          </Text>
-        )}
-      </View>
-      <Text style={styles.detail}>9:16 · 1080p · 10 {t("sn", "sec")}</Text>
-      <Button
-        label={photo ? t("Fotoğrafı değiştir", "Change photo") : t("Fotoğraf seç", "Choose photo")}
-        onPress={() => void choosePhoto()}
-        disabled={busy}
-        primary={!photo}
-        icon="photo"
-        testID="dark-reveal-photo"
-      />
-      {!photo && (
+          <Button
+            plain
+            label={t("İptal", "Cancel")}
+            onPress={cancelProductRender}
+          />
+        </>
+      ) : !photo ? (
+        <>
+          <Button
+            primary
+            label={t("Fotoğraf seç", "Choose a photo")}
+            onPress={() => void choosePhoto()}
+            disabled={busy}
+            icon="photo"
+            testID="dark-reveal-photo"
+          />
+          <Button
+            plain
+            label={t("Örnekle dene", "Try a sample")}
+            onPress={() => void choosePhoto(true)}
+            disabled={busy}
+            testID="dark-reveal-sample"
+          />
+        </>
+      ) : preview ? (
         <Button
-          label={t("Hazır maskeli QA örneği", "QA sample with prepared mask")}
-          plain
-          onPress={() => void choosePhoto(true)}
-          disabled={busy}
-          testID="dark-reveal-sample"
+          primary
+          label={t("Videoyu oluştur", "Create video")}
+          badge={isPro ? undefined : "PRO"}
+          onPress={() => void render()}
+          disabled={busy || proLoading}
+          testID="dark-reveal-render"
+        />
+      ) : (
+        <Button
+          primary
+          busy={busy}
+          label={
+            busy
+              ? t("Hazırlanıyor…", "Preparing…")
+              : t("Planları önizle", "Preview shots")
+          }
+          onPress={() => void previewShots()}
+          testID="dark-reveal-preview-shots"
         />
       )}
-      {photo && (
+    </View>
+  );
+
+  return (
+    <Screen title={DARK_REVEAL.title} back footer={actions}>
+      {preview ? (
+        <View style={styles.shots}>
+          {preview.frames.map((uri, index) => (
+            <View key={uri} style={styles.shot}>
+              <Image
+                source={{ uri }}
+                style={styles.shotImage}
+                resizeMode="contain"
+                accessible={false}
+              />
+              <Text
+                style={styles.label}
+                testID={`dark-reveal-preview-frame-${index}`}
+              >
+                {labels[index]}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View
+          style={[
+            styles.stage,
+            { height: Math.min(348, height * (photo ? 0.29 : 0.39)) },
+          ]}
+        >
+          <Image
+            source={photo ? { uri: photo.uri } : sampleCutout}
+            resizeMode="contain"
+            style={styles.photo}
+            accessibilityLabel={
+              photo
+                ? t("Seçilen parfüm fotoğrafı", "Selected perfume photo")
+                : t("Örnek ürün fotoğrafı", "Sample product photo")
+            }
+          />
+        </View>
+      )}
+      <Text style={styles.label}>9:16 · 1080p · 10 {t("sn", "sec")}</Text>
+      {!photo ? (
+        <Text style={styles.detail}>
+          {t(
+            "Sade bir zeminde tek bir şişe seç. Işık, yakın plan ve müzik hazır.",
+            "Choose one bottle on a plain background. Lighting, close-ups and music are ready.",
+          )}
+        </Text>
+      ) : (
         <>
+          <Button
+            label={t("Fotoğrafı değiştir", "Change photo")}
+            onPress={() => void choosePhoto()}
+            disabled={busy}
+            icon="photo"
+            testID="dark-reveal-photo"
+          />
+          {!photo.sample && (
+            <Choice<Mode>
+              label={t("Arka plan", "Background")}
+              value={mode}
+              disabled={busy}
+              options={[
+                { value: "studio", label: t("Stüdyo ışığı", "Studio light") },
+                {
+                  value: "original",
+                  label: t("Fotoğrafın kendisi", "The photo itself"),
+                },
+              ]}
+              onChange={(value) => {
+                setMode(value);
+                setPreview(null);
+                setError("");
+              }}
+            />
+          )}
+          {mode === "original" && (
+            <Text style={styles.detail} testID="dark-reveal-original">
+              {t(
+                "Bu kurguda fotoğrafın arka planı korunur.",
+                "This edit keeps the original photo background.",
+              )}
+            </Text>
+          )}
           <TextInput
             value={title}
             onChangeText={(value) => {
               setTitle(value);
-              setFrames([]);
+              setPreview(null);
+              setError("");
             }}
             editable={!busy}
-            placeholder={t("Kapanış metni (isteğe bağlı)", "Closing text (optional)")}
+            placeholder={t(
+              "Kapanış metni (isteğe bağlı)",
+              "Closing text (optional)",
+            )}
             placeholderTextColor={Theme.muted}
             accessibilityLabel={t("Kapanış metni", "Closing text")}
             maxLength={42}
             style={styles.titleInput}
-          />
-          <Button
-            label={t("Planları önizle", "Preview shots")}
-            onPress={() => void generate(true)}
-            disabled={busy || proLoading}
-            testID="dark-reveal-preview-shots"
-          />
-          {frames.length > 0 && (
-            <View style={styles.shots}>
-              {frames.map((uri, index) => (
-                <View key={uri} style={styles.shot}>
-                  <Image source={{ uri }} style={styles.shotImage} resizeMode="contain" />
-                  <Text style={styles.detail} testID={`dark-reveal-preview-frame-${index}`}>
-                    {[t("Ürün", "Product"), t("Detay", "Detail"), t("Kapanış", "Closing")][index]}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
-          <Button
-            primary
-            busy={busy}
-            disabled={busy || proLoading}
-            label={
-              progress === null
-                ? t("Videoyu oluştur", "Create video")
-                : t(`% ${Math.floor(progress * 100)}`, `${Math.floor(progress * 100)}%`)
-            }
-            onPress={() => void generate()}
-            testID="dark-reveal-render"
+            returnKeyType="done"
           />
         </>
       )}
-      {error ? <Notice text={error} /> : null}
+      {!isPro && !proLoading && (
+        <Text style={styles.detail}>
+          {t(
+            "Önizleme ücretsiz. Dışa aktarmak için Vidora Pro gerekir.",
+            "The preview is free. Exporting needs Vidora Pro.",
+          )}
+        </Text>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   stage: {
-    aspectRatio: 4 / 5,
-    width: "100%",
     borderRadius: Radius.l,
     backgroundColor: Theme.text,
     overflow: "hidden",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  stageText: {
-    color: Theme.onMedia,
-    fontSize: 17,
-    padding: Space.l,
-    textAlign: "center",
+    padding: Space.xl,
   },
   photo: { width: "100%", height: "100%" },
-  detail: { color: Theme.muted, textAlign: "center", fontVariant: ["tabular-nums"] },
+  detail: {
+    color: Theme.muted,
+    fontFamily: Face.medium,
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: "center",
+  },
+  label: {
+    fontFamily: Face.bold,
+    fontWeight: "700",
+    fontSize: 14,
+    color: Theme.text,
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
+  },
   shots: { flexDirection: "row", gap: Space.s },
-  shot: { flex: 1, gap: Space.xs },
-  shotImage: { aspectRatio: 9 / 16, width: "100%", backgroundColor: Theme.text },
+  shot: { flex: 1, gap: Space.s },
+  shotImage: {
+    aspectRatio: 9 / 16,
+    width: "100%",
+    borderRadius: Radius.m,
+    backgroundColor: Theme.text,
+  },
   titleInput: {
     color: Theme.text,
     borderColor: Theme.line,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderRadius: Radius.m,
     padding: Space.m,
+    fontFamily: Face.medium,
     fontSize: 16,
+  },
+  actions: {
+    gap: Space.s,
+    paddingHorizontal: Space.gutter,
+    paddingTop: Space.s,
+    backgroundColor: Theme.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.line,
   },
 });

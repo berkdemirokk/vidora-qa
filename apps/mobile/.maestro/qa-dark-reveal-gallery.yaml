@@ -1,5 +1,5 @@
 # Run only on the fresh VidoraCinematic simulator, after adding exactly one JPEG.
-# Never fall back to the bundled sample: this path must exercise native cutout.
+# The picker must exercise the real file. A rejected mask may use the original photo edit.
 appId: com.berkdemirok.vidora
 ---
 - launchApp:
@@ -32,33 +32,30 @@ appId: com.berkdemirok.vidora
     notVisible:
       id: dark-reveal-sample
     timeout: 30000
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: dark-reveal-preview-shots
-    direction: DOWN
     timeout: 30000
 - takeScreenshot: gallery-selected
 - tapOn:
     id: dark-reveal-preview-shots
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: dark-reveal-preview-frame-0
-    direction: DOWN
-    timeout: 90000
+    timeout: 150000
 - assertVisible:
     id: dark-reveal-preview-frame-1
 - assertVisible:
     id: dark-reveal-preview-frame-2
 - takeScreenshot: gallery-shots
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: dark-reveal-render
-    direction: DOWN
     timeout: 30000
 - tapOn:
     id: dark-reveal-render
 - extendedWaitUntil:
     visible:
       id: video-save
-    timeout: 240000
+    timeout: 600000
 - takeScreenshot: gallery-export

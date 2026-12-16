@@ -22,6 +22,7 @@ import {
   type Clip,
 } from "../../../src/media";
 import { FEATURES, QA_COVER, QA_DIAG, SINGLE_FLOW } from "../../../src/config";
+import sampleBottle from "../../../assets/sample-product-cutout.png";
 import sampleProduct from "../../../assets/sample-product.jpg";
 import {
   editRatio,
@@ -69,6 +70,8 @@ import {
   Button,
   EdgeFacts,
   HeaderText,
+  Icon,
+  Notice,
   Pill,
   Press,
   MaxScale,
@@ -517,8 +520,8 @@ function CompactHero({
           </Text>
           {"\n"}
           {t(
-            "Arka plan telefonunda silinir, fotoğrafın dışarı çıkmaz.",
-            "The background is removed on your phone; the photo never leaves it.",
+            "Önizleme ücretsiz. Dışa aktarmak için Vidora Pro gerekir.",
+            "The preview is free. Exporting needs Vidora Pro.",
           )}
         </Text>
         <View style={styles.compactActions}>
@@ -879,10 +882,12 @@ export default function Studio() {
   // nothing picked keeps Home. A recipe that needs more (Önce/Sonra: 2) asks
   // for the rest and never starts short. One picker at a time.
   const picking = useRef(false);
+  const [pickError, setPickError] = useState(false);
   const pickVariant = useCallback(
     async (variant: RecipeVariant) => {
       if (picking.current) return;
       picking.current = true;
+      setPickError(false);
       try {
         const photos = await pickProductPhotos(variant.recipe.maxPhotos);
         if (photos.length === 0) return;
@@ -904,6 +909,9 @@ export default function Studio() {
         return true;
       } catch (error) {
         diag("gallery photo pick failed", { error });
+      setPickError(true);
+      setSheetVariant(null);
+      setSheetCut(null);
       } finally {
         picking.current = false;
       }
@@ -920,6 +928,7 @@ export default function Studio() {
   const addMissing = async () => {
     if (!missing || picking.current) return;
     picking.current = true;
+      setPickError(false);
     try {
       const { min, max, start, photos } = missing;
       const added = await pickProductPhotos(photosMissing(min, photos.length));
@@ -935,6 +944,9 @@ export default function Studio() {
       }
     } catch (error) {
       diag("gallery photo pick failed", { error });
+      setPickError(true);
+      setSheetVariant(null);
+      setSheetCut(null);
     } finally {
       picking.current = false;
     }
@@ -956,11 +968,12 @@ export default function Studio() {
   const pickEditorial = useCallback(async (cut: string, season?: string): Promise<boolean> => {
     if (picking.current) return false;
     picking.current = true;
+      setPickError(false);
     try {
       const photos = await pickProductPhotos(8);
       if (photos.length === 0) return false;
       const start = { editorial: "1", cut, ...(season ? { season } : {}) };
-      // "Fotoğraf seç" (no cut, no season): three cuts to choose from first.
+      // "Fotoğraf seç" (no cut, no season): show only cuts these photos can make.
       if (!cut && !season) setChooser(photos);
       // Too few photos for this cut and no AI shots to stand in: the inline
       // row asks for the rest, so the cut never opens as another one unsaid.
@@ -970,6 +983,9 @@ export default function Studio() {
       return true;
     } catch (error) {
       diag("gallery photo pick failed", { error });
+      setPickError(true);
+      setSheetVariant(null);
+      setSheetCut(null);
       return false;
     } finally {
       picking.current = false;
@@ -1028,6 +1044,7 @@ export default function Studio() {
   const pickCover = useCallback(async () => {
     if (picking.current) return;
     picking.current = true;
+      setPickError(false);
     try {
       let photo: string | undefined;
       if (QA_COVER) {
@@ -1042,6 +1059,7 @@ export default function Studio() {
       routerNow.current.push({ pathname: "/cover", params: { photo } });
     } catch (error) {
       diag("cover photo pick failed", { error });
+      setPickError(true);
     } finally {
       picking.current = false;
     }
@@ -1097,14 +1115,21 @@ export default function Studio() {
           }
         />
         {darkRevealAvailable() && (
-          <View style={{ marginHorizontal: Space.gutter, marginVertical: Space.m }}>
-            <Button
-              label="Dark Reveal"
-              icon="film"
-              onPress={() => router.push("/cinematic")}
-              testID="home-dark-reveal"
-            />
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => { if (deskOpenGuard("cinematic")) router.push("/cinematic"); }}
+            testID="home-dark-reveal"
+            style={({ pressed }) => [styles.cinema, pressed && Press.media]}
+          >
+            <Image source={sampleBottle} resizeMode="contain" accessible={false} style={styles.bottle} />
+            <View style={{ flex: 1, gap: Space.xs }}>
+              <Text style={styles.cinemaTitle}>Dark Reveal</Text>
+              <Text style={styles.cinemaDetail}>
+                {t("Parfüm", "Perfume")}   ·   10 {t("sn", "sec")}   ·   1080p
+              </Text>
+            </View>
+            <Icon name="chevron.right" color={Theme.accent} size={18} />
+          </Pressable>
         )}
         <SampleProductsRow onSample={openSampleProduct} />
         <TemplateGallery
@@ -1134,6 +1159,12 @@ export default function Studio() {
         )}
         {!armed && <View style={{ height: tabInset }} />}
       </ScrollView>
+      {pickError && (
+        <View style={[styles.pickError, { paddingBottom: tabInset }]}>
+          <Notice text={t("Fotoğraf açılamadı.", "Could not open the photo.")}
+            action={{ label: t("Kapat", "Close"), onPress: () => setPickError(false) }} />
+        </View>
+      )}
       {missing && (
         <MissingPhotos
           bottom={tabInset - Space.l + Space.s}
@@ -1334,6 +1365,15 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: Theme.text,
   },
+  pickError: { paddingHorizontal: Space.gutter, paddingTop: Space.m, backgroundColor: Theme.bg },
+  cinema: {
+    marginHorizontal: Space.gutter, marginVertical: Space.m, paddingHorizontal: Space.l,
+    paddingVertical: Space.m, flexDirection: "row", alignItems: "center",
+    gap: Space.l, borderRadius: Radius.l, backgroundColor: Theme.text,
+  },
+  bottle: { width: 48, height: 68 },
+  cinemaTitle: { fontFamily: Face.extra, fontWeight: "800", fontSize: 20, color: Theme.onMedia },
+  cinemaDetail: { fontFamily: Face.bold, fontWeight: "700", fontSize: 13, color: Theme.accent },
   compact: {
     flexDirection: "row",
     alignItems: "flex-start",

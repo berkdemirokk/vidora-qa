@@ -13,7 +13,6 @@ import {
   LABEL_FACE,
   SIZES,
   SIZE_FLOOR,
-  ZONE,
   boxOf,
   chip,
   contrast,
@@ -323,19 +322,11 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
   const num = numberFace("retail", c.s4 && !layout.box);
   const form0 = c.s4 ? c.look.endForm : undefined;
   const form = (form0 === "side" ? (c.look.endWide ?? "stack") : form0) ?? (c.look.family === "quiet" ? "under" : c.look.family === "social" ? "row" : "stack");
-  const put = (t: ProductText, top: number) => {
-    const h = boxOf(t, layout, c.logo).h;
-    t.y = r4(top + h / 2);
-    return top + h;
-  };
   const cream = { fill: pal.cream, color: pal.ink };
-  const gap = GAP.product * layout.tall;
-  let top = c.logo ? Y(0.14) : Y(ZONE.top);
   let name: ProductText | null = null;
   if (c.name) {
     const n = nameStyle(c, 0.085, 0.055, true);
     name = styledText(n.text, start, end, 0, { font: n.font, size: fitLine(n.text, n.font, n.tracking, true, n.size, SIZE_FLOOR, 0.86), tracking: n.font === "script" ? 0 : n.tracking, animation: "cut", ...cream });
-    top = put(name, top);
   }
   let old: ProductText | null = null;
   let price: ProductText | null = null;
@@ -354,175 +345,90 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
   let cta: ProductText | null = null;
   if (c.cta) {
     cta = styledText(c.cta, start + 0.4, end, 0, { font: LABEL_FACE, size: ctaSize(layout, c.cta, SZ(SIZES.cta)), animation: ctaAnimation(c), fill: pal.ink, color: pal.cream });
-    cta.y = r4(Math.min(Y(0.77), Y(ZONE.productBottom) - boxOf(cta, layout, c.logo).h / 2));
-  }
-  const ctaTop = cta ? cta.y - boxOf(cta, layout, c.logo).h / 2 : Y(ZONE.productBottom);
-  let roomTop = top + (name ? gap : 0);
-  let roomBottom = ctaTop - gap;
-  if (price && form === "under") {
-    // The price under the product, over the call.
-    const ph = boxOf(price, layout, c.logo).h;
-    price.y = r4(ctaTop - gap - ph / 2);
-    roomBottom = ctaTop - 2 * gap - ph;
-  } else if (price) {
-    const pb = boxOf(price, layout, c.logo);
-    const ob = old ? boxOf(old, layout, c.logo) : null;
-    if (old && ob && form === "row" && ob.w + pb.w + 0.04 <= 0.86) {
-      const left = 0.5 - (ob.w + 0.04 + pb.w) / 2;
-      old.x = r4(left + ob.w / 2);
-      price.x = r4(left + ob.w + 0.04 + pb.w / 2);
-      price.y = r4(roomTop + pb.h / 2);
-      old.y = price.y;
-      roomTop += pb.h + gap;
-    } else {
-      if (old) roomTop = put(old, roomTop) + GAP.text * layout.tall;
-      roomTop = put(price, roomTop) + gap;
-    }
-  }
-  const topEnd = roomTop - (name || (price && form !== "under") ? gap : 0);
-  // The product as big as its room allows: the largest zoom whose box (at the end of the push) stands between the texts (0.9 W wide),
-  // the subject at the room's middle as far as the picture's edges let it (a picture with no slack at zoom 1 needs a zoom to move it).
-  const room0 = { top: roomTop, bottom: Math.max(roomTop + 0.12, roomBottom) };
-  const mid = (room0.top + room0.bottom) / 2;
-  const frameKey = (z: number) => key(src, frame, 0, { z, sx: subject.x, sy: subject.y, tx: 0.5, ty: mid });
-  const fault = (z: number) => {
-    const b = leadBox(src, frame, frameKey(z * 1.05), subject, extent);
-    return Math.max(0, room0.top - b.top) + Math.max(0, b.bottom - room0.bottom) + Math.max(0, b.right - b.left - 0.9) + Math.max(0, -b.left, b.right - 1);
-  };
-  const cap = Math.min(1.6, reach(src, frame) / 1.03 / 1.05);
-  let z = 1;
-  let best = fault(1);
-  for (let t = 1.02; t <= cap + 1e-9; t += 0.02) {
-    const f = fault(t);
-    if (best > 1e-3 ? f < best - 1e-6 : f <= 1e-3) [z, best] = [t, f];
   }
 
-  const safeTop = Math.max(SAFE.top, Y(0.075)), safeBot = Math.min(SAFE.bottom - 0.01, Y(0.94));
-  const tg = GAP.text * layout.tall;
-  // Texts as boxes that never meet: name, old price, price and call are stacked with a gap of at least GAP.text, the product box
-  // is only ever overlapped by the name and price, and the old price goes first (then the type shrinks) when the room is short.
-  const bandLayout = () => {
-    const variants: [boolean, number][] = [[false, 1], [true, 1], [true, 0.88], [true, 0.76]];
-    for (const [dropOld, k] of variants) {
-      if (dropOld && !old) continue;
-      const items = [name, dropOld ? null : old, price, cta].filter((t): t is ProductText => !!t);
-      const size = new Map(items.map((t) => [t, t.size]));
-      const box = (t: ProductText) => boxOf({ ...t, size: (size.get(t) as number) * k }, layout, c.logo);
-      const row = !!old && !dropOld && !!price && (old.x ?? 0.5) !== 0.5;
-      const rows: ProductText[][] = [];
-      if (name) rows.push([name]);
-      if (row && old && price) rows.push([old, price]);
-      else {
-        if (old && !dropOld) rows.push([old]);
-        if (price) rows.push([price]);
-      }
-      const rh = (r: ProductText[]) => Math.max(...r.map((t) => box(t).h));
-      const ctaH = cta ? box(cta).h : 0;
-      let best: { cost: number; z: number; ty: number; ys: [ProductText, number][] } | null = null;
-      for (let zz = 1; zz <= cap + 1e-9; zz += 0.04) {
-        for (let ty = 0.36; ty <= 0.66; ty += 0.02) {
-          const ks = keysAt(zz, ty);
-          const [b1, b2] = [leadBox(src, frame, ks[1], subject, extent), leadBox(src, frame, ks[2], subject, extent)];
-          if (b1.bottom - b1.top < END_SHARE) continue;
-          const u = { left: Math.min(b1.left, b2.left), right: Math.max(b1.right, b2.right), top: Math.min(b1.top, b2.top), bottom: Math.max(b1.bottom, b2.bottom) };
-          // The body (name, old price, price) stacked from `from` downwards (dir 1) or upwards (dir -1).
-          const stack = (from: number, dir: 1 | -1) => {
-            const ys: [ProductText, number][] = [];
-            let y = from;
-            for (const r of dir === 1 ? rows : [...rows].reverse()) {
-              const h = rh(r);
-              for (const t of r) ys.push([t, r4(dir === 1 ? y + h / 2 : y - h / 2)]);
-              y += dir * (h + tg);
-            }
-            return { ys, end: y };
-          };
-          const callAt = (y: number): [ProductText, number][] => (cta ? [[cta, r4(y)]] : []);
-          const cUnder = u.bottom + gap + ctaH / 2, cAbove = u.top - gap - ctaH / 2;
-          const topEnd = stack(safeTop, 1).end - tg;
-          const cands: [ProductText, number][][] = [
-            [...stack(safeTop, 1).ys, ...callAt(Math.min(cUnder, safeBot - ctaH / 2))],
-            [...stack(safeTop, 1).ys, ...callAt(cAbove)],
-            [...stack(cAbove - ctaH / 2 - tg, -1).ys, ...callAt(cAbove)],
-            [...stack(u.bottom + gap, 1).ys, ...callAt(stack(u.bottom + gap, 1).end - tg + tg + ctaH / 2)],
-            [...stack(safeTop, 1).ys, ...callAt(topEnd + tg + ctaH / 2)],
-          ];
-          for (const ys of cands) {
-            let cost = zz * 0.01 + (u.right - u.left > 0.96 ? 5 : 0);
-            const bs = ys.map(([t, y]) => {
-              const b = box(t), x = t.x ?? 0.5;
-              return { t, l: x - b.w / 2, r: x + b.w / 2, top: y - b.h / 2, bot: y + b.h / 2 };
-            });
-            for (const b of bs) {
-              const ov = Math.max(0, Math.min(b.bot, u.bottom) - Math.max(b.top, u.top)) * Math.max(0, Math.min(b.r, u.right) - Math.max(b.l, u.left));
-              cost += b.t === cta ? (ov > 0 ? 1e3 : 0) : ov * 50;
-              if (b.top < safeTop - 1e-3 || b.bot > safeBot + 1e-3 || b.l < -1e-3 || b.r > 1 + 1e-3) cost += 1e3;
-            }
-            // (no two boxes meet: a gap of GAP.text between those that share a column band)
-            for (let i = 0; i < bs.length; i++)
-              for (let j = i + 1; j < bs.length; j++) {
-                const [a, b] = [bs[i], bs[j]];
-                if (a.l < b.r && a.r > b.l && a.top < b.bot + tg - 1e-3 && a.bot + tg - 1e-3 > b.top) cost += 1e3;
-              }
-            if (!best || cost < best.cost - 1e-9) best = { cost, z: zz, ty, ys };
-          }
+  // Measure each label once per font size. A closing move must leave room
+  // for the entire offer at both ends, not just for the button on the last frame.
+  const top = c.logo ? Y(0.14) : layout.box ? 0.055 : 0.085;
+  const bottom = layout.box ? 0.945 : 0.89;
+  const gap = GAP.text;
+  const d = shown(src.size, frame);
+  const cap = Math.max(1, Math.min(1.6, reach(src, frame) / 1.03));
+  const minZ = Math.max(1, END_SHARE / (extent.h * d.h));
+  const maxZ = Math.min(cap, 0.96 / (extent.w * d.w));
+  const poses = (zoom: number, ty: number): ProductKey[] =>
+    [0, 0.9, end - start].map((t, i) => ({
+      ...key(src, frame, t, { z: zoom * [0.94, 1, layout.ratio === "1:1" ? 1.008 : 1.035][i], sx: subject.x, sy: subject.y, tx: 0.5, ty }),
+      ease: i === 1 ? "out" : "linear",
+    }));
+  const labels = [name, old, price, cta].filter((t): t is ProductText => !!t);
+  const sizes = labels.map(t => t.size);
+  const ground = [pal.ink, pal.deep, pal.tone, pal.accent].find(g => contrast(g, pal.cream) >= 1.25) ?? groundFor("dark", pal);
+  let fallback: { keys: ProductKey[]; texts: { name: ProductText | null; price: ProductText | null; old: ProductText | null; cta: ProductText | null }; card: string } | null = null;
+  for (const factor of [1, 0.88, 0.76, 0.64, 0.5]) {
+    const boxes = new Map(labels.map((t, i) => {
+      t.size = Math.max(SIZE_FLOOR, r4(sizes[i] * factor));
+      return [t, boxOf(t, layout, c.logo)];
+    }));
+    const box = (t: ProductText) => boxes.get(t)!;
+    const row = (...items: (ProductText | null)[]) => items.filter((t): t is ProductText => !!t);
+    const priceRow = row(factor >= 0.88 ? old : null, price);
+    const layouts = [
+      [row(name), priceRow, row(cta)],
+      [row(name), row(price, cta)],
+      [row(name, price), row(cta)],
+    ];
+    for (const rows of layouts) {
+      if (rows.some(r => r.reduce((w, t) => w + box(t).w, 0) + (r.length - 1) * 0.035 > 0.94)) continue;
+      const heights = rows.map(r => Math.max(0, ...r.map(t => box(t).h)));
+      const place = (i: number, y: number) => {
+        const r = rows[i];
+        const width = r.reduce((w, t) => w + box(t).w, 0) + (r.length - 1) * 0.035;
+        let left = (1 - width) / 2;
+        for (const t of r) {
+          t.y = r4(y);
+          t.x = r4(left + box(t).w / 2);
+          left += box(t).w + 0.035;
+        }
+      };
+      for (const split of form === "under" ? [1, 2, 0] : [2, 1, 0]) {
+        if (split > rows.length) continue;
+        let lo = top, hi = bottom;
+        for (let i = 0; i < split; i++) {
+          if (!heights[i]) continue;
+          place(i, lo + heights[i] / 2);
+          lo += heights[i] + gap;
+        }
+        for (let i = rows.length - 1; i >= split; i--) {
+          if (!heights[i]) continue;
+          place(i, hi - heights[i] / 2);
+          hi -= heights[i] + gap;
+        }
+        const mid = (lo + hi) / 2;
+        const texts = { name, price, cta, old: old && rows.some(r => r.includes(old)) ? old : null };
+        const limit = Math.min(maxZ, (hi - lo) / (extent.h * d.h)) / 1.035;
+        for (let z = Math.max(minZ, limit); z >= minZ - 1e-6 && z <= cap; z = Math.max(minZ, z - 0.035)) {
+          const keys = poses(z, mid);
+          if (keys.every(k => {
+            const b = leadBox(src, frame, k, subject, extent);
+            return b.top >= lo && b.bottom <= hi && b.left >= 0 && b.right <= 1;
+          })) return { keys, texts, card: null };
+          if (z === minZ) break;
+        }
+        // A photograph with no spare background cannot pan to make room.
+        // Keep it intact on a tonal ground instead of covering its label.
+        if (!fallback && hi - lo > 0.45) {
+          const ar = src.size ? src.size.width / src.size.height : 1;
+          const h = Math.min(hi - lo, 0.9 * frame.width / (ar * frame.height));
+          const keys = [0, end - start].map((t, i): ProductKey => ({
+            t: r4(t), x: 0.5, y: r4(mid), scale: r4(h * (i ? 1 : 0.95)), rotation: 0, opacity: 1, yaw: 0, ease: "linear",
+          }));
+          fallback = { keys, texts: { name: name && { ...name }, price: price && { ...price }, old: texts.old && { ...texts.old }, cta: cta && { ...cta } }, card: ground };
         }
       }
-      if (!best || best.cost >= 1e3) continue;
-      for (const [t, y] of best.ys) {
-        t.y = y;
-        t.size = r4((size.get(t) as number) * k);
-      }
-      if (dropOld && price) price.x = 0.5;
-      return { keys: keysAt(best.z, best.ty), texts: { name, price, cta, old: dropOld ? null : old }, card: null as string | null };
-    }
-    return null;
-  };
-
-  const keysAt = (zz: number, ty = mid): ProductKey[] => {
-    const at = (t: number, k: number, ease: ProductKey["ease"]): ProductKey => ({ ...key(src, frame, 0, { z: zz * k, sx: subject.x, sy: subject.y, tx: 0.5, ty }), t: r4(t), ease });
-    return [at(0, 0.92, "linear"), at(0.9, 1, "out"), at(r4(end - start), 1.05, "linear")];
-  };
-  // The call (and the price, in the card that stands it under the product) never lies on the product. A product that fills the picture
-  // cannot be zoomed out of the way: the texts drop under it while that stays in the safe band (0.88 H); else the photo is drawn as a
-  // framed card in the room between the texts.
-  const low = [form === "under" ? price : null, cta].filter((t): t is ProductText => !!t);
-  for (const zz of z > 1 ? [z, 1] : [1]) {
-    const keys = keysAt(zz);
-    const pb = leadBox(src, frame, keys[2], subject, extent);
-    // (a product that stays smaller than END_SHARE of the frame goes to the band layout instead)
-    const k1 = leadBox(src, frame, keys[1], subject, extent);
-    if (k1.bottom - k1.top < END_SHARE) continue;
-    const over = (t: ProductText) => {
-      const tb = boxOf(t, layout, c.logo), x = t.x ?? 0.5;
-      return x - tb.w / 2 < pb.right && x + tb.w / 2 > pb.left && t.y - tb.h / 2 < pb.bottom && t.y + tb.h / 2 > pb.top;
-    };
-    if (!low.some(over)) return { keys, texts: { name, price, cta, old }, card: null as string | null };
-    // The texts drop under the product, or rise to stand under the price above it.
-    const stackAt = (from: number) => {
-      let y = from;
-      const to = low.map((t) => {
-        const h = boxOf(t, layout, c.logo).h;
-        const at = r4(y + h / 2);
-        y += h + GAP.text * layout.tall;
-        return at;
-      });
-      return { to, end: y - GAP.text * layout.tall };
-    };
-    const under = stackAt(pb.bottom + gap);
-    const above = stackAt(topEnd + gap);
-    const pick = under.end <= Math.min(Y(0.9), SAFE.bottom) ? under : above.end <= pb.top - gap ? above : null;
-    if (pick) {
-      low.forEach((t, i) => (t.y = pick.to[i]));
-      return { keys, texts: { name, price, cta, old }, card: null as string | null };
     }
   }
-  // Band layout (Round D): the photo stays full-bleed, zoomed until the product fills END_SHARE of the frame height; the texts move into the
-  // free band above or under it. The call always stands clear of the product, the other texts overlap it as little as the picture allows.
-  const band = bandLayout();
-  if (band) return band;
-  const ground = [pal.ink, pal.deep, pal.tone, pal.accent].find((g) => contrast(g, pal.cream) >= 1.25) ?? groundFor("dark", pal);
-  const ar = src.size && src.size.height > 0 ? src.size.width / src.size.height : 1;
-  const s0 = Math.min((0.96 * (room0.bottom - room0.top)) / 1.04, (0.84 * frame.width) / (ar * frame.height));
-  const card = (t: number, k: number, ease: ProductKey["ease"]): ProductKey => ({ t: r4(t), x: 0.5, y: r4(mid), scale: r4(s0 * k), rotation: 0, opacity: 1, yaw: 0, ease });
-  return { keys: [card(0, 0.94, "linear"), card(0.9, 1, "out"), card(r4(end - start), 1.04, "linear")], texts: { name, price, cta, old }, card: ground };
+  if (fallback) return fallback;
+  // Pathological multi-line input has already been shown on the hook and price beat.
+  return { keys: poses(1, 0.5), texts: { name: null, price: null, cta: null, old: null }, card: null };
 }

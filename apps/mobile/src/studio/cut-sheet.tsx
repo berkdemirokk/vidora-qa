@@ -1,9 +1,9 @@
 /**
  * Three sheets of Home: the preview a gallery card opens (an Editoryal cut:
  * "Bu kurguyu kullan" starts the photo pick; a recipe look: "Bu şablonu
- * kullan"), and "Senin için 3 kurgu", the chooser shown after the photos are
+ * kullan"), and "Kurgunu seç", the chooser shown after the photos are
  * picked from "Fotoğraf seç". The cut preview plays the cut's own short loop
- * (no AI); the chooser draws its three cuts from the seller's own photos.
+ * (no AI); the chooser draws each page of three cuts from the seller's own photos.
  *
  * Layout (QA run 46: content in the top half, white below, the button
  * mid-screen): the picture takes the free height, the actions are pinned to
@@ -21,7 +21,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CHOOSER_CUTS, cutLabels, moodWords } from "../cut-ux";
+import { chooserCuts, cutLabels, moodWords } from "../cut-ux";
 import type { GalleryCard } from "../gallery";
 import {
   materialKey,
@@ -30,7 +30,6 @@ import {
 } from "../gallery-posters";
 import {
   SIGNATURE,
-  cutById,
   cutDuration,
   cutMinPhotos,
   type EditorialCut,
@@ -354,8 +353,8 @@ function VariantSheetBody({
 const STRIP_MAX = 260;
 
 /**
- * "Senin için 3 kurgu": after the photos are picked. The seller's photos large
- * on top (what the video is made from), the three cuts drawn from those photos
+ * "Kurgunu seç": after the photos are picked. The seller's photos large
+ * on top (what the video is made from), compatible cuts drawn from those photos
  * at the bottom, in the thumb's reach.
  */
 export function CutChooser({
@@ -381,6 +380,10 @@ export function CutChooser({
   const gap = Space.s;
   const tile = Math.floor((width - 2 * Space.gutter - 2 * gap) / 3);
   const count = photos.length;
+  const cuts = chooserCuts(photos);
+  const [page, setPage] = useState(0);
+  const pages = Math.ceil(cuts.length / 3);
+  const current = Math.min(page, Math.max(0, pages - 1));
   const stripHeight = Math.max(0, Math.min(room, STRIP_MAX));
   // The tiles show these photos in each cut, never a sample product (QA run 46).
   const own: CutMaterial | null =
@@ -406,6 +409,7 @@ export function CutChooser({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
+      onDismiss={() => setPage(0)}
       onRequestClose={onClose}
     >
       <View
@@ -413,7 +417,7 @@ export function CutChooser({
         style={[styles.root, { paddingBottom: Math.max(insets.bottom, Space.l) }]}
       >
         <Head
-          title={t("Senin için 3 kurgu", "3 cuts for you")}
+          title={t("Kurgunu seç", "Choose your edit")}
           closeId="chooser-close"
           onClose={onClose}
         />
@@ -448,9 +452,26 @@ export function CutChooser({
             </ScrollView>
           )}
         </View>
+        {pages > 1 && (
+          <View style={styles.head}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("Önceki kurgular", "Previous edits")}
+              testID="chooser-prev" disabled={!current} accessibilityState={{ disabled: !current }}
+              onPress={() => setPage(current - 1)} style={[styles.pager, !current && styles.dim]}>
+              <Icon name="chevron.left" size={16} />
+            </Pressable>
+            <Text style={styles.detail} accessibilityLiveRegion="polite">
+              {current * 3 + 1}–{Math.min(current * 3 + 3, cuts.length)} / {cuts.length}
+            </Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("Sonraki kurgular", "Next edits")}
+              testID="chooser-next" disabled={current + 1 >= pages} accessibilityState={{ disabled: current + 1 >= pages }}
+              onPress={() => setPage(current + 1)} style={[styles.pager, current + 1 >= pages && styles.dim]}>
+              <Icon name="chevron.right" size={16} />
+            </Pressable>
+          </View>
+        )}
         <View style={[styles.tiles, { gap }]}>
-          {CHOOSER_CUTS.map((id) => {
-            const cut = cutById(id);
+          {cuts.slice(current * 3, current * 3 + 3).map((cut) => {
+            const id = cut.id;
             const name = t(cut.tr, cut.en),
               mood = moodWords(cut.id, cut.bpm),
               seconds = cutDuration(cut);
@@ -546,6 +567,8 @@ const styles = StyleSheet.create({
   },
   strip: { gap: Space.s, paddingHorizontal: Space.gutter },
   stripPhoto: { borderRadius: Radius.m, backgroundColor: Theme.surface },
+  pager: { height: 44, width: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: Theme.surface },
+  dim: { opacity: 0.35 },
   tiles: { flexDirection: "row", paddingHorizontal: Space.gutter },
   tilePicture: { borderRadius: Radius.m, overflow: "hidden", backgroundColor: Theme.surface },
   tileName: {

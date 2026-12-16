@@ -1,4 +1,4 @@
-# "Senin için 3 kurgu": Home's "Fotoğraf seç" opens the system picker; pick 3 photos
+# "Kurgunu seç": Home's "Fotoğraf seç" opens the system picker; pick 3 photos
 # (run-all.sh added them to Photos first), then the chooser sheet shows three cuts.
 # The photos must be plain-background product shots (run-all.sh add_picker_photos): the simulator
 # has no subject lifting and cuts out by colour only, so a lifestyle photo ends in "Fotoğrafta ürün
@@ -43,7 +43,7 @@ appId: com.berkdemirok.vidora
     timeout: 120000
 - waitForAnimationToEnd:
     timeout: 4000
-- assertVisible: "Senin için 3 kurgu|3 cuts for you"
+- assertVisible: "Kurgunu seç|Choose your edit"
 - assertVisible:
     id: "chooser-signature"
 - assertVisible:
@@ -51,6 +51,17 @@ appId: com.berkdemirok.vidora
 - assertVisible:
     id: "chooser-sakin-luks"
 - takeScreenshot: ${OUT}-3-chooser
+- tapOn:
+    id: chooser-next
+- assertNotVisible:
+    id: chooser-signature
+- assertVisible:
+    id: chooser-detay
+- takeScreenshot: ${OUT}-more
+- tapOn:
+    id: chooser-prev
+- assertVisible:
+    id: chooser-signature
 - tapOn:
     id: "chooser-ritim"
     retryTapIfNoChange: false

@@ -170,3 +170,23 @@ test("round D end card: nothing clipped, the product stays large, no framed thum
   assert.ok(n >= 2 * 18 * 3 * 2 - 40 && min >= END_SHARE - 0.02, `${n} films, min share ${min}`);
   console.log(`round D: framed end cards ${framed}, min product share ${min.toFixed(3)} over ${n} ring/candle photo ends`);
 });
+
+test("all offer labels clear the product throughout the closing move", () => {
+  const failures = [];
+  lead(({ spec, inp, tag, ratio }) => {
+    const last = spec.scenes.at(-1);
+    if (last.mode !== "photo") return;
+    const px = inp.sizes.photos[0], c = inp.sizes.cutout;
+    const subject = c.x !== undefined ? { x: c.x, y: c.y } : { x: 0.5, y: 0.55 };
+    const extent = { w: Math.min(1, c.width / px.width), h: Math.min(1, c.height / px.height) };
+    const labels = spec.texts.filter(t => t.start >= last.start - 1e-6);
+    assert.ok(labels.some(t => t.text === inp.price), tag);
+    const boxes = labels.map(t => {
+      const { w, h } = boxOf(t, ratioLayout(ratio));
+      const x = t.x ?? 0.5;
+      return { left: x - w / 2, right: x + w / 2, top: t.y - h / 2, bottom: t.y + h / 2 };
+    });
+    if (last.keys.some(k => boxes.some(b => hit(b, leadBox({ uri: last.image, size: px }, frameSize(ratio, "720p"), k, subject, extent))))) failures.push(tag);
+  });
+  assert.equal(failures.length, 0, failures.length + ": " + failures.slice(0, 6).join(", "));
+});

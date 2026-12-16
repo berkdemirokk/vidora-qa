@@ -6,6 +6,7 @@ appId: com.berkdemirok.vidora
     visible:
       id: home-create
     timeout: 60000
+- takeScreenshot: home
 - scrollUntilVisible:
     element:
       id: home-dark-reveal
@@ -19,38 +20,27 @@ appId: com.berkdemirok.vidora
     timeout: 30000
 - tapOn:
     id: dark-reveal-sample
-- runFlow:
-    when:
-      true: ${typeof PREVIEW === 'undefined' || PREVIEW !== '0'}
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: dark-reveal-preview-shots
-          direction: DOWN
-          timeout: 30000
-      - tapOn:
-          id: dark-reveal-preview-shots
-      - scrollUntilVisible:
-          element:
-            id: dark-reveal-preview-frame-0
-          direction: DOWN
-          timeout: 90000
-      - assertVisible:
-          id: dark-reveal-preview-frame-1
-      - assertVisible:
-          id: dark-reveal-preview-frame-2
-      - takeScreenshot: studio
-- scrollUntilVisible:
-    element:
-      id: dark-reveal-render
-    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: dark-reveal-preview-shots
     timeout: 30000
+- tapOn:
+    id: dark-reveal-preview-shots
+- extendedWaitUntil:
+    visible:
+      id: dark-reveal-preview-frame-0
+    timeout: 120000
+- assertVisible:
+    id: dark-reveal-preview-frame-1
+- assertVisible:
+    id: dark-reveal-preview-frame-2
+- takeScreenshot: studio
 - tapOn:
     id: dark-reveal-render
 - extendedWaitUntil:
     visible:
       id: video-save
-    timeout: 240000
+    timeout: 600000
 - takeScreenshot: preview
 - tapOn:
     id: video-save

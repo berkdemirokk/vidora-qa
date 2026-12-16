@@ -1,11 +1,22 @@
 /**
- * Pure rules for the cut preview sheet, the "Senin için 3 kurgu" chooser and
+ * Pure rules for the cut preview sheet, the photo chooser and
  * the moving cut tiles (WP7, WP9). Tested in src/cut-ux.test.mjs.
  */
 import { moodForCut, type MoodId } from "./music/moods.ts";
 
-/** The three cuts the chooser offers after the photos are picked. */
+import { availableCuts, cutShortfall, type EditorialCut } from "./recipes/editorial.ts";
+
+/** Keep the recommended first page stable for returning sellers. */
 export const CHOOSER_CUTS = ["signature", "ritim", "sakin-luks"] as const;
+
+export function chooserCuts(photos: readonly string[], cuts: readonly EditorialCut[] = availableCuts()) {
+  const usable = cuts.filter(cut => !cutShortfall(cut, { photos, ai: [] }));
+  const rank = (cut: EditorialCut) => {
+    const i = CHOOSER_CUTS.findIndex(id => id === cut.id);
+    return i < 0 ? CHOOSER_CUTS.length : i;
+  };
+  return usable.sort((a, b) => rank(a) - rank(b));
+}
 
 /** Every-day word for a cut's music mood, Turkish and English. */
 export const MOOD_WORDS: Readonly<Record<MoodId, { tr: string; en: string }>> = {

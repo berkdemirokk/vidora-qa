@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CHOOSER_CUTS,
+  chooserCuts,
   LOOP_FPS,
   LOOP_SECONDS,
   centredCards,
@@ -17,6 +18,18 @@ import { EDITORIAL_CUTS, cutById, cutDuration } from "./recipes/editorial.ts";
 test("the chooser offers three real cuts", () => {
   assert.equal(CHOOSER_CUTS.length, 3);
   for (const id of CHOOSER_CUTS) assert.equal(cutById(id).id, id);
+});
+
+test("chooser keeps the first three and exposes only compatible, offline cuts", () => {
+  for (const photos of [["a"], ["a", "a"], ["a", "b"], ["a", "b", "c"]]) {
+    const choices = chooserCuts(photos, EDITORIAL_CUTS);
+    assert.deepEqual(choices.slice(0, 3).map(c => c.id), CHOOSER_CUTS);
+    assert.ok(choices.length > 3);
+    assert.equal(new Set(choices).size, choices.length);
+    assert.equal(choices.some(c => c.shots.some(s => s.layout === "grid")), new Set(photos).size >= 3);
+    assert.equal(choices.some(c => c.shots.some(s => s.layout === "split")), new Set(photos).size >= 2);
+    assert.ok(choices.every(c => !c.inset));
+  }
 });
 
 test("loopTimes: 3 s at 8 fps inside the cut, around the poster moment", () => {
