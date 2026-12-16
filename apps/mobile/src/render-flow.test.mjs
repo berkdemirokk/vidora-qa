@@ -114,6 +114,22 @@ test("QA switches are inert unless the bundle sets them", () => {
   assert.match(create, /const noteRender = \(line: string\) => \{\s*\n\s*if \(!QA_DIAG\) return;/);
 });
 
+test("saved videos keep a poster until the first decoded frame and allow retry", () => {
+  const video = read("../app/video.tsx");
+  assert.match(video, /poster=\{thumbnailUri\(clip\)\}/);
+  assert.match(video, /onFirstFrameRender=\{\(\) => setReady\(true\)\}/);
+  assert.match(video, /ready && !failed \? "video-ready"/);
+  assert.match(video, /status === "error"/);
+  assert.match(video, /onPress=\{onRetry\}/);
+  assert.match(video, /autoPlay=\{focused && !reduceMotion\}/);
+});
+
+test("result navigation stays inside a portrait video and the status bar is readable on ink", () => {
+  const result = read("./studio/result-view.tsx");
+  assert.match(result, /styles\.topRow,\s*\{[^}]*left: videoLeft \+ Space\.m,\s*right: videoLeft \+ Space\.m/);
+  assert.match(create, /isFocused && SINGLE_FLOW && result && <StatusBar style="light"/);
+});
+
 test("the testIDs the UI flows use are still there", () => {
   const result = read("./studio/result-view.tsx");
   for (const [text, id] of [

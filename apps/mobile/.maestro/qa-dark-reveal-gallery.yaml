@@ -58,4 +58,8 @@ appId: com.berkdemirok.vidora
     visible:
       id: video-save
     timeout: 600000
+- extendedWaitUntil:
+    visible:
+      id: video-ready
+    timeout: 45000
 - takeScreenshot: gallery-export

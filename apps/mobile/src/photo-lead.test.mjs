@@ -5,7 +5,7 @@ import test from "node:test";
 import { setSprint4Native } from "./native-gate.ts";
 import { ratioLayout } from "./recipes/build.ts";
 import { EDITORIAL_CUTS, buildEditorialSpec, editorialRoute } from "./recipes/editorial.ts";
-import { boxOf, cutLook } from "./recipes/look.ts";
+import { boxOf, contrast, cutLook } from "./recipes/look.ts";
 import { END_SHARE, SAFE, leadBox } from "./recipes/photo-first.ts";
 import { productBox, stageGeo } from "./recipes/stage.ts";
 import { frameSize, specProblems } from "./product-templates.ts";
@@ -46,6 +46,30 @@ function films(fn) {
     }
   }
 }
+test("a framed closing shot keeps one button and readable type on its solid ground", () => {
+  const inp = {
+    name: "Leather handbag collection 2027", price: "12.349,90 TL", oldPrice: "15.990,90 TL",
+    cta: "Send a message to order", ai: [], photos: ["a.jpg"], cutouts: ["a.png"], independent: 1,
+    quality: "720p", palette: "blush", ratio: "9:16", logo: true,
+    sizes: { photos: [{ width: 4032, height: 3024 }], cutout: { width: 942, height: 829, fill: 0.96, x: 0.32, y: 0.67 } },
+  };
+  setSprint4Native(true);
+  try {
+    const spec = buildEditorialSpec(inp, EDITORIAL_CUTS.find(c => c.id === "signature"));
+    const shot = spec.scenes.at(-1);
+    assert.equal(shot.mode, "cutout");
+    const labels = spec.texts.filter(t => t.start >= shot.start);
+    assert.deepEqual(labels.filter(t => t.fill).map(t => t.text), [inp.cta]);
+    assert.ok(labels.some(t => t.text === inp.price) && labels.some(t => t.text === inp.name));
+    for (const t of labels) {
+      assert.ok(contrast(t.color, t.fill || shot.background.top) >= 4.5);
+      if (t.fill) assert.ok(contrast(t.fill, shot.background.top) >= 3);
+    }
+  } finally {
+    setSprint4Native(false);
+  }
+});
+
 test("a second real photo and its framing survive a two-photo lead edit", () => {
   const inp = {
     ...input(SAMPLE_PRODUCTS[0], "9:16"), independent: 2,
@@ -189,7 +213,8 @@ test("round D: the hook text stays 1.8 s, the price stays readable 1.2 s after i
     assert.ok(hero, tag + ": price beat");
     assert.ok(hero.end - hero.start >= 1.2 - 1e-6, `${tag}: price ${(hero.end - hero.start).toFixed(2)} s`);
     for (const sc of spec.scenes.slice(0, -1)) assert.equal(sc.shade, undefined, tag + ": a tinted beat");
-    if (spec.shapes) for (const sh of spec.shapes) assert.ok(sh.opacity < 1 && sh.height < 0.4, tag + ": the plate is a band, not the photo");
+    assert.ok(hero.fill && contrast(hero.color, hero.fill) >= 4.5, tag + ": readable price");
+    assert.ok(!spec.shapes?.some(s => s.start < hero.end && s.end > hero.start), tag + ": no second panel under the price");
     n++;
   });
   assert.ok(n > 100, "" + n);

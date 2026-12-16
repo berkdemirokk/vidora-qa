@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { Asset } from "expo-asset";
 import { File } from "expo-file-system";
 import { Redirect, useRouter } from "expo-router";
@@ -354,6 +355,7 @@ export default function CinematicScreen() {
       )}
       {preview && zoom !== null && (
         <Modal animationType="fade" onRequestClose={() => setZoom(null)}>
+          <StatusBar style="light" />
           <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Space.s, backgroundColor: Theme.text }}>
             <Pressable
               style={{ flex: 1 }}

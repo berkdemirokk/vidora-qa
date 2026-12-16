@@ -1,7 +1,9 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { LANG_LOCALE, type Lang } from "../src/i18n/lang";
 import {
+  ActivityIndicator,
   Alert,
+  Image,
   Linking,
   ScrollView,
   StyleSheet,
@@ -9,11 +11,13 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { useEvent } from "expo";
 import { File } from "expo-file-system";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Stack,
   useFocusEffect,
+  useIsFocused,
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
@@ -25,6 +29,7 @@ import {
   remove,
   saveToPhotos,
   share,
+  thumbnailUri,
   uri as clipUri,
   type Clip,
 } from "../src/media";
@@ -100,8 +105,10 @@ export default function VideoDetail() {
     t = useT(),
     { lang } = useContext(Language),
     insets = useSafeAreaInsets(),
+    focused = useIsFocused(),
     reduceMotion = useReduceMotion();
   const [clip, setClip] = useState<Clip | null>(null),
+    [attempt, setAttempt] = useState(0),
     [missing, setMissing] = useState(false),
     [editable, setEditable] = useState(false),
     [busy, setBusy] = useState(false),
@@ -266,9 +273,11 @@ export default function VideoDetail() {
           ]}
         >
           <Player
-            key={clip.id}
+            key={`${clip.id}-${attempt}`}
             uri={clipUri(clip)}
-            autoPlay={!reduceMotion}
+            poster={thumbnailUri(clip)}
+            onRetry={() => setAttempt((n) => n + 1)}
+            autoPlay={focused && !reduceMotion}
             aspect={aspect}
             onTrack={setTrack}
           />
@@ -415,11 +424,15 @@ export default function VideoDetail() {
 
 function Player({
   uri,
+  poster,
+  onRetry,
   autoPlay,
   aspect,
   onTrack,
 }: {
   uri: string;
+  poster: string | null;
+  onRetry: () => void;
   autoPlay: boolean;
   /** Width / height of the video. */
   aspect: number;
@@ -435,6 +448,10 @@ function Player({
   const player = useVideoPlayer(uri, (created) => {
     created.loop = true;
   });
+  const t = useT();
+  const [ready, setReady] = useState(false);
+  const { status } = useEvent(player, "statusChange", { status: player.status });
+  const failed = status === "error";
   // Follows Reduce Motion while the screen is open.
   useEffect(() => {
     if (autoPlay) player.play();
@@ -456,14 +473,34 @@ function Player({
     return () => subscription.remove();
   }, [player, onTrack]);
   return (
-    <View style={[styles.video, { width, height: width / aspect }]}>
+    <View
+      testID={ready && !failed ? "video-ready" : undefined}
+      style={[styles.video, { width, height: width / aspect }]}
+    >
       <VideoView
         style={StyleSheet.absoluteFill}
         player={player}
         nativeControls
         contentFit="contain"
         allowsPictureInPicture={false}
+        onFirstFrameRender={() => setReady(true)}
       />
+      {failed ? (
+        <View style={styles.playerMessage}>
+          <Text accessibilityRole="alert" style={styles.body}>
+            {t("Önizleme hazırlanamadı.", "The preview could not be made.")}
+          </Text>
+          <Button label={t("Tekrar dene", "Try again")} onPress={onRetry} />
+        </View>
+      ) : !ready ? (
+        <View pointerEvents="none" style={styles.playerMessage}>
+          {poster && <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
+          <ActivityIndicator
+            color={Theme.accent}
+            accessibilityLabel={t("Önizleme hazırlanıyor", "Preparing the preview")}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -480,6 +517,13 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     overflow: "hidden",
     backgroundColor: Theme.surface,
+  },
+  playerMessage: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: Theme.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Space.m,
   },
   meta: { gap: Space.xs, paddingTop: Space.s },
   title: {

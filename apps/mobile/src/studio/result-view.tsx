@@ -312,7 +312,10 @@ export function ResultView({
         {/* Navigation sits over the stage (back to the editor, leave); tools stay in the bar. */}
         <View
           pointerEvents="box-none"
-          style={[styles.topRow, { top: videoTop + Space.xl }]}
+          style={[
+            styles.topRow,
+            { top: videoTop + Space.xl, left: videoLeft + Space.m, right: videoLeft + Space.m },
+          ]}
         >
           {onEdit ? (
             <Pressable
@@ -653,13 +656,13 @@ const styles = StyleSheet.create({
   fill: { height: 3, borderRadius: 2, backgroundColor: Theme.bg },
   topRow: {
     position: "absolute",
-    left: Space.l,
-    right: Space.l,
+    gap: Space.s,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   overPill: {
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: Space.xs,
@@ -669,6 +672,7 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.scrim,
   },
   overText: {
+    flexShrink: 1,
     fontFamily: Face.bold,
     fontWeight: "700",
     fontSize: 15,

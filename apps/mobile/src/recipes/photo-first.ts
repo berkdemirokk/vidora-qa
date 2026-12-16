@@ -2,12 +2,11 @@
  * Photo-first film (docs/look-v2/PHOTO-FIRST.md): the route of a one-photo film whose cut-out cannot
  * stand on a ground (stage.ts cutoutTrusted: the backdrop came with the mask, or the mask is a small
  * ragged cut). The photo itself leads, big: full-bleed crops of the original at no more than 1.5 frame
- * pixels per source pixel, the name as a plate in the free top band, the price on a full colour ground
- * between two photo scenes, an end card over the photo. Only spec fields the 1.2.0 binary has: photo
- * scenes, one cut-out scene whose product is invisible (opacity 0) for the colour ground, plates and pills.
+ * pixels per source pixel. Text carries its own contrast on photographs. A framed
+ * closer has a known solid ground, so only the call to action needs a button.
  * Pure.
  */
-import type { LightLeak, ProductKey, ProductShape, ProductScene, ProductText } from "../product-templates.ts";
+import type { LightLeak, ProductKey, ProductScene, ProductText } from "../product-templates.ts";
 import {
   GAP,
   LABEL_FACE,
@@ -29,6 +28,7 @@ import {
   numberFace,
   onGrid,
   photoZoom,
+  pillOn,
   priceTexts,
   styledText,
   type LookContext,
@@ -214,7 +214,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
       };
       sc = photo(src0, r, pull ? close : wide, pull ? wide : close);
     } else if (r.code === "P") {
-      // The price over the photo: pushed in, not tinted (the pills carry it; the next build adds a dim plate under them, see `plate` below).
+      // Keep the product in colour. Each price label already has a contrasting fill.
       sc = photo(src0, r, { z: up(quiet ? 1.15 : 1.2), sx: s.x, sy: s.y, tx: 0.5, ty: 0.6, r: 2 }, { z: up(quiet ? 1.29 : 1.34), sx: s.x, sy: s.y, tx: 0.5, ty: 0.58, r: 0 });
     } else if (r.code === "D" && beat === 0 && at.alternate) {
       sc = reach(at.alternate, frame) < 1
@@ -265,7 +265,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
   scenes.push(
     endCard.card
       ? { start: e0, image: src0.uri, mode: "cutout", keys: endCard.keys, transition: joinOf(END_JOIN[fam] ?? "flash"), background: flatGround(endCard.card) }
-      : { start: e0, image: src0.uri, mode: "photo", keys: endCard.keys, transition: joinOf(END_JOIN[fam] ?? "flash"), shade: 0.3 },
+      : { start: e0, image: src0.uri, mode: "photo", keys: endCard.keys, transition: joinOf(END_JOIN[fam] ?? "flash"), shade: 0.12 },
   );
 
   // Texts.
@@ -275,14 +275,6 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
   const P = row("P");
   const landing = P ? r4(Math.min(onGrid(P.start + 0.45, at.bpm), P.end - PRICE_HOLD)) : e0;
   const price = P ? priceTexts(c, { start: P.start, end: P.end, landing, ground: null }) : null;
-  // A dim plate under the price pills (not over the whole photo, so the product keeps its colour); shapes exist from the next build only.
-  const plate: ProductShape[] = [];
-  if (price && P && c.l2?.shapes) {
-    const parts = [price.hero, price.old, price.saving].filter((t): t is ProductText => !!t);
-    const tops = parts.map((t) => t.y - boxOf(t, c.layout, c.logo).h / 2), bottoms = parts.map((t) => t.y + boxOf(t, c.layout, c.logo).h / 2);
-    const top = Math.max(0, Math.min(...tops) - 0.015), bottom = Math.min(1, Math.max(...bottoms) + 0.015);
-    plate.push({ kind: "rect", x: 0.5, y: r4((top + bottom) / 2), width: 0.84, height: r4(bottom - top), color: pal.ink, opacity: 0.5, corner: 0.2, start: P.start, end: P.end, animation: "cut" });
-  }
   const chips = hasPrice && P && P.end < e0 - 0.7 ? [chip(c, P.end, e0)] : [];
   const captions: ProductText[] = [];
   if (c.s4)
@@ -313,7 +305,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
         .filter((r, i, a): r is Row => !!r && a.indexOf(r) === i)
         .map((r) => ({ start: r.start, end: r4(Math.min(e0, r.start + 0.6)), strength: 0.2 }))
     : [];
-  return { scenes, texts: look2Texts(c, texts, false), sweeps: [], insets: [], ...(plate.length ? { shapes: plate } : {}), leaks, plain: scenes.map((sc) => sc.start) };
+  return { scenes, texts: look2Texts(c, texts, false), sweeps: [], insets: [], leaks, plain: scenes.map((sc) => sc.start) };
 }
 
 /**
@@ -370,7 +362,7 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
     }));
   const labels = [name, old, price, cta].filter((t): t is ProductText => !!t);
   const sizes = labels.map(t => t.size);
-  const ground = [pal.ink, pal.deep, pal.tone, pal.accent].find(g => contrast(g, pal.cream) >= 1.25) ?? groundFor("dark", pal);
+  const ground = contrast(pal.deep, pal.cream) >= 4.5 ? pal.deep : pal.ink;
   let fallback: { keys: ProductKey[]; texts: { name: ProductText | null; price: ProductText | null; old: ProductText | null; cta: ProductText | null }; card: string } | null = null;
   for (const factor of [1, 0.88, 0.76, 0.64, 0.5]) {
     const boxes = new Map(labels.map((t, i) => {
@@ -435,7 +427,18 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
       }
     }
   }
-  if (fallback) return fallback;
+  if (fallback) {
+    // The measured pills reserve enough room for plain type. Keep a single
+    // high-contrast button even when the palette and the ground share an ink.
+    const { name, old, price, cta } = fallback.texts;
+    for (const label of [name, old, price]) {
+      if (!label) continue;
+      label.color = pal.cream;
+      label.fill = "";
+    }
+    if (cta) Object.assign(cta, pillOn(ground, pal.accent, pal.onAccent, pal, 3));
+    return fallback;
+  }
   // Pathological multi-line input has already been shown on the hook and price beat.
   return { keys: poses(1, 0.5), texts: { name: null, price: null, cta: null, old: null }, card: null };
 }
