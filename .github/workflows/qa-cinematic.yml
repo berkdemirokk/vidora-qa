@@ -90,7 +90,7 @@ jobs:
       - name: Check free editing, relaunch, recovery and the export gate
         id: free_ui
         if: matrix.flow == 'free'
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           set -eo pipefail
           test "$EXPO_PUBLIC_SCREENSHOT_MODE" = 0

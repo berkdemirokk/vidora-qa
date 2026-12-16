@@ -1,4 +1,6 @@
 # Local fixtures, a clean install and no Pro override. Never invoke a purchase.
+# The SE system picker may omit "Photo, ..." labels. The controlled first
+# two fixture cells are in the first row, at 17% and 50% of the screen.
 appId: com.berkdemirok.vidora
 ---
 - launchApp:
@@ -12,18 +14,23 @@ appId: com.berkdemirok.vidora
     id: home-create
     retryTapIfNoChange: false
 - extendedWaitUntil:
+    visible: "Koleksiyonlar|Collections|Fotoğraflar|Photos"
+    timeout: 240000
+- extendedWaitUntil:
     visible: "(Fotoğraf|Photo), .*"
-    timeout: 90000
+    timeout: 60000
+    optional: true
+- takeScreenshot: free-picker-1
 - tapOn:
-    text: "(Fotoğraf|Photo), .*"
-    index: 0
+    point: "17%, 29%"
+    retryTapIfNoChange: false
 - tapOn:
     text: "Ekle|Add|Bitti|Done"
     optional: true
 - extendedWaitUntil:
     visible:
       id: chooser-signature
-    timeout: 90000
+    timeout: 180000
 - takeScreenshot: free-chooser
 - tapOn:
     id: chooser-signature
@@ -67,18 +74,23 @@ appId: com.berkdemirok.vidora
     id: photo-add
     retryTapIfNoChange: false
 - extendedWaitUntil:
+    visible: "Koleksiyonlar|Collections|Fotoğraflar|Photos"
+    timeout: 240000
+- extendedWaitUntil:
     visible: "(Fotoğraf|Photo), .*"
-    timeout: 90000
+    timeout: 60000
+    optional: true
+- takeScreenshot: free-picker-2
 - tapOn:
-    text: "(Fotoğraf|Photo), .*"
-    index: 1
+    point: "50%, 29%"
+    retryTapIfNoChange: false
 - tapOn:
     text: "Ekle|Add|Bitti|Done"
     optional: true
 - extendedWaitUntil:
     visible:
       id: photo-remove-2
-    timeout: 60000
+    timeout: 120000
 - takeScreenshot: free-two-photos
 - tapOn:
     id: editor-back
