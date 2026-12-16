@@ -909,9 +909,9 @@ export default function Studio() {
         return true;
       } catch (error) {
         diag("gallery photo pick failed", { error });
-      setPickError(true);
-      setSheetVariant(null);
-      setSheetCut(null);
+        setPickError(true);
+        setSheetVariant(null);
+        setSheetCut(null);
       } finally {
         picking.current = false;
       }
@@ -928,7 +928,7 @@ export default function Studio() {
   const addMissing = async () => {
     if (!missing || picking.current) return;
     picking.current = true;
-      setPickError(false);
+    setPickError(false);
     try {
       const { min, max, start, photos } = missing;
       const added = await pickProductPhotos(photosMissing(min, photos.length));
@@ -968,7 +968,7 @@ export default function Studio() {
   const pickEditorial = useCallback(async (cut: string, season?: string): Promise<boolean> => {
     if (picking.current) return false;
     picking.current = true;
-      setPickError(false);
+    setPickError(false);
     try {
       const photos = await pickProductPhotos(8);
       if (photos.length === 0) return false;
@@ -1044,7 +1044,7 @@ export default function Studio() {
   const pickCover = useCallback(async () => {
     if (picking.current) return;
     picking.current = true;
-      setPickError(false);
+    setPickError(false);
     try {
       let photo: string | undefined;
       if (QA_COVER) {

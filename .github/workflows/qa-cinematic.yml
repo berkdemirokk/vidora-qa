@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 100
     env:
       CI: "1"
-      EXPO_PUBLIC_TESTER_PRO: "1"
+      EXPO_PUBLIC_SCREENSHOT_MODE: "1"
       MAESTRO_CLI_NO_ANALYTICS: "1"
       MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
     steps:
