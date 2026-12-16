@@ -102,6 +102,7 @@ import {
   guardAiScene,
   photoRange,
   photosLeft,
+  usedPhotoCount,
   recipeSources,
   resolveMusicPattern,
   shownProductScene,
@@ -552,7 +553,7 @@ export default function CreateProductVideo() {
     // Photos 2..8: the picked file and its cut-out, made one at a time after
     // the editor opens (`tried` once it was attempted; null = photo mode).
     [extras, setExtras] = useState<
-      { source: string; cutout: Cutout | null; tried: boolean; sample?: string }[]
+      { source: string; cutout: Cutout | null; tried: boolean; sample?: string; size?: Px | null }[]
     >([]),
     // The beat ("Ritim 1-4" / "Kapalı"); null follows the default.
     [musicChoice, setMusicChoice] = useState<MusicChoice>(null),
@@ -1001,7 +1002,7 @@ export default function CreateProductVideo() {
 
   // Photo hints: quiet, never blocking. "blurry" stays hidden until its
   // threshold is calibrated; the measured values are logged for that.
-  const photoHint = useMemo(() => {
+  const sourceHint = useMemo(() => {
     if (editorial && cutout && wholePhotoUri === cutout.uri)
       return t(
         "Fotoğrafı arka planıyla kullanıyoruz. Değiştirmek için dokun.",
@@ -1250,12 +1251,12 @@ export default function CreateProductVideo() {
             ? { width: sourceSize.width, height: sourceSize.height }
             : i === 1 && cropProduct?.card && derived.includes(p.source)
               ? cropProduct.card
-              : null,
+              : extras[i - 1]?.size ?? null,
         ),
         cutout: photos[0]?.cutout ? maskMeasurements(photos[0].cutout) : null,
       },
     }),
-    [photos, derived, sourceSize, category, cropProduct],
+    [photos, extras, derived, sourceSize, category, cropProduct],
   );
   // One or two sources: the cut plays as its one-photo film (editorialRoute), not as the signature cut.
   const onePhotoFilm = editorialSources.independent + aiShots.filter(Boolean).length < 3;
@@ -1675,6 +1676,18 @@ export default function CreateProductVideo() {
     };
   }, [flushSave]);
 
+  // Measure each extra once, including restored files. Avoid decoding a whole selection in parallel.
+  useEffect(() => {
+    if (!editorial || !cutout || busy || progress !== null) return;
+    const next = extras.find((p) => !p.sample && p.size === undefined);
+    if (!next) return;
+    let live = true;
+    void photoPixelSize(next.source).then((size) => {
+      if (live) setExtras((list) => list.map((p) => p === next ? { ...p, size } : p));
+    });
+    return () => { live = false; };
+  }, [editorial, cutout, extras, busy, progress]);
+
   // Added photos: their cut-outs are made one at a time once the editor is
   // open and idle, and only while the template uses them (a recipe). A
   // failure, a 60 s wait or a "whole photo" result (nothing separated, the
@@ -1801,6 +1814,27 @@ export default function CreateProductVideo() {
   useEffect(() => {
     if (leave) leave();
   }, [leave]);
+  function leaveWithDraft(repeat: () => void) {
+    if (flushSave()) {
+      setLeave(() => repeat);
+      return;
+    }
+    Alert.alert(
+      t("Taslak kaydedilemedi", "The draft could not be saved"),
+      t(
+        "Çıkarsan son değişikliklerin kaybolur.",
+        "If you leave, your latest changes are lost.",
+      ),
+      [
+        { text: t("Kal", "Stay"), style: "cancel" },
+        {
+          text: t("Çık", "Leave"),
+          style: "destructive",
+          onPress: () => setLeave(() => repeat),
+        },
+      ],
+    );
+  }
   usePreventRemove(
     !leave &&
       ((showResult && !!output) ||
@@ -1820,13 +1854,12 @@ export default function CreateProductVideo() {
             {
               text: t("Çık", "Leave"),
               style: "destructive",
-              onPress: () => {
+              onPress: () => leaveWithDraft(() => {
                 cancelled.current = true;
                 exportAllCancel.current = true;
                 cancelProductRender();
-                flushSave();
-                setLeave(() => repeat);
-              },
+                repeat();
+              }),
             },
           ],
         );
@@ -1836,25 +1869,7 @@ export default function CreateProductVideo() {
         setShowResult(false);
         return;
       }
-      if (flushSave()) {
-        setLeave(() => repeat);
-        return;
-      }
-      Alert.alert(
-        t("Taslak kaydedilemedi", "The draft could not be saved"),
-        t(
-          "Çıkarsan son değişikliklerin kaybolur.",
-          "If you leave, your latest changes are lost.",
-        ),
-        [
-          { text: t("Kal", "Stay"), style: "cancel" },
-          {
-            text: t("Çık", "Leave"),
-            style: "destructive",
-            onPress: () => setLeave(() => repeat),
-          },
-        ],
-      );
+      leaveWithDraft(repeat);
     },
   );
 
@@ -1880,8 +1895,7 @@ export default function CreateProductVideo() {
 
   /** Leave the editor (Bitti): the draft is written first, as on Back. */
   function leaveEditor() {
-    flushSave();
-    setLeave(() => () => goBack(router));
+    leaveWithDraft(() => goBack(router));
   }
 
   /**
@@ -3366,6 +3380,16 @@ export default function CreateProductVideo() {
 
   const result = showResult ? output : null;
   const activeOwn = ownActive ? ownBackdrop : null;
+  const used = editorial && spec && sprint4Native() && photos.length >= 3 && !derived.length
+    ? usedPhotoCount(spec, photos)
+    : photos.length;
+  const offerCarousel = used < photos.length && cutId !== "karusel";
+  const photoHint = offerCarousel
+    ? t(
+        `${used}/${photos.length} fotoğraf · Tümünü karuselde göster`,
+        `${used}/${photos.length} photos · Show all in a carousel`,
+      )
+    : sourceHint;
   const hintHeight = photoHint ? photoHintHeight(screen.fontScale) : 0;
 
   // The preview as large as the stage allows, in the chosen shape, with
@@ -3887,12 +3911,12 @@ export default function CreateProductVideo() {
             <Pressable
               testID="photo-hint-change"
               accessibilityRole="button"
-              accessibilityLabel={`${photoHint} ${t(
+              accessibilityLabel={offerCarousel ? photoHint : `${photoHint} ${t(
                 "Başka fotoğraf seç.",
                 "Choose another photo.",
               )}`}
               disabled={locked || !!result}
-              onPress={choosePhotoSource}
+              onPress={offerCarousel ? () => { tap("select"); setCutId("karusel"); } : choosePhotoSource}
               style={{ maxWidth: inner.width, height: hintHeight }}
             >
               <Text

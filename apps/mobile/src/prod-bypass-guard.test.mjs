@@ -148,12 +148,7 @@ test("deep-link / route-param QA switches sit behind the demo flag", () => {
   }
 });
 
-test("no hard-coded tester account, receipt or Pro unlock in app or worker source", () => {
-  const files = [
-    ...appSources,
-    ...walk(join(root, "cloud", "worker", "src"), [".ts"]),
-    ...walk(join(root, "workers", "apple-revoke"), [".js"]),
-  ];
+function checkCredentials(files) {
   const bad = [
     [/isPro\s*[:=]\s*true/, "isPro literal true"],
     [/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/, "hard-coded JWT / signed transaction"],
@@ -166,9 +161,20 @@ test("no hard-coded tester account, receipt or Pro unlock in app or worker sourc
     const text = read(file);
     for (const [re, why] of bad) assert.doesNotMatch(text, re, `${relative(root, file)}: ${why}`);
   }
+}
+
+test("no hard-coded tester account, receipt or Pro unlock in app source", () => {
+  checkCredentials(appSources);
 });
 
-test("worker: auth is always verified and env has no debug switch", () => {
+const cloud = join(root, "cloud", "worker", "src");
+const apple = join(root, "workers", "apple-revoke");
+const mobileOnly = !existsSync(cloud) && !existsSync(apple) &&
+  read(join(mobile, "src", "auth", "config.ts")).includes("REDACTED-FOR-PUBLIC-REPO");
+test("worker: auth is always verified and env has no debug switch", {
+  skip: mobileOnly ? "Mobile-only copy: workers tested in the private repository" : false,
+}, () => {
+  checkCredentials([...walk(cloud, [".ts"]), ...walk(apple, [".js"])]);
   const idx = read(join(root, "cloud", "worker", "src", "index.ts"));
   const envType = idx.match(/export type Env = \{([\s\S]*?)\n\};/)?.[1] ?? "";
   const names = [...envType.matchAll(/^\s{2}(\w+)\??:/gm)].map((m) => m[1]);

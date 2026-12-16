@@ -465,6 +465,8 @@ export type StageAt = {
   cutoutSize: Px | null;
   /** The one real-photo beat's picture, and its size. */
   photo: string;
+  /** A second selected photo must play even when it cannot fill the frame. */
+  includePhoto?: boolean;
   photoSize: Px | null;
   frame: Px;
   /** Texts the binary takes (the reserve already taken off). */
@@ -522,6 +524,26 @@ export function stageGeo(at: Pick<StageAt, "cutoutSize" | "frame">): Geo | null 
   };
 }
 
+/** A card's scale: 0.76 W wide at most, 0.62 H tall, 1.5 frame pixels per source pixel (a card is not read at pixel level). */
+function cardScale(size: Px | null, frame: Px): number {
+  if (!size || !(size.width > 0) || !(size.height > 0)) return 0.5;
+  const wide = (0.76 * (frame.width / frame.height) * size.height) / size.width;
+  return r4(Math.min(0.62, wide, (1.5 * size.height) / frame.height));
+}
+
+/** A small photo tilts on a solid ground instead of being stretched to full screen. */
+export function photoCard(image: string, size: Px | null, frame: Px, row: { start: number; end: number }, ground: string): ProductScene {
+  const h = cardScale(size, frame);
+  const pose = (t: number, x: number, rot: number, k: number): ProductKey => ({
+    t: r4(t), x, y: 0.5, scale: r4(h * k), rotation: rot, opacity: 1, yaw: 0, ease: "linear",
+  });
+  return {
+    start: row.start, image, mode: "cutout",
+    keys: [pose(0, 0.53, -3, 0.94), pose(row.end - row.start, 0.47, 2, 1)],
+    transition: { ...CUT }, background: flatGround(ground),
+  };
+}
+
 type Raw = { code: StageCode; role: StageRole | null; start: number; join?: StageJoin };
 type Row = Raw & { end: number; /** December: Retail's palette flip, the hook's second half on the dark role. */ flip?: boolean };
 
@@ -548,7 +570,9 @@ function decemberRows(rows: Row[], fam: LookContext["look"]["family"], bpm: numb
 
 /** The film's rows for this material (10.5 step 2): no price = P plays as N, no detail = D as C, no photo beat = a D or the scene before. */
 function rowsFor(film: StageFilm, at: StageAt, hasPrice: boolean, canF: boolean, canD: boolean): Row[] {
-  let rows: Raw[] = (at.cap <= 6 && film.low ? film.low : film.rows).map(([code, role, start, join]) => ({ code, role, start: onGrid(start, at.bpm), join }));
+  let rows: Raw[] = (at.cap <= 6 && film.low && !at.includePhoto ? film.low : film.rows).map(([code, role, start, join]) => ({ code, role, start: onGrid(start, at.bpm), join }));
+  if (at.includePhoto && film === REASONS_FILM)
+    rows.splice(2, 0, { code: "F", role: null, start: onGrid(3.3, at.bpm), join: "wipe" });
   if (!hasPrice)
     rows = rows.map((r, i) => (r.code !== "P" ? r : i === 0 ? { code: "H", role: "dark", start: r.start } : { code: "N", role: r.role, start: r.start }));
   rows = rows.map((r) => (r.code === "D" && !canD ? { ...r, code: "C" } : r));
@@ -558,7 +582,7 @@ function rowsFor(film: StageFilm, at: StageAt, hasPrice: boolean, canF: boolean,
   if (at.cap <= 6 && pAt >= 0) rows = rows.map((r, i) => (i > pAt && r.code === "D" ? { ...r, code: r.role === "tone" ? "N" : "C" } : r));
   const out: Raw[] = [];
   rows.forEach((r, i) => {
-    if (r.code === "F" && !canF) {
+    if (r.code === "F" && !canF && !at.includePhoto) {
       // A detail takes its slot; next to another detail its time joins the scene before.
       if (canD && rows[i + 1]?.code !== "D" && out.at(-1)?.code !== "D") out.push({ ...r, code: "D", role: "light" });
       return;
@@ -912,13 +936,16 @@ function layFilm(c: LookContext, cardC: LookContext, at: StageAt, g: Geo) {
       const z0 = Math.max(1, r4(zF / 1.18));
       const side = (photos++ + (c.look.mirror ? 1 : 0)) % 2 ? -1 : 1;
       const k = (t: number, x: number, y: number, scale: number, ease: Ease): ProductKey => ({ t: r4(t), x, y, scale, rotation: 0, opacity: 1, yaw: 0, ease });
-      scenes.push({
-        start: row.start,
-        image: at.photo,
-        mode: "photo",
-        keys: [k(0, 0.5 - 0.09 * side, 0.54, z0, "linear"), k(len, 0.5 + 0.09 * side, 0.46, r4(Math.max(z0, zF)), "inOut")],
-        transition: i > 0 ? joinOf(row.join) : { ...CUT },
-      });
+      const transition = i > 0 ? joinOf(row.join) : { ...CUT };
+      scenes.push(zF < 1
+        ? { ...photoCard(at.photo, at.photoSize, at.frame, row, pal.deep), transition }
+        : {
+            start: row.start,
+            image: at.photo,
+            mode: "photo",
+            keys: [k(0, 0.5 - 0.09 * side, 0.54, z0, "linear"), k(len, 0.5 + 0.09 * side, 0.46, r4(Math.max(z0, zF)), "inOut")],
+            transition,
+          });
       codes.push(row.code);
       grounds.push(null);
       prevMain = undefined;

@@ -252,7 +252,10 @@ test("batch: music, the message labels and each photo's own name and price reach
   assert.match(batch, /sizes: \{ photos: \[size\], cutout: state\.cutout \}/);
   assert.match(batch, /cutout: maskMeasurements\(cutout\)/);
   assert.match(batch, /if \(cut.uri !== item.photo\) discardEditorFile\(cut.uri\)/);
-  assert.match(read("../app/create.tsx"), /await prepareProductPhoto\(photo, editorial\)/);
+  const create = read("../app/create.tsx");
+  assert.match(create, /await prepareProductPhoto\(photo, editorial\)/);
+  assert.match(create, /photoPixelSize\(next\.source\)/);
+  assert.match(create, /extras\[i - 1\]\?\.size \?\? null/);
   assert.match(read("./product.ts"), /allowOriginal \? filmCutout\(uri\) : cutOut\(uri\)/);
   assert.match(batch, /testID=\{"batch-name-" \+ \(index \+ 1\)\}/);
   assert.match(batch, /testID=\{"batch-price-" \+ \(index \+ 1\)\}/);

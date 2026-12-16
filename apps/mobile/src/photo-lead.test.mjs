@@ -61,6 +61,51 @@ test("a second real photo and its framing survive a two-photo lead edit", () => 
   }
 });
 
+test("two chosen photos survive every cut with and without a usable mask", () => {
+  for (const native of [false, true]) {
+    setSprint4Native(native);
+    try {
+      for (const cut of EDITORIAL_CUTS)
+        for (const fill of [null, 0.68, 0.96])
+          for (const detail of [null, { width: 240, height: 320 }, { width: 3024, height: 4032 }]) {
+            const mask = fill ? { width: 740, height: 980, fill, x: 0.5, y: 0.5 } : null;
+            const spec = buildEditorialSpec({
+              ...input(SAMPLE_PRODUCTS[0], "9:16"), independent: 2,
+              photos: ["first.jpg", "detail.jpg"], cutouts: [mask ? "first.png" : null, null],
+              sizes: { photos: [{ width: 3024, height: 4032 }, detail], cutout: mask },
+              ...(cut.id === "neden" ? { lines: ["Soft", "Light", "Compact"] } : {}),
+            }, cut);
+            const tag = [cut.id, native, fill, detail?.width].join(" ");
+            assert.deepEqual(specProblems(spec), [], tag);
+            const images = spec.scenes.flatMap(s => [s.image, ...(s.images ?? [])]);
+            assert.ok(images.includes("first.jpg") || images.includes("first.png"), tag);
+            assert.ok(images.includes("detail.jpg"), tag);
+            if (cut.id === "neden" && native && fill) {
+              for (const line of ["Soft", "Light", "Compact"])
+                assert.ok(spec.texts.some(t => t.text.toLowerCase().includes(line.toLowerCase())), tag);
+            }
+          }
+    } finally {
+      setSprint4Native(false);
+    }
+  }
+});
+
+test("an added low-resolution photo is not zoomed like an unknown source", () => {
+  const cut = EDITORIAL_CUTS.find((c) => c.id === "signature");
+  const film = (size) => buildEditorialSpec({
+    ...input(SAMPLE_PRODUCTS[0], "9:16"), independent: 2,
+    photos: ["main.jpg", "detail.jpg"], cutouts: [null, null],
+    sizes: { photos: [{ width: 3000, height: 4000 }, size], cutout: null },
+  }, cut);
+  const zoom = (size) => Math.max(...film(size).scenes.filter(s => s.image === "detail.jpg").flatMap(s => s.keys.map(k => k.scale)));
+  assert.ok(zoom(null) > 1);
+  const small = { width: 240, height: 320 };
+  assert.ok(zoom(small) > 0 && zoom(small) <= 1.5 * small.height / 1280);
+  assert.deepEqual(specProblems(film(small)), []);
+  assert.ok(zoom({ width: 3000, height: 4000 }) > 1);
+});
+
 const join = (s) => s.transition.kind + (s.transition.direction ?? "");
 const hit = (a, b) => a.left < b.right - 1e-6 && a.right > b.left + 1e-6 && a.top < b.bottom - 1e-6 && a.bottom > b.top + 1e-6;
 const ctaBox = (spec, ratio) => {

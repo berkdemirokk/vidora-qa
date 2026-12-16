@@ -39,6 +39,7 @@
  "{0}. klibin seçili aralığında görüntü yok.": "",
  "{0}. klipte görüntü yok.": "",
  "{0}/{1} dosya kaydedildi. Hazırlanamayan: {2}.": "{0}/{1} files saved. Not made: {2}.",
+ "{0}/{1} fotoğraf · Tümünü karuselde göster": "{0}/{1} photos · Show all in a carousel",
  "{0}/{1} hazır{2}": "{0}/{1} done{2}",
  "{0}/{1} klip": "{0}/{1} clips",
  "/ ay": "/ month",

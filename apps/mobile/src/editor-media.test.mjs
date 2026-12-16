@@ -8,6 +8,7 @@ import { YENI_KOLEKSIYON } from "./recipes/yeni-koleksiyon.ts";
 import {
   MAX_PHOTOS,
   capPhotos,
+  usedPhotoCount,
   exportAllStep,
   guardAiScene,
   photoRange,
@@ -17,6 +18,20 @@ import {
   shownProductScene,
   withTimeout,
 } from "./editor-media.ts";
+
+test("photo count includes masks, 3D layers, card groups and insets without double-counting", () => {
+  const photos = "abcdefg".split("").map(source => ({ source, cutout: { uri: source + ".png" } }));
+  const spec = {
+    scenes: [
+      { image: "a.png", background: { image: "b" } },
+      { image: "c", images: ["c", "d"] },
+      { image: "a", shot3d: { cutout: "e.png" } },
+    ],
+    insets: [{ uri: "f" }],
+  };
+  assert.equal(usedPhotoCount(spec, photos), 6);
+  assert.equal(usedPhotoCount({ scenes: [{ image: "a.png" }] }, photos), 1);
+});
 
 const CUT = "file:///cache/vidora-cutout-1.png";
 const PHOTO = "file:///cache/picked-1.jpg";

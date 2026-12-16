@@ -20,6 +20,18 @@ export type EditorPhoto<C extends { uri: string } = { uri: string }> = {
   cutout: C | null;
 };
 
+/** Count selected originals represented in the finished edit, including masks and collages. */
+export function usedPhotoCount(spec: ProductVideoSpec, photos: readonly EditorPhoto[]): number {
+  const visible = new Set(spec.insets?.map((inset) => inset.uri));
+  for (const scene of spec.scenes ?? []) {
+    visible.add(scene.image);
+    if (scene.background?.image) visible.add(scene.background.image);
+    if (scene.shot3d) visible.add(scene.shot3d.cutout);
+    for (const image of scene.images ?? []) visible.add(image);
+  }
+  return photos.filter((p) => visible.has(p.source) || (p.cutout && visible.has(p.cutout.uri))).length;
+}
+
 /** The list cut to MAX_PHOTOS. */
 export function capPhotos<T>(photos: readonly T[]): T[] {
   return photos.slice(0, MAX_PHOTOS);

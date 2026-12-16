@@ -35,7 +35,7 @@ import {
   type Px,
 } from "./look.ts";
 import { look2 } from "../native-gate.ts";
-import { joinOf, type StageJoin, type StageResult } from "./stage.ts";
+import { joinOf, photoCard, type StageJoin, type StageResult } from "./stage.ts";
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -99,13 +99,6 @@ function key(src: PhotoSource, frame: Px, t: number, f: Frame): ProductKey {
     yaw: 0,
     ease: "linear",
   };
-}
-
-/** A card's scale: 0.76 W wide at most, 0.62 H tall, 1.5 frame pixels per source pixel (a card is not read at pixel level). */
-function cardScale(size: Px | null, frame: Px): number {
-  if (!size || !(size.width > 0) || !(size.height > 0)) return 0.5;
-  const wide = (0.76 * (frame.width / frame.height) * size.height) / size.width;
-  return r4(Math.min(0.62, wide, (1.5 * size.height) / frame.height));
 }
 
 /**
@@ -224,9 +217,11 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
       // The price over the photo: pushed in, not tinted (the pills carry it; the next build adds a dim plate under them, see `plate` below).
       sc = photo(src0, r, { z: up(quiet ? 1.15 : 1.2), sx: s.x, sy: s.y, tx: 0.5, ty: 0.6, r: 2 }, { z: up(quiet ? 1.29 : 1.34), sx: s.x, sy: s.y, tx: 0.5, ty: 0.58, r: 0 });
     } else if (r.code === "D" && beat === 0 && at.alternate) {
-      sc = photo(at.alternate, r,
-        { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: -2 * dir },
-        { z: quiet ? 1.12 : 1.24, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 0 });
+      sc = reach(at.alternate, frame) < 1
+        ? photoCard(at.alternate.uri, at.alternate.size, frame, r, pal.deep)
+        : photo(at.alternate, r,
+            { z: 1, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: -2 * dir },
+            { z: quiet ? 1.12 : 1.24, sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5, r: 0 });
       beat++;
     } else if (r.code === "K") {
       // The one deliberate card of the film: the photo (its tight crop when there is one) as a framed card, tilting through, on a ground of its own.
@@ -238,10 +233,8 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
       // With the productCrop build the card shows the region round the product (a second photo only with a measured subject box).
       const crop = !look2("productCrop") ? null : cs === src0 ? cardCrop(subject, at.extent) : cs.box ? cardCrop(cs.box, cs.box, 0.88) : null;
       const size = crop && cs.size ? { width: cs.size.width * crop[2], height: cs.size.height * crop[3] } : cs.size;
-      const h = cardScale(size, frame);
-      const pose = (t: number, x: number, y: number, rot: number, k: number): ProductKey => ({ t: r4(t), x, y, scale: r4(h * k), rotation: rot, opacity: 1, yaw: 0, ease: "linear" });
-      const len = r4(r.end - r.start);
-      sc = { start: r.start, image: cs.uri, mode: "cutout", keys: [pose(0, 0.53, 0.5, -3, 0.94), pose(len, 0.47, 0.5, 2, 1)], transition: { ...CUT }, background: flatGround(ground), ...(crop ? { productCrop: crop } : {}) };
+      sc = photoCard(cs.uri, size, frame, r, ground);
+      if (crop) sc.productCrop = crop;
     } else if (r.code === "N") {
       // A pan across the product, the subject travelling right to left (or back), the roll against it.
       const z0 = up(quiet ? 1.2 : 1.3);

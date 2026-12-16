@@ -1006,17 +1006,24 @@ function shotScenes(input: EditorialInput, cut: EditorialCut) {
   for (let j = 0; j < Math.max(photos.length, aiShots.length); j++)
     for (const u of [photos[j], aiShots[j]])
       if (u && !pool.includes(u)) pool.push(u);
+  // The material in order: the seller's photos, then the AI shots (a grid's cells, a split's two sides, `pick`).
+  const ordered = [...new Set([...photos, ...pool])];
   const carouselImages = (count: number) => {
-    const out = Array.from({ length: count }, (_, j) => pool[j % pool.length]);
+    // Keep every picked photo, even when generated shots would fill the last slots.
+    let cards = pool;
+    if (sprint4Native() && cut.id === "karusel" && n >= 3) {
+      count = Math.min(MAX_CAROUSEL, Math.max(count, n));
+      const chosen = new Set(ordered.slice(0, count));
+      cards = pool.filter((uri) => chosen.has(uri));
+    }
+    const out = Array.from({ length: count }, (_, j) => cards[j % cards.length]);
     // The loop seam: the last card must not repeat the first (pool of 3+).
     if (out[count - 1] === out[0])
       out[count - 1] =
-        pool.find((p) => p !== out[0] && p !== out[count - 2]) ??
+        cards.find((p) => p !== out[0] && p !== out[count - 2]) ??
         out[count - 1];
     return out;
   };
-  // The material in order: the seller's photos, then the AI shots (a grid's cells, a split's two sides, `pick`).
-  const ordered = [...new Set([...photos, ...pool])];
   const images: (string | null)[] = shots.map(
     ({ source, cards, layout: lay, pop, pick }, i) => {
       if (source === "photo" && lay) return pool[0];
@@ -1912,6 +1919,7 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
     duration,
     endAt: e0,
     photo,
+    includePhoto: own === 2,
     photoSize: photo === input.photos[0] ? (input.sizes?.photos[0] ?? null) : second > 0 ? (input.sizes?.photos[second] ?? null) : null,
     frame,
     cap: Math.min(LIMITS.maxTexts, textCap()) - (input.reserve ?? 0),
@@ -1959,7 +1967,7 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
     const kitGeo = stageGeo({ cutoutSize: cardSize, frame }) ?? (stageGeo({ cutoutSize: null, frame }) as Geo);
     const kit = buildStageFilm(
       { ...ctx, price: hero, heroCap: kitGeo.hero, ...(l2 ? { l2 } : {}) },
-      { ...at, photo: input.photos[0], photoSize: input.sizes?.photos[0] ?? null, cutout: card, cutoutSize: cardSize },
+      { ...at, photo: at.includePhoto ? at.photo : card, photoSize: at.includePhoto ? at.photoSize : cardSize, cutout: card, cutoutSize: cardSize },
       kitGeo,
     );
     return finishSpec(input, cut, layout, {

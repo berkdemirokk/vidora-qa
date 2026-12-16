@@ -121,6 +121,21 @@ test("full material (12, F5): a seller photo never plays closer than it stays sh
   assert.ok(build("signature").scenes.some((s) => s.mode === "photo" && s.keys.some((k) => k.scale > 1.5)));
 });
 
+test("the carousel can recover every selected photo even with three generated shots", () => {
+  withGate(true, () => {
+    for (let n = 3; n <= 8; n++)
+      for (const ai of [AI, []]) {
+        const photos = Array.from({ length: n }, (_, i) => "original-" + i + ".jpg");
+        const spec = build("karusel", { photos, ai, independent: n });
+        assert.deepEqual(specProblems(spec), []);
+        const cards = spec.scenes[0].images;
+        for (const uri of photos) assert.ok(cards.includes(uri), uri);
+        assert.deepEqual(cards.filter((uri) => photos.includes(uri)).slice(0, n), photos);
+        assert.ok(cards.every((uri, i) => cards[(i + 1) % cards.length] !== uri));
+      }
+  });
+});
+
 test("neden (13): with the seller's three lines the reasons film on the next build; none on 1.2.0; no bare numerals without them", () => {
   const neden = cutById("neden");
   assert.equal(neden.notes, undefined, "no bare 1 2 3 in the cut's data");

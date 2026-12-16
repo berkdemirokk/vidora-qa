@@ -19,6 +19,18 @@ function renderBody() {
   return create.slice(from, to);
 }
 
+test("Back, leave during export and Done require a saved draft or an explicit discard", () => {
+  const from = create.indexOf("  function leaveWithDraft(");
+  const guard = create.slice(from, create.indexOf("  usePreventRemove(", from));
+  assert.match(guard, /if \(flushSave\(\)\) \{\s*setLeave\(\(\) => repeat\);\s*return;/);
+  assert.match(guard, /style: "cancel"/);
+  assert.match(guard, /style: "destructive",\s*onPress: \(\) => setLeave\(\(\) => repeat\)/);
+  assert.equal(create.replace(guard, "").includes("setLeave("), false);
+  assert.match(create, /function leaveEditor\(\) \{\s*leaveWithDraft\(\(\) => goBack\(router\)\)/);
+  assert.match(create, /onPress: \(\) => leaveWithDraft\(\(\) => \{\s*cancelled\.current = true/);
+  assert.match(create, /leaveWithDraft\(repeat\);/);
+});
+
 test("the render tap: keyboard first, then one batch, then the native call", () => {
   const body = renderBody();
   const at = (needle) => {
