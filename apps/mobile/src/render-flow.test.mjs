@@ -127,7 +127,9 @@ test("saved videos keep a poster until the first decoded frame and allow retry",
 test("result navigation stays inside a portrait video and the status bar is readable on ink", () => {
   const result = read("./studio/result-view.tsx");
   assert.match(result, /styles\.topRow,\s*\{[^}]*left: videoLeft \+ Space\.m,\s*right: videoLeft \+ Space\.m/);
-  assert.match(create, /isFocused && SINGLE_FLOW && result && <StatusBar style="light"/);
+  const { ios } = JSON.parse(read("../app.json")).expo;
+  assert.equal(ios.infoPlist.UIViewControllerBasedStatusBarAppearance, true);
+  assert.match(create, /statusBarStyle: SINGLE_FLOW && result \? "light" : "dark"/);
 });
 
 test("the testIDs the UI flows use are still there", () => {

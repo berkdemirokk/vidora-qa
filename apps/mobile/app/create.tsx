@@ -22,7 +22,6 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import {
   Stack,
   useFocusEffect,
@@ -3679,11 +3678,11 @@ export default function CreateProductVideo() {
       style={[styles.root, SINGLE_FLOW && { backgroundColor: Theme.surface }]}
       onLayout={(event) => setArea(event.nativeEvent.layout.height)}
     >
-      {isFocused && SINGLE_FLOW && result && <StatusBar style="light" />}
       <Stack.Screen
         options={{
           // Single flow: the result is full-bleed, its own bar holds "Bitti".
           headerShown: !(SINGLE_FLOW && result),
+          statusBarStyle: SINGLE_FLOW && result ? "light" : "dark",
           // The bar truncates a long headline; it never pushes the action.
           title: result
             ? t("Videon hazır", "Your video is ready")

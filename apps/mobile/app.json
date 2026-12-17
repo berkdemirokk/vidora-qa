@@ -16,6 +16,7 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
+        "UIViewControllerBasedStatusBarAppearance": true,
         "NSPhotoLibraryUsageDescription": "Vidora uses the photos you choose to make your ad video. A photo leaves your iPhone only if you turn on the optional AI features and give consent.",
         "NSCameraUsageDescription": "Vidora uses the camera so you can photograph your product for its ad video.",
         "NSPhotoLibraryAddUsageDescription": "Vidora saves the videos you create to your photo library.",
