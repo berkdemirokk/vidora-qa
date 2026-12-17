@@ -8,6 +8,7 @@ import {
   buildSpec,
   frameSize,
   isWholePhotoCutout,
+  photoFraming,
   type AspectRatio,
   type Ease,
   type FontStyle,
@@ -1942,18 +1943,13 @@ function stageSpec(input: EditorialInput, cut: EditorialCut, route: "stage" | "k
     // as a second picture when its size is known and it is sharp enough for the frame.
     const sources = [{ uri: input.photos[0], size: input.sizes?.photos[0] ?? null }];
     if (own === 1 && input.photos[1] && input.sizes?.photos[1]) sources.push({ uri: input.photos[1], size: input.sizes.photos[1], ...(input.sizes.photos[1].box ? { box: input.sizes.photos[1].box } : {}) });
-    const subject = cutoutSize && cutoutSize.x !== undefined && cutoutSize.y !== undefined ? { x: cutoutSize.x, y: cutoutSize.y } : undefined;
-    const p0 = sources[0].size;
-    // Masks are measured after iOS downsamples the upright original to a 2048 px long edge.
-    const k = p0 ? Math.min(1, 2048 / Math.max(p0.width, p0.height)) : 1;
-    const extent = cutoutSize && p0 && p0.width > 0 && p0.height > 0
-      ? { w: Math.min(1, cutoutSize.width / (p0.width * k)), h: Math.min(1, cutoutSize.height / (p0.height * k)) } : undefined;
     const lead = buildPhotoFilm(
       { ...ctx, ...(l2 ? { l2 } : {}) },
       {
         cutId: cut.id, duration, bpm: cut.bpm, endAt: at.endAt, frame, cap: at.cap, sources,
         ...(photo !== input.photos[0] ? { alternate: { uri: photo, size: at.photoSize } } : {}),
-        ...(subject ? { subject } : {}), ...(extent ? { extent } : {}), ...(at.lines.length ? { lines: at.lines } : {}),
+        ...(cutoutSize ? photoFraming(cutoutSize, sources[0].size) : {}),
+        ...(at.lines.length ? { lines: at.lines } : {}),
       },
     );
     return finishSpec(input, cut, layout, {

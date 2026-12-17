@@ -924,6 +924,10 @@ test("photo warnings: blurry, dark, small, and none for a good photo", () => {
     photoWarnings({ ...good, quality: { sharpness: -1, brightness: 0.5 } }),
     [],
   );
+  const lid = { width: 362, height: 449, x: 0.314, y: 0.485 };
+  const photo = { width: 1280, height: 1600 };
+  assert.deepEqual(photoWarnings(lid, photo), []);
+  assert.deepEqual(photoWarnings({ ...lid, x: 0.5 }, photo), ["small"]);
   assert.ok(PHOTO_LIMITS.minSide === 600);
 });
 

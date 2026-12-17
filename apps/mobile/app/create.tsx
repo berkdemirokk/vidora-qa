@@ -1014,7 +1014,7 @@ export default function CreateProductVideo() {
         "The product may not be fully separated. Shoot it again on a plain background.",
       );
     if (!cutout?.quality) return null;
-    const warnings = photoWarnings(cutout);
+    const warnings = photoWarnings(cutout, sourceSize);
     if (warnings.includes("dark"))
       return t(
         "Fotoğraf karanlık: daha aydınlık bir yerde çek.",
@@ -1027,7 +1027,7 @@ export default function CreateProductVideo() {
       );
     return null;
     // `t` changes identity every render; the language is in `lang`.
-  }, [cutout, editorial, lang, wholePhotoUri]);
+  }, [cutout, editorial, lang, sourceSize, wholePhotoUri]);
   const loggedQuality = useRef<string | null>(null);
   useEffect(() => {
     if (!cutout?.quality || loggedQuality.current === cutout.uri) return;
@@ -1036,9 +1036,9 @@ export default function CreateProductVideo() {
       ...cutout.quality,
       width: cutout.width,
       height: cutout.height,
-      warnings: photoWarnings(cutout),
+      warnings: photoWarnings(cutout, sourceSize),
     });
-  }, [cutout]);
+  }, [cutout, sourceSize]);
 
   // The bundled backdrop as a scene for the renderer (`backdropScene`
   // resolves the image to a local file). The URI can change between

@@ -65,6 +65,7 @@ export type PhotoAt = {
   subject?: { x: number; y: number };
   /** The cut-out box in the original (fractions of its width and height), when known: how much of a card crop the product fills. */
   extent?: { w: number; h: number };
+  partial?: boolean;
   /** The seller's key points: a caption plate in each detail scene. Next build only. */
   lines?: readonly string[];
   /** The cut: its joins start at a place of their own. */
@@ -178,7 +179,16 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
   const e0 = Math.max(at.endAt, r4(at.duration - 2.6));
   const rows = photoRows(e0, at.bpm, hasPrice, quiet);
   const row = (code: Row["code"]) => rows.find((r) => r.code === code);
-  const subject = at.subject ?? { x: 0.5, y: 0.55 };
+  const subject = { ...(at.subject ?? { x: 0.5, y: 0.55 }) };
+  const extent = { ...(at.extent ?? { w: 0.5, h: 0.5 }) };
+  if (at.partial) {
+    // Show more towards the centre without losing the measured edge, even
+    // at the end of the 3.5% push on a portrait crop of a landscape original.
+    const room = Math.max(0, 0.96 / (shown(src0.size, frame).w * 1.035) - extent.w);
+    const shift = clamp(0.5 - subject.x, -room / 2, room / 2);
+    subject.x += shift;
+    extent.w += 2 * Math.abs(shift);
+  }
   const D = Math.min(1.5, Math.max(1, reach(src0, frame)));
   // A zoom as wanted, or as far as the picture stays sharp.
   const up = (z: number) => Math.min(z, D);
@@ -196,7 +206,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
   });
   const s = subject;
   // The subject, near the middle (the hook's dolly may play as a depth scene), or off to the side by a punch-in's focus.
-  const mid = { sx: r4(0.5 + (s.x - 0.5) * 0.4), sy: r4(0.5 + (s.y - 0.5) * 0.4) };
+  const mid = { sx: at.partial ? s.x : r4(0.5 + (s.x - 0.5) * 0.4), sy: r4(0.5 + (s.y - 0.5) * 0.4) };
   let cardGround: string | undefined;
   let beat = 0;
   rows.forEach((r, i) => {
@@ -207,7 +217,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
       // A restrained reveal for quiet edits, a closer opening on the beat for social cuts.
       const pull = c.look.mirror || at.cutId === "detay";
       const wide = { z: 1, ...mid, tx: 0.5, ty: 0.5, r: 0 };
-      const close = {
+      const close = at.partial ? { ...wide, z: up(1.035) } : {
         z: up(quiet ? (at.cutId === "detay" ? 1.28 : 1.12) : fam === "social" ? 1.32 : 1.22),
         sx: s.x, sy: s.y, tx: 0.5 + (c.look.open === "photo" ? 0 : 0.055 * dir),
         ty: 0.55, r: (quiet ? 2 : 3) * dir,
@@ -231,7 +241,7 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
       cardGround = ground;
       const cs = src1 ?? src0;
       // With the productCrop build the card shows the region round the product (a second photo only with a measured subject box).
-      const crop = !look2("productCrop") ? null : cs === src0 ? cardCrop(subject, at.extent) : cs.box ? cardCrop(cs.box, cs.box, 0.88) : null;
+      const crop = !look2("productCrop") ? null : cs === src0 ? cardCrop(subject, at.extent && extent) : cs.box ? cardCrop(cs.box, cs.box, 0.88) : null;
       const size = crop && cs.size ? { width: cs.size.width * crop[2], height: cs.size.height * crop[3] } : cs.size;
       sc = photoCard(cs.uri, size, frame, r, ground);
       if (crop) sc.productCrop = crop;
@@ -260,7 +270,6 @@ export function buildPhotoFilm(c: LookContext, at: PhotoAt): StageResult & { lea
   });
 
   // The end card over the picture (endLead): the product as big as the room between the texts allows, a slow push to the last frame.
-  const extent = at.extent ?? { w: 0.5, h: 0.5 };
   const endCard = endLead(c, src0, frame, subject, extent, e0, at.duration);
   scenes.push(
     endCard.card
@@ -355,8 +364,8 @@ function endLead(c: LookContext, src: PhotoSource, frame: Px, subject: { x: numb
   const cap = Math.max(1, Math.min(1.6, reach(src, frame) / 1.03));
   // At 1080p some originals hit their sharpness limit before filling 42%.
   // Use the available pixels before considering a much smaller framed card.
-  const minZ = Math.max(1, Math.min(cap / 1.035, END_SHARE / (extent.h * d.h)));
   const maxZ = Math.min(cap, 0.96 / (extent.w * d.w));
+  const minZ = Math.max(1, Math.min(maxZ / 1.035, END_SHARE / (extent.h * d.h)));
   const poses = (zoom: number, ty: number): ProductKey[] =>
     [0, 0.9, end - start].map((t, i) => ({
       ...key(src, frame, t, { z: zoom * [0.94, 1, layout.ratio === "1:1" ? 1.008 : 1.035][i], sx: subject.x, sy: subject.y, tx: 0.5, ty }),

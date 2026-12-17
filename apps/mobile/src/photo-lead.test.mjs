@@ -46,6 +46,48 @@ function films(fn) {
     }
   }
 }
+test("a tiny side mask can be just a lid, so both the lid and jar stay in the opening and closing frames", () => {
+  const sample = SAMPLE_PRODUCTS.find(p => p.id === "krem");
+  const cut = EDITORIAL_CUTS.find(c => c.id === "signature");
+  for (const quality of ["720p", "1080p"]) for (const side of [-1, 1]) {
+    const p = { ...sample, cutout: { width: 362, height: 449, x: 0.5 + side * 0.186, y: 0.485, fill: 0.39 } };
+    const inp = { ...input(p, "9:16"), photos: ["jar.jpg"], price: "899", name: "Studio 14", oldPrice: "", quality };
+    assert.equal(editorialRoute(inp, cut).route, "lead");
+    const spec = buildEditorialSpec(inp, cut);
+    const last = spec.scenes.at(-1);
+    const labels = spec.texts.filter(t => t.start >= last.start);
+    assert.ok(labels.some(t => t.text === inp.price) && labels.some(t => t.text === inp.cta));
+    for (const scene of [spec.scenes[0], last]) {
+      assert.equal(scene.mode, "photo");
+      for (const key of scene.keys) {
+        const b = leadBox({ uri: scene.image, size: p.photo }, frameSize("9:16", quality), key,
+          { x: 0.5 + side * 0.007, y: 0.495 }, { w: 0.635, h: 0.30 });
+        assert.ok(b.left >= 0.01 && b.right <= 0.99, JSON.stringify(b));
+        if (scene === last) for (const t of labels) {
+          const { h } = boxOf(t, ratioLayout("9:16"));
+          assert.ok(t.y + h / 2 <= b.top || t.y - h / 2 >= b.bottom);
+        }
+      }
+    }
+  }
+});
+
+test("a genuinely off-centre product stays visible in a vertical crop of a wide original", () => {
+  const sample = SAMPLE_PRODUCTS.find(p => p.id === "krem");
+  const p = { ...sample, photo: { width: 3840, height: 2560 }, cutout: { width: 256, height: 410, x: 0.10, y: 0.5, fill: 0.55 } };
+  const inp = { ...input(p, "9:16"), photos: ["wide.jpg"] };
+  const cut = EDITORIAL_CUTS.find(c => c.id === "signature");
+  assert.equal(editorialRoute(inp, cut).route, "lead");
+  const { scenes } = buildEditorialSpec(inp, cut);
+  for (const scene of [scenes[0], scenes.at(-1)]) {
+    assert.equal(scene.mode, "photo");
+    for (const key of scene.keys) {
+      const b = leadBox({ uri: scene.image, size: p.photo }, frameSize("9:16", "720p"), key, p.cutout, { w: 0.125, h: 0.3 });
+      assert.ok(b.left >= 0 && b.right <= 1, JSON.stringify(b));
+    }
+  }
+});
+
 test("1080p ring keeps the largest sharp photo instead of shrinking into a thumbnail", () => {
   const p = SAMPLE_PRODUCTS.find(p => p.id === "taki");
   const frame = frameSize("9:16", "1080p");

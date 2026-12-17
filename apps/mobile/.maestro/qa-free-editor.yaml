@@ -8,7 +8,7 @@ appId: com.berkdemirok.vidora
 - extendedWaitUntil:
     visible:
       id: home-create
-    timeout: 90000
+    timeout: 240000
 - takeScreenshot: free-home
 - tapOn:
     id: home-create

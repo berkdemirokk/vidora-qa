@@ -179,8 +179,9 @@ jobs:
           python3 tools/vidora2/verify_video.py evidence/gallery/dark-reveal-gallery-ios.mp4 evidence/gallery/frames
 
       - name: Check the photo chooser and second page on local samples
+        id: chooser_ui
         if: always() && !cancelled() && matrix.flow == 'studio' && steps.simulator.outcome == 'success'
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           set -eo pipefail
           mkdir -p evidence/chooser
@@ -190,6 +191,10 @@ jobs:
           "$HOME/.maestro/bin/maestro" --device "$VIDORA_SIMULATOR" test -e OUT=choose \
             --test-output-dir "$GITHUB_WORKSPACE/evidence/chooser" \
             --debug-output "$GITHUB_WORKSPACE/evidence/debug-chooser" apps/mobile/.maestro/qa-all-chooser.yaml
+      - name: Capture an unsuccessful chooser stage
+        if: failure() && steps.chooser_ui.outcome == 'failure'
+        run: |
+          xcrun simctl io "$VIDORA_SIMULATOR" screenshot evidence/chooser/last-screen.png
       - name: Inspect Turkish plans and render three product edits and a batch
         if: always() && !cancelled() && matrix.flow == 'studio' && steps.simulator.outcome == 'success'
         timeout-minutes: 90

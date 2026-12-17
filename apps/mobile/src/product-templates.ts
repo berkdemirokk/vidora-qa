@@ -3735,12 +3735,25 @@ export const PHOTO_LIMITS = {
   minSide: 600,
 } as const;
 
+type PhotoMask = { width: number; height: number; x?: number; y?: number };
+
+/** Match the mask's 2048 px native decode before measuring the subject in the original. */
+export function photoFraming(mask: PhotoMask, photo?: { width: number; height: number } | null) {
+  const subject = mask.x !== undefined && mask.y !== undefined ? { x: mask.x, y: mask.y } : undefined;
+  if (!photo || !(photo.width > 0) || !(photo.height > 0)) return { subject };
+  const k = Math.min(1, 2048 / Math.max(photo.width, photo.height));
+  const w = Math.min(1, mask.width / (photo.width * k));
+  const h = Math.min(1, mask.height / (photo.height * k));
+  // A tiny mask entirely to one side can be just a detached lid.
+  const partial = w * h < 0.1 && Math.abs((subject?.x ?? 0.5) - 0.5) > w / 2;
+  return { subject, extent: { w, h }, partial };
+}
+
 /** Gentle hints about the seller's photo; nothing is blocked. */
-export function photoWarnings(cutout: {
-  width: number;
-  height: number;
-  quality?: PhotoQuality | null;
-}): PhotoWarning[] {
+export function photoWarnings(
+  cutout: PhotoMask & { quality?: PhotoQuality | null },
+  photo?: { width: number; height: number } | null,
+): PhotoWarning[] {
   const out: PhotoWarning[] = [];
   const q = cutout.quality;
   if (q && q.sharpness >= 0 && q.sharpness < PHOTO_LIMITS.minSharpness)
@@ -3751,7 +3764,7 @@ export function photoWarnings(cutout: {
     q.brightness < PHOTO_LIMITS.minBrightness
   )
     out.push("dark");
-  if (Math.max(cutout.width, cutout.height) < PHOTO_LIMITS.minSide)
+  if (Math.max(cutout.width, cutout.height) < PHOTO_LIMITS.minSide && !photoFraming(cutout, photo).partial)
     out.push("small");
   return out;
 }
