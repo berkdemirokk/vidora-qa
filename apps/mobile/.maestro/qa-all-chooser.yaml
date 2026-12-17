@@ -65,8 +65,9 @@ appId: com.berkdemirok.vidora
 - tapOn:
     id: "chooser-ritim"
     retryTapIfNoChange: false
+# The toolbar mounts before the first frame. Wait for the player itself.
 - extendedWaitUntil:
     visible:
-      id: "tool-template|render-cancel|save-photos|render-button"
+      id: preview-play
     timeout: 300000
 - takeScreenshot: ${OUT}-4-editor
