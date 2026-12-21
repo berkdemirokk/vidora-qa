@@ -79,7 +79,7 @@ export default function Paywall() {
     { lang } = useContext(Language),
     pro = usePro(),
     insets = useSafeAreaInsets(),
-    { fontScale, height } = useWindowDimensions(),
+    { fontScale, height, width } = useWindowDimensions(),
     params = useLocalSearchParams<{
       frame?: string;
       ratio?: string;
@@ -395,6 +395,7 @@ export default function Paywall() {
   const bigText = fontScale >= 1.5;
   // Short phones: drop the proof image so every plan row sits above the footer.
   const compact = height < 700;
+  const stackPrice = width < 390 || fontScale > 1.15;
   // The own-video hero would push the plan rows under the footer on short phones.
   const heroOn = !!ownVideo && !compact;
   const footer = (
@@ -678,6 +679,7 @@ export default function Paywall() {
                     style={({ pressed }) => [
                       styles.plan,
                       compact && styles.compactPlan,
+                      stackPrice && styles.wrappedPlan,
                       selected && styles.chosen,
                       pressed && !selected && { backgroundColor: Theme.pressed },
                     ]}
@@ -729,11 +731,11 @@ export default function Paywall() {
                         </Text>
                       )}
                     </View>
-                    <View style={styles.priceBlock}>
+                    <View style={[styles.priceBlock, stackPrice && styles.priceBelow]}>
                       <Text
-                        numberOfLines={1}
+                        numberOfLines={stackPrice ? 2 : 1}
                         adjustsFontSizeToFit
-                        minimumFontScale={0.7}
+                        minimumFontScale={0.85}
                         maxFontSizeMultiplier={MaxScale.paywallTitle}
                         style={[
                           styles.price,
@@ -1016,6 +1018,8 @@ const styles = StyleSheet.create({
     gap: Space.s,
   },
   planTitle: { ...Type.title, fontSize: 20, lineHeight: 26 },
+  wrappedPlan: { flexWrap: "wrap", rowGap: Space.s },
+  priceBelow: { width: "100%", maxWidth: "100%", alignItems: "flex-start", paddingLeft: 26 + Space.m },
   priceBlock: { alignItems: "flex-end", gap: 2, flexShrink: 1, maxWidth: 150 },
   price: {
     ...Type.numeric,
