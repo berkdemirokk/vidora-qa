@@ -2868,7 +2868,7 @@ export default function CreateProductVideo() {
    * One still style: the white main image (text-free) or the end card of the
    * current design in a social shape. Same Pro gate as the other images.
    */
-  async function saveStillStyle(id: StillStyleId) {
+  async function saveStillStyle(id: StillStyleId, checkCancelled?: () => void) {
     if (!cutout) return;
     const style = stillStyleById(id);
     if (style.kind === "white") {
@@ -2881,13 +2881,14 @@ export default function CreateProductVideo() {
         },
         cutout.uri,
         { width: cutout.width, height: cutout.height },
+        checkCancelled,
       );
       return;
     }
     if (!specInput) return;
     // Recipes and the editorial video: their own end card in that shape.
     const made = modeSpec(style.ratio as AspectRatio, "1080p", false);
-    if (made) return saveStillToPhotos({ ...made, music: null });
+    if (made) return saveStillToPhotos({ ...made, music: null }, checkCancelled);
     await saveStillToPhotos(
       guardAiScene(
         buildSpec({
@@ -2899,6 +2900,7 @@ export default function CreateProductVideo() {
         }),
         aiScene,
       ),
+      checkCancelled,
     );
   }
   const stillStyle = (id: StillStyleId) => {
@@ -2946,8 +2948,8 @@ export default function CreateProductVideo() {
       try {
         const summary = await runExportAll(
           EXPORT_ALL_STEPS,
-          async (step: ExportStep) => {
-            if (step.kind === "still") return saveStillStyle(step.still);
+          async (step: ExportStep, _index, checkCancelled) => {
+            if (step.kind === "still") return saveStillStyle(step.still, checkCancelled);
             // Recipe and editorial modes: every shape is that video with its
             // beat, saved with the variant / editorial fields for Düzenle.
             const plan = exportAllStep(state, step.ratio, !!shapeSpec);
@@ -2962,6 +2964,7 @@ export default function CreateProductVideo() {
                     watermark: false,
                     lang: lng,
                   });
+            checkCancelled();
             const clip = await renderProductVideo(
               videoSpec,
               (state.headline.trim() || t("Video", "Video")).slice(0, 50) +
@@ -2971,7 +2974,7 @@ export default function CreateProductVideo() {
               () => {},
             );
             try {
-              await saveToPhotos(clip);
+              await saveToPhotos(clip, checkCancelled);
             } catch (error) {
               removeClip(clip);
               throw error;

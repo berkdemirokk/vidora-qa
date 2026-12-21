@@ -40,7 +40,7 @@ export type ExportAllSummary = {
  */
 export async function runExportAll(
   steps: readonly ExportStep[],
-  run: (step: ExportStep, index: number) => Promise<void>,
+  run: (step: ExportStep, index: number, checkCancelled: () => void) => Promise<void>,
   hooks: {
     onStep?: (index: number, step: ExportStep) => void;
     isCancelled?: () => boolean;
@@ -55,6 +55,10 @@ export async function runExportAll(
     firstError: null,
     aborted: false,
   };
+  // Check again after async preparation, before handing a file to Photos.
+  const checkCancelled = () => {
+    if (hooks.isCancelled?.()) throw new Error("Export cancelled");
+  };
   for (let index = 0; index < steps.length; index++) {
     if (hooks.isCancelled?.()) {
       summary.cancelled = true;
@@ -63,7 +67,7 @@ export async function runExportAll(
     const step = steps[index];
     hooks.onStep?.(index, step);
     try {
-      await run(step, index);
+      await run(step, index, checkCancelled);
       summary.saved++;
     } catch (error) {
       if (hooks.isCancelled?.()) {

@@ -567,8 +567,8 @@ export const fr: Readonly<Record<string, string>> = {
     "L'enregistrement nécessite Vidora Pro.",
   "Kayıtlı adres ve erişim anahtarı bu iPhone'dan silinir. İş istasyonundaki projeler silinmez.":
     "L'adresse et la clé d'accès enregistrées sont supprimées de cet iPhone. Les projets sur la station de travail ne sont pas supprimés.",
-  "Kayıtlı erişim anahtarı artık geçerli değil (iş istasyonunda değişmiş veya iptal edilmiş olabilir). Güvenlik için silindi; yeni anahtarı gir.":
-    "La clé d'accès enregistrée n'est plus valide (elle a peut-être été modifiée ou révoquée sur la station de travail). Elle a été supprimée par sécurité ; saisis la nouvelle clé.",
+  "Kayıtlı erişim anahtarı geçersiz. Yeni anahtarı gir.":
+    "La clé d’accès enregistrée est invalide. Saisis la nouvelle clé.",
   "Kayıtlı iş istasyonuna bağlanılıyor":
     "Connexion à la station de travail enregistrée",
   "Kayıtlı iş istasyonuna bağlanılıyor…":

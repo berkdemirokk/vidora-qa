@@ -559,8 +559,8 @@ export const it: Readonly<Record<string, string>> = {
   "Kaydetmek için Vidora Pro gerekir.": "Per salvare serve Vidora Pro.",
   "Kayıtlı adres ve erişim anahtarı bu iPhone'dan silinir. İş istasyonundaki projeler silinmez.":
     "L'indirizzo e la chiave di accesso salvati vengono rimossi da questo iPhone. I progetti sulla workstation non vengono eliminati.",
-  "Kayıtlı erişim anahtarı artık geçerli değil (iş istasyonunda değişmiş veya iptal edilmiş olabilir). Güvenlik için silindi; yeni anahtarı gir.":
-    "La chiave di accesso salvata non è più valida (potrebbe essere stata cambiata o revocata sulla workstation). È stata rimossa per sicurezza; inserisci la nuova chiave.",
+  "Kayıtlı erişim anahtarı geçersiz. Yeni anahtarı gir.":
+    "La chiave di accesso salvata non è valida. Inserisci la nuova chiave.",
   "Kayıtlı iş istasyonuna bağlanılıyor": "Connessione alla workstation salvata",
   "Kayıtlı iş istasyonuna bağlanılıyor…":
     "Connessione alla workstation salvata…",

@@ -559,8 +559,8 @@ export const ptBR: Readonly<Record<string, string>> = {
   "Kaydetmek için Vidora Pro gerekir.": "Salvar exige o Vidora Pro.",
   "Kayıtlı adres ve erişim anahtarı bu iPhone'dan silinir. İş istasyonundaki projeler silinmez.":
     "O endereço e a chave de acesso salvos são removidos deste iPhone. Os projetos na estação de trabalho não são excluídos.",
-  "Kayıtlı erişim anahtarı artık geçerli değil (iş istasyonunda değişmiş veya iptal edilmiş olabilir). Güvenlik için silindi; yeni anahtarı gir.":
-    "A chave de acesso salva não é mais válida (pode ter sido alterada ou revogada na estação de trabalho). Ela foi removida por segurança; digite a nova chave.",
+  "Kayıtlı erişim anahtarı geçersiz. Yeni anahtarı gir.":
+    "A chave de acesso salva é inválida. Insira a nova chave.",
   "Kayıtlı iş istasyonuna bağlanılıyor":
     "Conectando à estação de trabalho salva",
   "Kayıtlı iş istasyonuna bağlanılıyor…":

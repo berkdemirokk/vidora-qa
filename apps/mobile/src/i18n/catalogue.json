@@ -528,7 +528,7 @@
  "Kaydet ve paylaş": "Save and share",
  "Kaydetmek için Vidora Pro gerekir.": "Saving needs Vidora Pro.",
  "Kayıtlı adres ve erişim anahtarı bu iPhone'dan silinir. İş istasyonundaki projeler silinmez.": "The saved address and access key are removed from this iPhone. Projects on the workstation are not deleted.",
- "Kayıtlı erişim anahtarı artık geçerli değil (iş istasyonunda değişmiş veya iptal edilmiş olabilir). Güvenlik için silindi; yeni anahtarı gir.": "The saved access key is no longer valid (it may have been changed or revoked on the workstation). It was removed for safety; enter the new key.",
+ "Kayıtlı erişim anahtarı geçersiz. Yeni anahtarı gir.": "The saved access key is invalid. Enter the new key.",
  "Kayıtlı iş istasyonuna bağlanılıyor": "Connecting to saved workstation",
  "Kayıtlı iş istasyonuna bağlanılıyor…": "Connecting to saved workstation…",
  "Kayıtlı iş istasyonunu unut": "Forget saved workstation",

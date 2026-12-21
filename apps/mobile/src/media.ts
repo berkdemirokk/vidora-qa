@@ -624,13 +624,14 @@ function removeShareCopies() {
   }
 }
 /** Save a clip to the Photos library using add-only permission. */
-export async function saveToPhotos(clip: Clip) {
+export async function saveToPhotos(clip: Clip, checkCancelled?: () => void) {
   const permission = await MediaLibrary.requestPermissionsAsync(true);
   if (!permission.granted)
     throw new PermissionError(
       "Fotoğraflar'a ekleme izni verilmedi. Ayarlar > Vidora > Fotoğraflar bölümünden izin verebilirsin.",
       "Permission to add to Photos was denied. You can allow it in Settings > Vidora > Photos.",
     );
+  checkCancelled?.();
   await addFileToPhotos(uri(clip));
 }
 

@@ -46,10 +46,11 @@ export async function ensurePhotosAccess(): Promise<void> {
  * access must already be granted (`ensurePhotosAccess`). The temporary file
  * is removed afterwards.
  */
-export async function saveStill(spec: ProductVideoSpec): Promise<void> {
+export async function saveStill(spec: ProductVideoSpec, checkCancelled?: () => void): Promise<void> {
   // exportStill's default moment is the end card, where every text shows.
   const uri = await exportStill(spec);
   try {
+    checkCancelled?.();
     await addToPhotos(uri);
   } finally {
     try {
@@ -65,9 +66,10 @@ export async function saveStill(spec: ProductVideoSpec): Promise<void> {
  * Render the end card of `spec` as a full-size image (the 1080p frame of the
  * chosen ratio when the spec says 1080p) and add it to Photos.
  */
-export async function saveStillToPhotos(spec: ProductVideoSpec): Promise<void> {
+export async function saveStillToPhotos(spec: ProductVideoSpec, checkCancelled?: () => void): Promise<void> {
   await ensurePhotosAccess();
-  await saveStill(spec);
+  checkCancelled?.();
+  await saveStill(spec, checkCancelled);
 }
 
 /**
@@ -80,8 +82,10 @@ export async function saveMarketplaceImage(
   preset: MarketplaceImage,
   product: string,
   productSize: { width: number; height: number },
+  checkCancelled?: () => void,
 ): Promise<{ bytes: number; oversize: boolean }> {
   await ensurePhotosAccess();
+  checkCancelled?.();
   const spec = buildMainImageSpec({
     product,
     productSize,
@@ -95,6 +99,7 @@ export async function saveMarketplaceImage(
     maxBytes: MARKETPLACE_MAX_BYTES,
   });
   try {
+    checkCancelled?.();
     await addToPhotos(uri);
   } finally {
     try {

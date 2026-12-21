@@ -2,10 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Modal,
+  Pressable,
   StyleSheet,
   View,
   useWindowDimensions,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { File, Paths } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -54,6 +58,7 @@ import {
   Button,
   Choice,
   Field,
+  Icon,
   Notice,
   ProgressBar,
   Screen,
@@ -103,7 +108,7 @@ export default function CoverScreen() {
     [price, setPrice] = useState(""),
     [cta, setCta] = useState(""),
     [reelRatio, setReelRatio] = useState<"9:16" | "4:5">("9:16"),
-    [preview, setPreview] = useState<string | null>(null),
+    [expanded, setExpanded] = useState(false),
     [working, setWorking] = useState(false),
     [busy, setBusy] = useState<"still" | "reel" | null>(null),
     [progress, setProgress] = useState(0),
@@ -202,6 +207,10 @@ export default function CoverScreen() {
     [supported, input, subject, stage],
   );
 
+  const [frame, setFrame] = useState<{ uri: string; still: typeof still } | null>(null);
+  const preview = frame?.uri ?? null;
+  const closePreview = () => setExpanded(false);
+
   // A small preview of the still, redrawn shortly after each change.
   useEffect(() => {
     if (!still || busy) return;
@@ -220,7 +229,7 @@ export default function CoverScreen() {
           }
           const old = previewNow.current;
           previewNow.current = made.uri;
-          setPreview(made.uri);
+          setFrame({ uri: made.uri, still });
           if (old) removeFile(old);
         })
         .catch((e: unknown) => {
@@ -401,7 +410,7 @@ export default function CoverScreen() {
     if (isPro) return void (kind === "image" ? saveCover() : makeReel());
     offerFreeExport(null);
     offerAfterPurchase(() => void (kind === "image" ? saveLatest : reelLatest).current());
-    openPaywall(router, kind, { frame: preview, ratio: "4:5" });
+    openPaywall(router, kind, { frame: frame?.still === still ? preview : null, ratio: "4:5" });
   }
 
   // At most 40 % of the window height (0.8 = 4:5), so the fields start on the first screen (QA run 46).
@@ -499,7 +508,36 @@ export default function CoverScreen() {
             <ActivityIndicator color={Theme.muted} />
           </View>
         )}
+        {preview && frame?.still === still && !busy && !working && (
+          <Pressable
+            testID="cover-expand"
+            accessibilityRole="button"
+            accessibilityLabel={t("Önizlemeyi büyüt", "Enlarge preview")}
+            onPress={() => setExpanded(true)}
+            style={({ pressed }) => [styles.expand, { opacity: pressed ? 0.65 : 1 }]}
+          >
+            <View style={styles.badge}>
+              <Icon name="arrow.up.left.and.arrow.down.right" />
+            </View>
+          </Pressable>
+        )}
       </View>
+      {expanded && preview && (
+        <Modal animationType="none" onRequestClose={closePreview}>
+          <StatusBar style="light" />
+          <SafeAreaView style={{ flex: 1, backgroundColor: Theme.text }} onAccessibilityEscape={closePreview}>
+            <Pressable
+              style={{ flex: 1 }}
+              accessibilityRole="button"
+              accessibilityLabel={t("Dergi kapağı", "Magazine cover") + ". " + t("Kapat", "Close")}
+              onPress={closePreview}
+            >
+              <Image accessibilityIgnoresInvertColors source={{ uri: preview }} resizeMode="contain" style={StyleSheet.absoluteFill} />
+            </Pressable>
+            <Button onInk plain testID="cover-close-preview" label={t("Kapat", "Close")} onPress={closePreview} />
+          </SafeAreaView>
+        </Modal>
+      )}
       {stage === "failed" && !!error && <Notice text={error} />}
       {stage === "ready" && (
         <>
@@ -611,6 +649,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
     backgroundColor: Theme.surface,
+  },
+  expand: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "flex-end",
+    justifyContent: "flex-end",
+    padding: Space.s,
+  },
+  badge: {
+    padding: Space.s,
+    borderRadius: 24,
+    backgroundColor: Theme.bg,
   },
   spinner: {
     ...StyleSheet.absoluteFill,

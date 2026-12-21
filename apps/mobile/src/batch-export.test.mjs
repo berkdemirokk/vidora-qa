@@ -146,3 +146,18 @@ test("batch items keep an optional name and price; a queue saved before them rea
   assert.equal(cut.items[0].name.length, 60);
   assert.equal("price" in cut.items[0], false);
 });
+test("cancel during preparation prevents the next Photos write, including the last step", async () => {
+  for (let stop = 0; stop < EXPORT_ALL_STEPS.length; stop++) {
+    let cancelled = false, writes = 0;
+    const result = await runExportAll(EXPORT_ALL_STEPS, async (_, index, check) => {
+      await Promise.resolve();
+      if (index === stop) cancelled = true;
+      check();
+      writes++;
+    }, { isCancelled: () => cancelled });
+    assert.equal(result.cancelled, true);
+    assert.equal(result.saved, stop);
+    assert.equal(result.failed.length, 0);
+    assert.equal(writes, stop);
+  }
+});

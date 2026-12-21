@@ -324,8 +324,8 @@ function Engine() {
           setToken("");
           setMessage(
             t(
-              "Kayıtlı erişim anahtarı artık geçerli değil (iş istasyonunda değişmiş veya iptal edilmiş olabilir). Güvenlik için silindi; yeni anahtarı gir.",
-              "The saved access key is no longer valid (it may have been changed or revoked on the workstation). It was removed for safety; enter the new key.",
+              "Kayıtlı erişim anahtarı geçersiz. Yeni anahtarı gir.",
+              "The saved access key is invalid. Enter the new key.",
             ),
           );
         } else {
