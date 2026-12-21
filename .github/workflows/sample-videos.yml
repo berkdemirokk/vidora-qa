@@ -1,0 +1,100 @@
+name: Simulator sample exports
+on:
+  push:
+    branches: [qa/native-18-dec21]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: xcode-27
+    timeout-minutes: 110
+    env:
+      CI: "1"
+      EXPO_PUBLIC_SCREENSHOT_MODE: "1"
+      EXPO_PUBLIC_TESTER_PRO: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Select a compatible iPhone runtime
+        run: |
+          # Device-specific runtimes (e.g. iOS-27-2-iPhone19-4) reject ordinary iPhones.
+          pair=$(xcrun simctl list runtimes available -j | python3 -c '
+          import json, re, sys
+          runtimes = [r for r in json.load(sys.stdin)["runtimes"]
+                      if re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-\d+(-\d+)*", r["identifier"])]
+          runtime = max(runtimes, key=lambda r: tuple(map(int, r["version"].split("."))))
+          devices = {d["name"]: d["identifier"] for d in runtime.get("supportedDeviceTypes", [])}
+          choices = ["iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e"] if sys.argv[1] == "free" else []
+          choices.extend(("iPhone 17", "iPhone 16"))
+          device = next((devices[name] for name in choices if name in devices), "com.apple.CoreSimulator.SimDeviceType.iPhone-17")
+          print(runtime["identifier"], device)
+          ' "studio")
+          read -r runtime device <<< "$pair"
+          echo "Simulator: $device $runtime"
+          udid=$(xcrun simctl create VidoraCinematic "$device" "$runtime")
+          echo "VIDORA_SIMULATOR=$udid" >> "$GITHUB_ENV"
+      - run: npm ci --no-audit --no-fund
+      - name: Generate the iOS workspace
+        working-directory: apps/mobile
+        run: |
+          npm pkg set main=./sample-test.ts --workspaces=false
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install --clean
+          cd ios
+          pod install
+      - name: Compile the simulator app
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          workspaces=( *.xcworkspace )
+          workspace="${workspaces[0]}"
+          scheme="${workspace%.xcworkspace}"
+          xcodebuild -quiet -workspace "$workspace" -scheme "$scheme" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/vidora-cinematic" CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/vidora-cinematic-build.log"
+      - name: Install the app in an iPhone simulator
+        id: simulator
+        run: |
+          app=$(find "$RUNNER_TEMP/vidora-cinematic/Build/Products" -maxdepth 2 -name '*.app' -type d | head -1)
+          udid="$VIDORA_SIMULATOR"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "VIDORA_SIMULATOR_APP=$app" >> "$GITHUB_ENV"
+          xcrun simctl install "$udid" "$app"
+          xcrun simctl privacy "$udid" grant photos-add com.berkdemirok.vidora
+          xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100
+      - name: Render bundled sample products only
+        timeout-minutes: 65
+        run: |
+          id=com.berkdemirok.vidora
+          docs="$(xcrun simctl get_app_container "$VIDORA_SIMULATOR" "$id" data)/Documents"
+          dest="$RUNNER_TEMP/sample-exports"
+          mkdir "$dest"
+          xcrun simctl launch "$VIDORA_SIMULATOR" "$id"
+          n=0
+          for ((i=0; i<720; i++)); do
+            if [[ -s "$docs/failed.txt" ]]; then cat "$docs/failed.txt"; exit 1; fi
+            if [[ -s "$docs/results.tsv" ]]; then
+              while IFS=$'\t' read -r name file frames; do
+                [[ "$name" =~ ^[a-zA-Z0-9-]+$ && "$file" =~ ^[a-zA-Z0-9-]+[.]mp4$ ]] || exit 1
+                if [[ ! -e "$dest/$name.mp4" ]]; then
+                  cp "$docs/KareviaMedia/$file" "$dest/$name.mp4"
+                  n=$((n+1))
+                  echo "$n $name $frames"
+                fi
+              done < "$docs/results.tsv"
+            fi
+            if [[ "$n" == 18 ]]; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sample-exports
+          retention-days: 1
+          path: ${{ runner.temp }}/sample-exports/*.mp4
