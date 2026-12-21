@@ -22,6 +22,13 @@ import {
   recipeChoice,
   variantsOfRecipe,
 } from "./gallery.ts";
+
+test("compact hero moves actions below the poster on narrow or enlarged layouts", () => {
+  const phone = { width: 390, height: 844, safeTop: 47 };
+  assert.equal(compactHeroLayout(phone).wideActions, false);
+  assert.equal(compactHeroLayout({ ...phone, width: 320 }).wideActions, true);
+  assert.equal(compactHeroLayout({ ...phone, fontScale: 1.5 }).wideActions, true);
+});
 import { RECIPES, VARIANTS, variantById } from "./recipes/index.ts";
 import { buildRecipeSpec } from "./recipes/build.ts";
 import { YENI_KOLEKSIYON } from "./recipes/yeni-koleksiyon.ts";
@@ -193,7 +200,9 @@ test("Home's hero leaves the first shelf on screen", () => {
     }
   }
   // Odd input never gives NaN.
-  for (const v of Object.values(compactHeroLayout({ width: NaN, height: NaN, safeTop: NaN })))
+  const { wideActions, ...geometry } = compactHeroLayout({ width: NaN, height: NaN, safeTop: NaN, fontScale: NaN });
+  assert.equal(wideActions, true);
+  for (const v of Object.values(geometry))
     assert.ok(Number.isFinite(v));
 });
 

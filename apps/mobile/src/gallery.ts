@@ -280,8 +280,10 @@ export function compactHeroLayout(g: {
   width: number;
   height: number;
   safeTop: number;
+  fontScale?: number;
 }): {
   top: number;
+  wideActions: boolean;
   posterWidth: number;
   posterHeight: number;
   columnWidth: number;
@@ -305,6 +307,7 @@ export function compactHeroLayout(g: {
     posterWidth,
     posterHeight,
     columnWidth,
+    wideActions: columnWidth < 150 * Math.max(1, fin(g.fontScale ?? 1)),
     heroHeight: top + posterHeight + HERO_BOTTOM,
   };
 }

@@ -433,10 +433,47 @@ function CompactHero({
     width: window.width,
     height: window.height,
     safeTop: insets.top,
+    fontScale: window.fontScale,
   });
   const pw = layout.posterWidth,
     ph = layout.posterHeight;
-  return (
+  // Give buttons the full row when the poster leaves too little room for text.
+  const { wideActions } = layout;
+  const actions = (
+    <View style={styles.compactActions}>
+      <Button
+        primary
+        testID="home-create"
+        label={t("Fotoğraf seç", "Choose a photo")}
+        onPress={onCreate}
+      />
+      {/* A real draft replaces the sample link; else the sample starts. */}
+      {onResume ? (
+        <>
+          <Button
+            plain
+            testID="home-resume-draft"
+            label={t("Taslağına devam et", "Resume your draft")}
+            onPress={onResume}
+          />
+          <Button
+            plain
+            testID="home-sample"
+            label={t("Örnekle dene", "Try a sample")}
+            onPress={onSample}
+          />
+        </>
+      ) : (
+        <Button
+          plain
+          testID="sample-try"
+          label={t("Örnekle dene", "Try a sample")}
+          onPress={onSample}
+        />
+      )}
+    </View>
+  );
+  const hero = (
     <View
       style={[
         styles.compact,
@@ -493,7 +530,7 @@ function CompactHero({
       </View>
       {/* As tall as the poster: the headline on top, the two promises in the middle, the
           actions on the poster's bottom edge (QA run 46: 45 % of the column was blank). */}
-      <View style={[styles.compactColumn, { minHeight: ph }]}>
+      <View style={[styles.compactColumn, { minHeight: ph }, wideActions && { justifyContent: "center" }]}>
         <View accessible accessibilityRole="header">
           <Text
             numberOfLines={1}
@@ -531,40 +568,15 @@ function CompactHero({
                 "The preview is free. Exporting needs Vidora Pro.",
               )}
         </Text>
-        <View style={styles.compactActions}>
-          <Button
-            primary
-            testID="home-create"
-            label={t("Fotoğraf seç", "Choose a photo")}
-            onPress={onCreate}
-          />
-          {/* A real draft replaces the sample link; else the sample starts. */}
-          {onResume ? (
-            <>
-              <Button
-                plain
-                testID="home-resume-draft"
-                label={t("Taslağına devam et", "Resume your draft")}
-                onPress={onResume}
-              />
-              <Button
-                plain
-                testID="home-sample"
-                label={t("Örnekle dene", "Try a sample")}
-                onPress={onSample}
-              />
-            </>
-          ) : (
-            <Button
-              plain
-              testID="sample-try"
-              label={t("Örnekle dene", "Try a sample")}
-              onPress={onSample}
-            />
-          )}
-        </View>
+        {!wideActions && actions}
       </View>
     </View>
+  );
+  return (
+    <>
+      {hero}
+      {wideActions && <View style={styles.wideActions}>{actions}</View>}
+    </>
   );
 }
 
@@ -1414,6 +1426,7 @@ const styles = StyleSheet.create({
   compactClaim: { fontSize: 13, lineHeight: 18, color: Theme.muted },
   compactClaimBold: { fontFamily: Face.bold, fontWeight: "700", color: Theme.text },
   compactActions: { gap: 4 },
+  wideActions: { paddingHorizontal: Space.gutter, paddingBottom: 12 },
   compactHeadline: { ...Type.display, ...displayMetrics(30, POSTER_SCALE) },
   // As `block` below, scaled from 41 to 30 pt.
   compactBlock: { alignSelf: "flex-start", marginTop: -2 },
