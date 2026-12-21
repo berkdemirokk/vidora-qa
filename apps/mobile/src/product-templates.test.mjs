@@ -1606,3 +1606,32 @@ test("grade opt-ins and lockup text validate", () => {
   assert.deepEqual(specProblems({ ...spec, texts }), []);
   assert.ok(specProblems({ ...spec, texts: [{ ...texts[0], lockup: "yes" }] }).length > 0);
 });
+
+test("full product stays inside the slow push for coats, bottles and logo boxes", () => {
+  for (const template of ["lightTour", "editorial", "unboxing", "campaign", "discount", "showcase"])
+    for (const ratio of ["9:16", "4:5", "1:1"])
+      for (const width of [400, 240, 1150]) {
+        const productSize = { width, height: 1000 };
+        const spec = buildSpec({
+          ...base, template, ratio, productSize, headline: "", price: "", badge: "", cta: "",
+        });
+        const label = `${template} ${ratio} ${width}`;
+        assert.deepEqual(closeUpProblems(spec, productSize), [], label);
+        const aspect = width / 1000;
+        const rh = ratioHeight(ratio);
+        const maxScale = Math.max(...spec.keys.map(k => k.scale));
+        const fit = Math.min(1, 0.9 / (maxScale * rh * aspect));
+        const zoom = Math.max(spec.camera.zoomFrom, spec.camera.zoomTo);
+        if (width === 400 && template === "lightTour") assert.equal(zoom, 1.14);
+        for (let i = 0; i < spec.duration * spec.fps; i++) {
+          if (template === "campaign" && i / spec.fps < spec.keys[1].t) continue;
+          const k = poseAt(spec.keys, i / spec.fps);
+          const h = k.scale * fit;
+          const angle = Math.abs(k.rotation) * Math.PI / 180;
+          const w = h * (aspect * Math.cos(angle) + Math.sin(angle)) * rh;
+          const height = h * (Math.cos(angle) + aspect * Math.sin(angle));
+          assert.ok((Math.abs(k.x - 0.5) + w / 2) * zoom <= 0.490001, label);
+          assert.ok((Math.abs(k.y - 0.5) + height / 2) * zoom <= 0.490001, label);
+        }
+      }
+});

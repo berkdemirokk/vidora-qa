@@ -2957,6 +2957,26 @@ function buildSpecOnce<R extends FrameRatio>(
           down: placed ? 0.02 : 0.2,
         },
   );
+  // The slow push also runs between cuts. Measure the unzoomed silhouette
+  // at export cadence, including rotation and spring overshoot, then leave
+  // 1% at the closest edge. Keep the campaign's intentional slide-in.
+  if (input.productSize && info.id !== "detail") {
+    const aspect = input.productSize.width / Math.max(1, input.productSize.height);
+    const neutral = {
+      duration, ratio, aspect, fit: fitFactor(cleared, ratio, aspect),
+      camera: { zoomFrom: 1, zoomTo: 1 }, parallax: 0,
+    };
+    const wide = { t: 0, zoom: 1, focusX: 0, focusY: 0 };
+    let cap = Math.max(camera.zoomFrom, camera.zoomTo);
+    for (let frame = 0; frame < duration * 30; frame++) {
+      const t = frame / 30;
+      if (info.id === "campaign" && t < cleared[1].t) continue;
+      const b = closeUpBox(cleared, wide, t, neutral);
+      const radius = Math.max(0.5 - b.left, b.right - 0.5, 0.5 - b.top, b.bottom - 0.5);
+      cap = Math.min(cap, Math.max(1, 0.49 / radius));
+    }
+    camera = { zoomFrom: Math.min(camera.zoomFrom, cap), zoomTo: Math.min(camera.zoomTo, cap) };
+  }
   const limitedShots = limitShots(shots, cleared, {
     duration,
     camera,
