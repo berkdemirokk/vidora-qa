@@ -1837,6 +1837,7 @@ export const s = StyleSheet.create({
   },
   selected: { backgroundColor: Theme.text, borderColor: Theme.text },
   buttonText: {
+    flexShrink: 1,
     fontFamily: Face.extra,
     fontSize: 17,
     lineHeight: 22,

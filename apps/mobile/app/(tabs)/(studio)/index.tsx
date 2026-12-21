@@ -439,6 +439,8 @@ function CompactHero({
     ph = layout.posterHeight;
   // Give buttons the full row when the poster leaves too little room for text.
   const { wideActions } = layout;
+  // Keep both lines at the same size before the native translation fit pass.
+  const headline = displayMetrics(Math.max(18, Math.min(30, Math.floor(layout.columnWidth / 5.6))), POSTER_SCALE);
   const actions = (
     <View style={styles.compactActions}>
       <Button
@@ -536,7 +538,7 @@ function CompactHero({
             numberOfLines={1}
             adjustsFontSizeToFit
             maxFontSizeMultiplier={POSTER_SCALE}
-            style={styles.compactHeadline}
+            style={[styles.compactHeadline, headline]}
           >
             {t("BİR FOTOĞRAF.", "ONE PHOTO.")}
           </Text>
@@ -546,7 +548,7 @@ function CompactHero({
               numberOfLines={1}
               adjustsFontSizeToFit
               maxFontSizeMultiplier={POSTER_SCALE}
-              style={styles.compactHeadline}
+              style={[styles.compactHeadline, headline]}
             >
               {t("BİR REKLAM.", "ONE AD.")}
             </Text>
@@ -1423,19 +1425,18 @@ const styles = StyleSheet.create({
     color: Theme.bg,
   },
   compactColumn: { flex: 1, gap: Space.m, justifyContent: "space-between" },
-  compactClaim: { fontSize: 13, lineHeight: 18, color: Theme.muted },
+  compactClaim: { fontFamily: Face.medium, fontSize: 14, lineHeight: 20, color: Theme.muted },
   compactClaimBold: { fontFamily: Face.bold, fontWeight: "700", color: Theme.text },
-  compactActions: { gap: 4 },
+  compactActions: { gap: 4, alignItems: "stretch" },
   wideActions: { paddingHorizontal: Space.gutter, paddingBottom: 12 },
-  compactHeadline: { ...Type.display, ...displayMetrics(30, POSTER_SCALE) },
-  // As `block` below, scaled from 41 to 30 pt.
-  compactBlock: { alignSelf: "flex-start", marginTop: -2 },
+  compactHeadline: { ...Type.display, maxWidth: "100%" },
+  compactBlock: { alignSelf: "flex-start", maxWidth: "100%", marginTop: 4 },
   compactBlockFill: {
     position: "absolute",
-    top: -7,
+    height: "38%",
     bottom: 0,
-    left: -4,
-    right: -4,
+    left: -2,
+    right: -2,
     backgroundColor: Theme.accent,
   },
   home: { flex: 1, backgroundColor: Theme.surface },
