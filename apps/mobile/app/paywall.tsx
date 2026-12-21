@@ -137,6 +137,7 @@ export default function Paywall() {
   // has committed, so the calling screen has re-rendered with Pro and its
   // pending action uses the Pro settings. Deterministic, unlike a timer.
   const handedOff = useRef(false);
+  const storeBusy = useRef(false);
   useEffect(() => {
     if (!purchased || !pro.isPro || handedOff.current) return;
     handedOff.current = true;
@@ -218,6 +219,8 @@ export default function Paywall() {
     );
   }
   async function run(kind: Exclude<Busy, null>, job: () => Promise<void>) {
+    if (storeBusy.current) return;
+    storeBusy.current = true;
     setBusy(kind);
     setMessage("");
     try {
@@ -225,6 +228,7 @@ export default function Paywall() {
     } catch (error) {
       explain(error);
     } finally {
+      storeBusy.current = false;
       setBusy(null);
     }
   }

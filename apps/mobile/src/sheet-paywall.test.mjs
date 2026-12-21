@@ -57,3 +57,11 @@ test("paywall: own-video hero, two plan rows, weekly behind Diğer planlar, ids 
   // Prices, ids and purchase logic are not part of this layout change.
   assert.match(src, /pro\.purchase\(id\)/);
 });
+
+test("buy and restore share a synchronous lock until the store finishes", () => {
+  const src = read("app/paywall.tsx");
+  const run = src.slice(src.indexOf("async function run("), src.indexOf("const buy ="));
+  assert.match(run, /if \(storeBusy.current\) return;\s*storeBusy.current = true;[\s\S]*await job\(\)/);
+  assert.match(run, /finally \{\s*storeBusy.current = false;/);
+  for (const action of ["buy", "restore"]) assert.ok(src.includes(`void run("${action}",`));
+});
