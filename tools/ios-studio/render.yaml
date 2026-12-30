@@ -1,0 +1,18 @@
+appId: com.berkdemirok.vidora
+---
+- extendedWaitUntil:
+    visible:
+      id: "render-button"
+    timeout: 60000
+- tapOn:
+    id: "render-button"
+- extendedWaitUntil:
+    visible:
+      id: "save-photos"
+    timeout: 900000
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 10-result
+- tapOn: "Videoyu duraklat|Pause video"
+- assertVisible: "Videoyu oynat|Play video"
+- tapOn: "Videoyu oynat|Play video"
