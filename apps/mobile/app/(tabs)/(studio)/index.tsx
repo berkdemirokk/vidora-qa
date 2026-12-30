@@ -434,6 +434,7 @@ function ClipMedia({
  * past it at large text sizes.
  */
 function CompactHero({
+  project,
   clip,
   onOpen,
   onCreate,
@@ -441,6 +442,7 @@ function CompactHero({
   onResume,
   playing,
 }: {
+  project?: DraftSummary | null;
   clip?: Clip;
   onOpen?: () => void;
   onCreate: () => void;
@@ -461,8 +463,9 @@ function CompactHero({
     fontScale: window.fontScale,
   });
   // Preserve the full 9:16 media and let copy wrap independently of it.
-  const pw = Math.min(layout.posterWidth, window.fontScale > 1.25 ? 84 : 112);
-  const ph = Math.round(pw * 16 / 9);
+  const pw = Math.min(layout.posterWidth, 138);
+  const ph = Math.round(pw * (project && !clip ? 1.25 : 16 / 9));
+  const featured = project && !clip ? project : null;
   const actions = (
     <View style={styles.compactActions}>
       <Button
@@ -489,11 +492,14 @@ function CompactHero({
       style={[
         styles.compact,
         window.fontScale > 1.3 && { flexDirection: "column", alignItems: "stretch" },
-        { paddingTop: layout.top },
+        { marginTop: insets.top, paddingTop: Math.max(16, layout.top - insets.top) },
       ]}
     >
       <View style={[styles.compactPoster, { width: pw, height: ph, alignSelf: "center" }]}>
-        {clip ? (
+        {featured ? (
+          <Image accessible={false} source={{ uri: featured.thumbnail }} resizeMode="contain"
+            style={{ width: pw, height: ph }} />
+        ) : clip ? (
           <ClipMedia
             key={clip.id}
             clip={clip}
@@ -510,7 +516,11 @@ function CompactHero({
             playing={playing}
           />
         )}
-        {clip && onOpen ? (
+        {featured && onResume ? (
+          <Pressable accessibilityRole="button" onPress={onResume}
+            accessibilityLabel={[t("Taslağı aç", "Open draft"), featured.headline, featured.price].filter(Boolean).join(", ")}
+            style={StyleSheet.absoluteFill} />
+        ) : clip && onOpen ? (
           <Pressable
             testID="home-hero"
             accessibilityRole="button"
@@ -532,10 +542,18 @@ function CompactHero({
         )}
       </View>
       <View style={[styles.compactColumn, window.fontScale > 1.3 && { flex: 0 }]}>
-        <Text style={styles.brand}>{clip ? t("SON VİDEON", "LATEST VIDEO") : "VIDORA"}</Text>
+        <Text style={styles.brand}>{featured ? t("SON TASLAK", "LATEST DRAFT") : clip ? t("SON VİDEON", "LATEST VIDEO") : "VIDORA"}</Text>
         <Text accessibilityRole="header" style={styles.compactHeadline}>
-          {t("Video Stüdyosu", "Video Studio")}
+          {featured ? draftTitle(featured, t("Taslak", "Draft")) : clip ? displayName(clip.name) : t("Video Stüdyosu", "Video Studio")}
         </Text>
+        {featured && <Text style={styles.offer}>{[featured.price, featured.ratio].filter(Boolean).join("  ·  ")}</Text>}
+      </View>
+    </View>
+  );
+  return (
+    <>
+      {hero}
+      <View style={styles.wideActions}>
         <Text testID="home-claim" style={styles.compactClaim}>
           {isPro
             ? t("En fazla 8 fotoğraf seç, metni ve müziği düzenle.", "Choose up to 8 photos, then edit the text and music.")
@@ -544,13 +562,8 @@ function CompactHero({
                 "The preview is free. Exporting needs Vidora Pro.",
               )}
         </Text>
+        {actions}
       </View>
-    </View>
-  );
-  return (
-    <>
-      {hero}
-      <View style={styles.wideActions}>{actions}</View>
     </>
   );
 }
@@ -1108,6 +1121,7 @@ export default function Studio() {
         }}
       >
         <CompactHero
+          project={draft}
           clip={latest}
           onOpen={latest ? () => openClip(latest) : undefined}
           onCreate={create}
@@ -1411,15 +1425,16 @@ const styles = StyleSheet.create({
   bottle: { width: 36, height: 48 },
   cinemaTitle: { fontSize: 17, fontWeight: "600", color: Theme.text },
   cinemaDetail: { fontSize: 14, color: Theme.muted },
-  compact: { flexDirection: "row-reverse", alignItems: "center", gap: 16, paddingHorizontal: Space.gutter, paddingBottom: 16, backgroundColor: Theme.bg },
+  compact: { flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: Space.gutter, paddingBottom: 24, backgroundColor: Theme.text },
   compactPoster: { borderRadius: 18, overflow: "hidden", backgroundColor: Theme.surface },
   compactColumn: { flex: 1, gap: 8, justifyContent: "center" },
-  brand: { fontSize: 12, letterSpacing: 1.6, fontWeight: "700", color: Theme.muted },
-  compactHeadline: { fontSize: 28, fontWeight: "700", color: Theme.text, letterSpacing: -0.5 },
+  brand: { fontSize: 13, letterSpacing: 1.4, fontWeight: "700", color: Theme.accent },
+  compactHeadline: { fontSize: 29, fontWeight: "700", color: Theme.bg, letterSpacing: -0.5 },
+  offer: { fontSize: 17, fontWeight: "600", color: Theme.bg, fontVariant: ["tabular-nums"] },
   compactClaim: { fontSize: 16, color: Theme.muted },
   inlineActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-around", columnGap: Space.l },
   compactActions: { gap: 2, alignItems: "stretch" },
-  wideActions: { paddingHorizontal: Space.gutter, paddingBottom: Space.xs },
+  wideActions: { paddingHorizontal: Space.gutter, paddingTop: Space.l, gap: Space.m },
   home: { flex: 1, backgroundColor: Theme.surface },
   homePoster: { position: "absolute", top: 0, left: 0 },
   // QA only (poster-diag): tiny and nearly transparent, still in the tree.
