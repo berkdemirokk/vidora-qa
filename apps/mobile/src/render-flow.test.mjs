@@ -124,9 +124,10 @@ test("saved videos keep a poster until the first decoded frame and allow retry",
   assert.match(video, /autoPlay=\{focused && !reduceMotion\}/);
 });
 
-test("result navigation stays inside a portrait video and the status bar is readable on ink", () => {
+test("result reserves a safe-area navigation row outside even a narrow portrait video; status bar readable on ink", () => {
   const result = read("./studio/result-view.tsx");
-  assert.match(result, /styles\.topRow,\s*\{[^}]*left: videoLeft \+ Space\.m,\s*right: videoLeft \+ Space\.m/);
+  assert.match(result, /styles\.topRow,\s*\{ top: navTop, left: Space\.l, right: Space\.l \}/);
+  assert.match(result, /const top = navTop \+ \(onEdit \|\| onDone \? 44 \+ Space\.s : 0\)/);
   const { ios } = JSON.parse(read("../app.json")).expo;
   assert.equal(ios.infoPlist.UIViewControllerBasedStatusBarAppearance, true);
   assert.match(create, /statusBarStyle: SINGLE_FLOW && result \? "light" : "dark"/);

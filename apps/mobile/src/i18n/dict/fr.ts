@@ -604,8 +604,8 @@ export const fr: Readonly<Record<string, string>> = {
   "Kitaplık'a ayrı bir video olarak eklendi. Düzenleme bilgisi kaydedilemedi; taslağın ve önceki videolar duruyor.":
     "Ajouté à ta bibliothèque comme vidéo à part. Ses détails de montage n'ont pas pu être enregistrés ; ton brouillon et les vidéos précédentes sont conservés.",
   "Kitaplık'a eklendi.": "Ajouté à ta bibliothèque.",
-  "Kitaplık'ta duruyor. Paylaşmak için Fotoğraflar'a kaydet.":
-    "Il est dans ta bibliothèque. Enregistre-le dans Photos pour le partager.",
+  "Kitaplık’ta hazır. Doğrudan paylaşabilir veya Fotoğraflar’a kaydedebilirsin.":
+    "Prêt dans ta bibliothèque. Partage directement ou enregistre dans Photos.",
   "Kitaplık'taki önceki sürümün yerini aldı. Fotoğraflar'a kaydettiğin kopyalar değişmez.":
     "Il a remplacé la version précédente dans ta bibliothèque. Les copies enregistrées dans Photos ne changent pas.",
   "Kitaplıktan ekle": "Ajouter depuis la bibliothèque",

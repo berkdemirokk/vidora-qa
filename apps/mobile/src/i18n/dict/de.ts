@@ -601,8 +601,8 @@ export const de: Readonly<Record<string, string>> = {
   "Kitaplık'a ayrı bir video olarak eklendi. Düzenleme bilgisi kaydedilemedi; taslağın ve önceki videolar duruyor.":
     "Als eigenes Video zu deiner Mediathek hinzugefügt. Die Bearbeitungsdetails konnten nicht gesichert werden; dein Entwurf und frühere Videos bleiben erhalten.",
   "Kitaplık'a eklendi.": "Zu deiner Mediathek hinzugefügt.",
-  "Kitaplık'ta duruyor. Paylaşmak için Fotoğraflar'a kaydet.":
-    "Es ist in deiner Mediathek. Sichere es in Fotos, um es zu teilen.",
+  "Kitaplık’ta hazır. Doğrudan paylaşabilir veya Fotoğraflar’a kaydedebilirsin.":
+    "In deiner Bibliothek bereit. Direkt teilen oder in Fotos speichern.",
   "Kitaplık'taki önceki sürümün yerini aldı. Fotoğraflar'a kaydettiğin kopyalar değişmez.":
     "Es hat die vorherige Version in deiner Mediathek ersetzt. In Fotos gesicherte Kopien bleiben unverändert.",
   "Kitaplıktan ekle": "Aus Mediathek hinzufügen",

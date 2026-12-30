@@ -12,6 +12,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   findNodeHandle,
 } from "react-native";
@@ -105,6 +106,8 @@ export function ResultView({
     insets = useSafeAreaInsets(),
     reduceMotion = useReduceMotion(),
     upper = useUpper();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const compactActions = windowWidth < 360 || fontScale > 1.3;
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const [stage, setStage] = useState({ width: 0, height: 0 });
   // Height of the single flow's action bar (measured).
@@ -227,8 +230,8 @@ export function ResultView({
         )
       : note ||
         t(
-          "Kitaplık'ta duruyor. Paylaşmak için Fotoğraflar'a kaydet.",
-          "It's in your Library. Save to Photos to share.",
+          "Kitaplık’ta hazır. Doğrudan paylaşabilir veya Fotoğraflar’a kaydedebilirsin.",
+          "Ready in your Library. Share directly or save to Photos.",
         )
     : note || t("Kitaplık'a eklendi.", "Added to your Library.");
 
@@ -238,7 +241,9 @@ export function ResultView({
     // The video is a rounded card on the ink stage, between the status bar and
     // the action bar (never under the clock; QA run 46). It shows whole
     // (contain), centred, as wide as its shape and that height allow.
-    const top = insets.top + Space.xs;
+    const navTop = insets.top + Space.xs;
+    // Reserve navigation outside the video: a portrait can be far narrower than the screen.
+    const top = navTop + (onEdit || onDone ? 44 + Space.s : 0);
     const space =
       barHeight > 0 ? Math.max(0, frame.height - barHeight - top - Space.s) : 0;
     const videoHeight = Math.min(space, frame.width / aspect);
@@ -309,12 +314,13 @@ export function ResultView({
             </Text>
           </View>
         )}
-        {/* Navigation sits over the stage (back to the editor, leave); tools stay in the bar. */}
+        {/* Full-width navigation has its own safe-area row, even for a narrow portrait. */}
         <View
+          testID="result-navigation"
           pointerEvents="box-none"
           style={[
             styles.topRow,
-            { top: videoTop + Space.xl, left: videoLeft + Space.m, right: videoLeft + Space.m },
+            { top: navTop, left: Space.l, right: Space.l },
           ]}
         >
           {onEdit ? (
@@ -322,8 +328,10 @@ export function ResultView({
               accessibilityRole="button"
               testID="result-edit"
               onPress={onEdit}
+              disabled={busy}
+              accessibilityState={{ disabled: busy }}
               hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-              style={({ pressed }) => [styles.overPill, pressed && Press.text]}
+              style={({ pressed }) => [styles.overPill, pressed && Press.text, busy && { opacity: 0.4 }]}
             >
               <Icon name="chevron.left" size={14} color={Theme.onMedia} />
               <Text
@@ -342,8 +350,10 @@ export function ResultView({
               accessibilityRole="button"
               testID="result-bar-done"
               onPress={onDone}
+              disabled={busy}
+              accessibilityState={{ disabled: busy }}
               hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-              style={({ pressed }) => [styles.overPill, pressed && Press.text]}
+              style={({ pressed }) => [styles.overPill, pressed && Press.text, busy && { opacity: 0.4 }]}
             >
               <Text
                 style={styles.overText}
@@ -374,8 +384,8 @@ export function ResultView({
             },
           ]}
         >
-          <View style={styles.saveRow}>
-            <View style={styles.saveGrow}>
+          <View testID="result-actions" style={[styles.saveRow, compactActions && styles.stackRow]}>
+            <View style={compactActions ? undefined : styles.saveGrow}>
               {saved ? (
                 <Button
                   onInk
@@ -417,15 +427,17 @@ export function ResultView({
             </View>
           </View>
           {(showListing || showCaption) && (
-            <View style={styles.toolRow}>
+            <View testID="result-tools" style={[styles.toolRow, compactActions && styles.stackRow]}>
               {showCaption && (
                 <Pressable
                   accessibilityRole="button"
                   testID="caption-open"
                   disabled={busy}
+                  accessibilityState={{ disabled: busy }}
                   onPress={() => setCaptionOpen(true)}
                   style={({ pressed }) => [
                     styles.tool,
+                    compactActions && { flex: 0 },
                     pressed && Press.text,
                     busy && { opacity: 0.4 },
                   ]}
@@ -433,9 +445,6 @@ export function ResultView({
                   <Icon name="text.alignleft" size={15} color={Theme.raised} />
                   <Text
                     style={styles.toolText}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}
                     maxFontSizeMultiplier={MaxScale.chrome}
                   >
                     {t("Açıklama yaz", "Write caption")}
@@ -447,9 +456,11 @@ export function ResultView({
                   accessibilityRole="button"
                   testID="result-listing"
                   disabled={busy}
+                  accessibilityState={{ disabled: busy }}
                   onPress={() => setListingOpen(true)}
                   style={({ pressed }) => [
                     styles.tool,
+                    compactActions && { flex: 0 },
                     pressed && Press.text,
                     busy && { opacity: 0.4 },
                   ]}
@@ -457,9 +468,6 @@ export function ResultView({
                   <Icon name="tag" size={15} color={Theme.raised} />
                   <Text
                     style={styles.toolText}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}
                     maxFontSizeMultiplier={MaxScale.chrome}
                   >
                     {t("İlan metni", "Listing text")}
@@ -666,7 +674,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Space.xs,
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: Space.m,
     borderRadius: 18,
     backgroundColor: Theme.scrim,
@@ -706,6 +714,7 @@ const styles = StyleSheet.create({
   },
   saveRow: { flexDirection: "row", gap: Space.s },
   saveGrow: { flex: 1 },
+  stackRow: { flexDirection: "column" },
   toolRow: { flexDirection: "row", gap: Space.s },
   // Outlined on ink: a tool, not navigation (those sit over the stage).
   tool: {

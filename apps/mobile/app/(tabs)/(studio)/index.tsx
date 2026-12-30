@@ -903,10 +903,14 @@ export default function Studio() {
   // for the rest and never starts short. One picker at a time.
   const picking = useRef(false);
   const [pickError, setPickError] = useState(false);
+  // Recover the exact user intent (including cut, season or variant) after a picker error.
+  const retryPick = useRef<(() => Promise<unknown>) | null>(null);
+  useAnnounce(pickError && !missing ? t("Fotoğraf açılamadı.", "Could not open the photo.") : null);
   const pickVariant = useCallback(
-    async (variant: RecipeVariant) => {
+    async (variant: RecipeVariant): Promise<boolean | undefined> => {
       if (picking.current) return;
       picking.current = true;
+      retryPick.current = null;
       setPickError(false);
       try {
         const photos = await pickProductPhotos(variant.recipe.maxPhotos);
@@ -929,6 +933,7 @@ export default function Studio() {
         return true;
       } catch (error) {
         diag("gallery photo pick failed", { error });
+        retryPick.current = () => pickVariant(variant);
         setPickError(true);
         setSheetVariant(null);
         setSheetCut(null);
@@ -987,6 +992,7 @@ export default function Studio() {
   const pickEditorial = useCallback(async (cut: string, season?: string): Promise<boolean> => {
     if (picking.current) return false;
     picking.current = true;
+    retryPick.current = null;
     setPickError(false);
     try {
       const photos = await pickProductPhotos(8);
@@ -1001,6 +1007,7 @@ export default function Studio() {
       return true;
     } catch (error) {
       diag("gallery photo pick failed", { error });
+      retryPick.current = () => pickEditorial(cut, season);
       setPickError(true);
       setSheetVariant(null);
       setSheetCut(null);
@@ -1059,9 +1066,10 @@ export default function Studio() {
     });
   }, []);
   // The Dergi kapağı card: one photo, then the cover screen (it separates the subject on the phone).
-  const pickCover = useCallback(async () => {
+  const pickCover = useCallback(async (): Promise<void> => {
     if (picking.current) return;
     picking.current = true;
+    retryPick.current = null;
     setPickError(false);
     try {
       let photo: string | undefined;
@@ -1077,6 +1085,7 @@ export default function Studio() {
       routerNow.current.push({ pathname: "/cover", params: { photo } });
     } catch (error) {
       diag("cover photo pick failed", { error });
+      retryPick.current = () => pickCover();
       setPickError(true);
     } finally {
       picking.current = false;
@@ -1179,8 +1188,11 @@ export default function Studio() {
       </ScrollView>
       {!missing && pickError && (
         <View style={[styles.pickError, { paddingBottom: tabInset }]}>
-          <Notice text={t("Fotoğraf açılamadı.", "Could not open the photo.")}
-            action={{ label: t("Kapat", "Close"), onPress: () => setPickError(false) }} />
+          <View accessibilityLiveRegion="polite">
+            <Notice text={t("Fotoğraf açılamadı.", "Could not open the photo.")}
+              action={{ label: t("Tekrar dene", "Try again"), onPress: () => void retryPick.current?.(), disabled: retryPick.current === null }} />
+          </View>
+          <Button plain label={t("Kapat", "Close")} onPress={() => { retryPick.current = null; setPickError(false); }} />
         </View>
       )}
       {missing && (

@@ -596,8 +596,8 @@ export const ptBR: Readonly<Record<string, string>> = {
   "Kitaplık'a ayrı bir video olarak eklendi. Düzenleme bilgisi kaydedilemedi; taslağın ve önceki videolar duruyor.":
     "Adicionado à sua biblioteca como um vídeo separado. Os detalhes de edição não puderam ser salvos; seu rascunho e os vídeos anteriores foram mantidos.",
   "Kitaplık'a eklendi.": "Adicionado à sua biblioteca.",
-  "Kitaplık'ta duruyor. Paylaşmak için Fotoğraflar'a kaydet.":
-    "Está na sua biblioteca. Salve em Fotos para compartilhar.",
+  "Kitaplık’ta hazır. Doğrudan paylaşabilir veya Fotoğraflar’a kaydedebilirsin.":
+    "Pronto na biblioteca. Compartilhe diretamente ou salve no Fotos.",
   "Kitaplık'taki önceki sürümün yerini aldı. Fotoğraflar'a kaydettiğin kopyalar değişmez.":
     "Ele substituiu a versão anterior na sua biblioteca. As cópias salvas em Fotos não mudam.",
   "Kitaplıktan ekle": "Adicionar da biblioteca",

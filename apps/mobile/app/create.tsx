@@ -1866,6 +1866,8 @@ export default function CreateProductVideo() {
         return;
       }
       if (showResult && output) {
+        // Match ResultView's disabled Edit/Done buttons while Photos or Share is active.
+        if (running.current) return;
         setShowResult(false);
         return;
       }
