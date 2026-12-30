@@ -1,0 +1,113 @@
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+    permissions:
+      all: unset
+- extendedWaitUntil:
+    visible:
+      id: "home-scroll"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "workspace-draft-${EMBER_ID}"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "workspace-draft-${SKY_ID}"
+    direction: DOWN
+    timeout: 25000
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 05-workspace
+- tapOn:
+    id: tab-library
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: library-segment
+    commands:
+      - tapOn: "Kitaplık.*|Library.*"
+- extendedWaitUntil:
+    visible:
+      id: "library-segment"
+    timeout: 60000
+- tapOn:
+    id: "library-segment-drafts"
+- extendedWaitUntil:
+    visible:
+      id: "draft-resume-${EMBER_ID}"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "draft-resume-${SKY_ID}"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 06-drafts
+- tapOn:
+    id: "draft-resume-${EMBER_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "render-button"
+    timeout: 180000
+- tapOn:
+    id: "tool-text"
+- extendedWaitUntil:
+    visible:
+      id: "field-headline"
+    timeout: 60000
+- assertVisible: "Ember Oil"
+- scrollUntilVisible:
+    element:
+      id: "field-price"
+    direction: DOWN
+    timeout: 25000
+- assertVisible: "579"
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 07-ember-resumed
+- tapOn:
+    id: "editor-back"
+- extendedWaitUntil:
+    visible:
+      id: "library-segment"
+    timeout: 60000
+- tapOn:
+    id: "library-segment-drafts"
+- extendedWaitUntil:
+    visible:
+      id: "draft-resume-${SKY_ID}"
+    timeout: 60000
+- tapOn:
+    id: "draft-resume-${SKY_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "render-button"
+    timeout: 180000
+- tapOn:
+    id: "tool-text"
+- extendedWaitUntil:
+    visible:
+      id: "field-headline"
+    timeout: 60000
+- assertVisible: "Sky Serum"
+- scrollUntilVisible:
+    element:
+      id: "field-price"
+    direction: DOWN
+    timeout: 25000
+- assertVisible: "849"
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 08-sky-resumed
+- tapOn:
+    id: "tool-template"
+- extendedWaitUntil:
+    visible:
+      id: "editorial-cut-signature"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 09-cut
