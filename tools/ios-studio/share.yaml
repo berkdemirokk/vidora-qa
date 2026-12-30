@@ -1,0 +1,60 @@
+appId: com.berkdemirok.vidora
+---
+- tapOn:
+    id: "share"
+- extendedWaitUntil:
+    visible: ".*(Kopyala|Copy|Save Video|Videoyu Kaydet|Dosyalara Kaydet|Save to Files|AirDrop).*"
+    timeout: 45000
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 11-share
+- tapOn:
+    text: "Kapat|Close|İptal|Cancel"
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: save-photos
+    commands:
+      - swipe:
+          start: 50%, 28%
+          end: 50%, 95%
+          duration: 450
+- extendedWaitUntil:
+    visible:
+      id: "save-photos"
+    timeout: 60000
+- tapOn:
+    id: "save-photos"
+- tapOn:
+    text: "İzin Ver|Allow|Fotoğraf Ekle|Add Photos Only|Yalnızca Fotoğraf Ekle|Allow Adding Photos Only"
+    optional: true
+- extendedWaitUntil:
+    visible: "Kaydedildi|Saved|Fotoğraflar'a kaydedildi|Saved to Photos"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 12-saved
+- tapOn:
+    id: "result-bar-done"
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      visible:
+        text: "^(Fotoğraf seç|Ürün videosu oluştur|Choose a photo|Create a product video)$"
+    commands:
+      - tapOn: "Kitaplık.*|Library.*"
+- extendedWaitUntil:
+    visible:
+      id: "library-segment"
+    timeout: 60000
+- tapOn:
+    id: "library-segment-videos"
+- extendedWaitUntil:
+    visible:
+      id: "library-tile"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 13-library
