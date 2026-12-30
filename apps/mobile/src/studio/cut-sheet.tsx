@@ -21,7 +21,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { chooserCuts, cutLabels, moodWords } from "../cut-ux";
+import { chooserCuts, chooserPageLayout, cutLabels, moodWords } from "../cut-ux";
 import type { GalleryCard } from "../gallery";
 import {
   materialKey,
@@ -375,15 +375,13 @@ export function CutChooser({
   const photos = picked.length > 0 ? picked : kept;
   const t = useT(),
     insets = useSafeAreaInsets(),
-    { width } = useWindowDimensions();
+    { width, height, fontScale } = useWindowDimensions();
   const [room, onRoom] = useMeasuredHeight();
   const gap = Space.s;
-  const tile = Math.floor((width - 2 * Space.gutter - 2 * gap) / 3);
   const count = photos.length;
   const cuts = chooserCuts(photos);
   const [page, setPage] = useState(0);
-  const pages = Math.ceil(cuts.length / 3);
-  const current = Math.min(page, Math.max(0, pages - 1));
+  const {columns, tile, poster, pages, current, start, end} = chooserPageLayout(width, height, fontScale, Space.gutter, gap, cuts.length, page);
   const stripHeight = Math.max(0, Math.min(room, STRIP_MAX));
   // The tiles show these photos in each cut, never a sample product (QA run 46).
   const own: CutMaterial | null =
@@ -463,7 +461,7 @@ export function CutChooser({
               <Icon name="chevron.left" size={16} />
             </Pressable>
             <Text style={styles.detail} accessibilityLiveRegion="polite">
-              {current * 3 + 1}–{Math.min(current * 3 + 3, cuts.length)} / {cuts.length}
+              {start + 1}–{end} / {cuts.length}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel={t("Sonraki kurgular", "Next edits")}
               testID="chooser-next" disabled={current + 1 >= pages} accessibilityState={{ disabled: current + 1 >= pages }}
@@ -473,49 +471,55 @@ export function CutChooser({
           </View>
         )}
         <View style={[styles.tiles, { gap }]}>
-          {cuts.slice(current * 3, current * 3 + 3).map((cut) => {
+          {cuts.slice(start, end).map((cut) => {
             const id = cut.id;
             const name = t(cut.tr, cut.en),
               mood = moodWords(cut.id, cut.bpm),
               seconds = cutDuration(cut);
+            const recommended = id === cuts[0]?.id;
+            const recommendation = recommended ? t("Önerilen kurgu", "Recommended edit") : undefined;
             return (
               <Pressable
                 key={id}
                 testID={"chooser-" + id}
                 accessibilityRole="button"
                 accessibilityLabel={[
+                  recommendation,
                   name,
                   t(mood.tr, mood.en),
                   spokenDuration(t, seconds),
-                ].join(", ")}
+                ].filter(Boolean).join(", ")}
                 onPress={() => onChoose(id)}
                 style={({ pressed }) => [
-                  { width: tile, gap: Space.xs },
+                  { width: tile, gap: Space.xs, alignItems: columns === 1 ? "center" : "stretch", flexDirection: columns === 1 ? "row" : "column" },
                   pressed && Press.media,
                 ]}
               >
                 <View
                   style={[
                     styles.tilePicture,
-                    { width: tile, height: Math.round((tile * 16) / 9) },
+                    { width: poster, height: Math.round((poster * 16) / 9), alignSelf: "center" },
                   ]}
                 >
                   <CutPicture cut={cut} draw={visible} playing={visible} own={own} />
                 </View>
+                <View style={{ flex: columns === 1 ? 1 : undefined, gap: Space.xs }}>
+                {recommendation && <Text style={styles.tileName}>{recommendation}</Text>}
                 <Text
-                  numberOfLines={2}
-                  maxFontSizeMultiplier={MaxScale.chrome}
+                  numberOfLines={columns === 3 ? 2 : undefined}
+                  maxFontSizeMultiplier={columns === 3 ? MaxScale.chrome : undefined}
                   style={styles.tileName}
                 >
                   {name}
                 </Text>
                 <Text
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={MaxScale.chrome}
+                  numberOfLines={columns === 3 ? 1 : undefined}
+                  maxFontSizeMultiplier={columns === 3 ? MaxScale.chrome : undefined}
                   style={styles.tileDetail}
                 >
                   {clockLabel(seconds) + " · " + t(mood.tr, mood.en)}
                 </Text>
+                </View>
               </Pressable>
             );
           })}

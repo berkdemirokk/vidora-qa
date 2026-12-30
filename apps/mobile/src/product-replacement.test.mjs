@@ -69,7 +69,7 @@ test("Dark Reveal clears prior title only after a different photo was successful
     operation: { current: null }, alive: { current: true },
     setBusy() {}, setError() {}, finish() {},
     pickProductPhoto: async () => next, setPhoto: value => { photo = value; },
-    setMode: value => { mode = value; }, setPreview: value => { preview = value; },
+    setFallback() {}, setMode: value => { mode = value; }, setPreview: value => { preview = value; },
     setTitle: value => { title = value; }, describeError: String, t: (_tr, en) => en,
   });
   await run(); // cancel the picker

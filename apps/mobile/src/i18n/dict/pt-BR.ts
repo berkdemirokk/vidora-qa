@@ -3,6 +3,8 @@
  * Generated from tools/extract-i18n.mjs; {0}, {1} are values filled in by the app.
  */
 export const ptBR: Readonly<Record<string, string>> = {
+  "Önerilen kurgu": "Edição recomendada",
+  "Ürün güvenilir biçimde ayrılamadı. Orijinal fotoğraf kullanılıyor.": "Não foi possível isolar o produto com segurança. A foto original será usada.",
   "{0}/{1} fotoğraf · Tümünü karuselde göster": "{0}/{1} fotos · Ver todas no carrossel",
   "{0} çekimde ürün birebir korunamadı; o çekimlerin yerine kendi fotoğrafın kullanılıyor.": "Em {0} cena(s) não foi possível manter o produto exato; sua própria foto é usada no lugar.",
   "yalnızca bu cihazda işlenir ve saklanır.": "são processados e guardados apenas neste dispositivo.",

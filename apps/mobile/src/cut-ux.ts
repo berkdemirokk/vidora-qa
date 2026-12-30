@@ -18,6 +18,19 @@ export function chooserCuts(photos: readonly string[], cuts: readonly EditorialC
   return usable.sort((a, b) => rank(a) - rank(b));
 }
 
+/** Keep each compatible cut reachable, including on small phones and large text settings. */
+export function chooserPageLayout(width: number, height: number, fontScale: number, gutter: number, gap: number, total: number, page: number) {
+  const available = Math.max(0, width - 2 * gutter);
+  const columns = fontScale <= 1.2 && available >= 3 * 104 + 2 * gap ? 3
+    : fontScale < 1.7 && available >= 2 * 132 + gap ? 2 : 1;
+  const tile = Math.max(0, Math.floor((available - (columns - 1) * gap) / columns));
+  const poster = Math.floor(Math.min(tile * (columns === 1 ? 0.36 : 1), height * 0.32 * 9 / 16));
+  const pages = Math.ceil(total / columns);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  const start = current * columns;
+  return {columns, tile, poster, pages, current, start, end: Math.min(start + columns, total)};
+}
+
 /** Every-day word for a cut's music mood, Turkish and English. */
 export const MOOD_WORDS: Readonly<Record<MoodId, { tr: string; en: string }>> = {
   calm: { tr: "Sakin", en: "Calm" },

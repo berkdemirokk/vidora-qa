@@ -53,6 +53,23 @@ import {
 type Source = { uri: string; sample: boolean };
 type Preview = { spec: ProductVideoSpec; frames: string[]; mask?: string };
 type Mode = "studio" | "original";
+type PreviewWork = {stage: "source" | "mask"} | {stage: "frames"; completed: number; total: number};
+
+function PreviewWorkStatus({work, t}: {work: PreviewWork; t: ReturnType<typeof useT>}) {
+  const label = work.stage === "frames"
+    ? t(`Çekimler hazırlanıyor ${work.completed}/${work.total}…`, `Preparing shots ${work.completed}/${work.total}…`)
+    : work.stage === "mask"
+      ? t("Ürün arka plandan ayrılıyor…", "Cutting out the product…")
+      : t("Fotoğraf hazırlanıyor…", "Preparing the photo…");
+  return (
+    <View style={styles.status} testID="dark-reveal-preview-status">
+      <Text style={styles.label} accessibilityLiveRegion="polite" accessibilityRole="text">{label}</Text>
+      {work.stage === "frames" && <View style={{ flexDirection: "row", gap: Space.xs }}>
+        {Array.from({length: work.total}, (_, index) => <View key={index} style={{flex: 1, height: 4, borderRadius: 2, backgroundColor: index < work.completed ? Theme.text : Theme.line}} />)}
+      </View>}
+    </View>
+  );
+}
 
 function discard(uris: string[]) {
   for (const uri of uris) {
@@ -83,6 +100,8 @@ export default function CinematicScreen() {
   const [cancelling, setCancelling] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [previewWork, setPreviewWork] = useState<PreviewWork | null>(null);
+  const [fallback, setFallback] = useState(false);
   const renderLatest = useRef<() => void>(() => {});
 
   useEffect(
@@ -112,6 +131,7 @@ export default function CinematicScreen() {
       setBusy(false);
       setCancelling(false);
       setProgress(null);
+      setPreviewWork(null);
     }
   }
 
@@ -130,6 +150,7 @@ export default function CinematicScreen() {
         if (photo && (photo.uri !== uri || photo.sample !== sample)) setTitle("");
         setPhoto({ uri, sample });
         setMode("studio");
+        setFallback(false);
         setPreview(null);
       }
     } catch (cause) {
@@ -144,6 +165,8 @@ export default function CinematicScreen() {
     operation.current = "preview";
     setBusy(true);
     setError("");
+    setPreviewWork({stage:"source"});
+    if (mode === "studio") setFallback(false);
     const shots: string[] = [];
     let mask: Cutout | null = null;
     let retained = false;
@@ -173,9 +196,12 @@ export default function CinematicScreen() {
           watermark: false,
           original,
         });
+        const total = DARK_REVEAL.previewSeconds.length;
+        setPreviewWork({stage:"frames",completed:0,total});
         for (const time of DARK_REVEAL.previewSeconds) {
           shots.push(await exportStill(spec, time, "jpg", 540));
           if (!alive.current) return;
+          setPreviewWork({stage:"frames",completed:shots.length,total});
         }
         setPreview({
           spec,
@@ -187,6 +213,7 @@ export default function CinematicScreen() {
       const full = { uri: photo.uri, ...source };
       if (photo.sample) return await draw(full, false);
       if (mode === "studio") {
+        setPreviewWork({stage:"mask"});
         mask = await filmCutout(photo.uri);
         if (!alive.current) return;
         if (mask && !isWholePhotoCutout(mask, source) && cutoutTrusted(mask, source))
@@ -194,6 +221,7 @@ export default function CinematicScreen() {
         if (mask) discard([mask.uri]);
         mask = null;
         setMode("original");
+        setFallback(true);
       }
       await draw(full, true);
     } catch (cause) {
@@ -252,6 +280,7 @@ export default function CinematicScreen() {
   const actions = (
     <View style={[styles.actions, { paddingBottom: bottom + Space.s }]}>
       {!!error && <Notice text={error} />}
+      {previewWork && <PreviewWorkStatus work={previewWork} t={t} />}
       {progress !== null ? (
         <>
           <ProgressBar
@@ -403,6 +432,7 @@ export default function CinematicScreen() {
               ]}
               onChange={(value) => {
                 setMode(value);
+                setFallback(false);
                 setPreview(null);
                 setError("");
               }}
@@ -410,7 +440,7 @@ export default function CinematicScreen() {
           )}
           {mode === "original" && (
             <Text style={styles.detail} testID="dark-reveal-original">
-              {t(
+              {fallback ? t("Ürün güvenilir biçimde ayrılamadı. Orijinal fotoğraf kullanılıyor.", "The product could not be isolated reliably. Using the original photo.") : t(
                 "Bu kurguda fotoğrafın arka planı korunur.",
                 "This edit keeps the original photo background.",
               )}
@@ -450,6 +480,7 @@ export default function CinematicScreen() {
 }
 
 const styles = StyleSheet.create({
+  status: { gap: Space.s, borderRadius: Radius.m, backgroundColor: Theme.surface, padding: Space.m },
   stage: {
     borderRadius: Radius.l,
     backgroundColor: Theme.text,

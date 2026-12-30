@@ -3,6 +3,8 @@
  * Generated from tools/extract-i18n.mjs; {0}, {1} are values filled in by the app.
  */
 export const it: Readonly<Record<string, string>> = {
+  "Önerilen kurgu": "Montaggio consigliato",
+  "Ürün güvenilir biçimde ayrılamadı. Orijinal fotoğraf kullanılıyor.": "Non è stato possibile isolare il prodotto in modo affidabile. Si usa la foto originale.",
   "{0}/{1} fotoğraf · Tümünü karuselde göster": "{0}/{1} foto · Mostra tutte nel carosello",
   "{0} çekimde ürün birebir korunamadı; o çekimlerin yerine kendi fotoğrafın kullanılıyor.": "In {0} scatto/i non è stato possibile mantenere il prodotto identico; al suo posto viene usata la tua foto.",
   "yalnızca bu cihazda işlenir ve saklanır.": "vengono elaborati e conservati solo su questo dispositivo.",

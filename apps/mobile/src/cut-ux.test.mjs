@@ -119,3 +119,21 @@ test("the text fields clear while editing", () => {
   const panels = read("./studio/panels.tsx");
   assert.equal((panels.match(/clearButtonMode="while-editing"/g) ?? []).length, 4);
 });
+
+test("chooser adapts page geometry and preserves every compatible choice", async () => {
+  const { chooserPageLayout } = await import("./cut-ux.ts");
+  const cuts = chooserCuts(["a","b","c"], EDITORIAL_CUTS);
+  for (const [width,height,fontScale,columns] of [[390,844,1,3],[320,568,1,2],[390,844,2,1]]) {
+    const shown = [];
+    for (let page=0;page<Math.ceil(cuts.length/columns);page++) {
+      const l = chooserPageLayout(width,height,fontScale,20,8,cuts.length,page);
+      assert.equal(l.columns,columns);
+      assert.ok(l.tile*columns+8*(columns-1)<=width-40);
+      assert.ok(l.poster<=l.tile);
+      assert.ok(l.poster*16/9<=height*.33);
+      shown.push(...cuts.slice(l.start,l.end));
+    }
+    assert.deepEqual(shown,cuts);
+    assert.equal(chooserPageLayout(width,height,fontScale,20,8,cuts.length,999).end,cuts.length);
+  }
+});
