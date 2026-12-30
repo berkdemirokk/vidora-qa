@@ -3433,6 +3433,7 @@ export default function CreateProductVideo() {
   // The preview is the largest thing on screen on every tool: at least half
   // the screen on a large phone, 42% on the smallest. A frame that is bound
   // by the width needs less, and the panel gets the rest (critique 11).
+  const multiRowTabs = screen.width < 360 || screen.fontScale > 1.25;
   const previewShare = Math.min(
       0.5,
       Math.max(0.42, 0.42 + ((screen.height - 667) / (932 - 667)) * 0.08),
@@ -3483,6 +3484,7 @@ export default function CreateProductVideo() {
               120,
               Math.min(area * 0.6, Math.max(area * 0.5, 216 + 150)) -
                 150 -
+                (multiRowTabs ? 52 : 0) -
                 (!isPro && !proLoading ? 20 : 0),
             )
         : undefined;
@@ -3700,7 +3702,7 @@ export default function CreateProductVideo() {
             : progress !== null
               ? t("Video hazırlanıyor", "Rendering")
               : SINGLE_FLOW
-                ? t("Ürün videosu", "Product video")
+                ? t("Video Stüdyosu", "Video Studio") + " · " + shownRatio
                 : draftTitle({ headline }, t("Ürün videosu", "Product video")),
           headerLargeTitleEnabled: false,
           headerLeft: () =>

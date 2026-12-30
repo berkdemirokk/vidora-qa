@@ -3,6 +3,12 @@
  * Generated from tools/extract-i18n.mjs; {0}, {1} are values filled in by the app.
  */
 export const ptBR: Readonly<Record<string, string>> = {
+  "Daha az göster": "Mostrar menos",
+  "İlk taslağın burada görünecek.": "Seu primeiro rascunho aparecerá aqui.",
+  "Projeler güncellenemedi.": "Não foi possível atualizar os projetos.",
+  "Tüm taslaklar": "Todos os rascunhos",
+  "Yükleniyor…": "Carregando…",
+
   "Önerilen kurgu": "Edição recomendada",
   "Ürün güvenilir biçimde ayrılamadı. Orijinal fotoğraf kullanılıyor.": "Não foi possível isolar o produto com segurança. A foto original será usada.",
   "{0}/{1} fotoğraf · Tümünü karuselde göster": "{0}/{1} fotos · Ver todas no carrossel",

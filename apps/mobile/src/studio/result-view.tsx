@@ -102,6 +102,10 @@ export function ResultView({
   /** The app language, preferred for the listing text. */
   lang?: string;
 }) {
+  const exportRatioLabel = (value: number) => {
+    const formats = [[9/16, "9:16"], [4/5, "4:5"], [1, "1:1"], [2/3, "2:3"]] as const;
+    return formats.find(([ratio]) => Math.abs(value-ratio) < 0.005)?.[1] ?? "";
+  };
   const t = useT(),
     insets = useSafeAreaInsets(),
     reduceMotion = useReduceMotion(),
@@ -384,6 +388,10 @@ export function ResultView({
             },
           ]}
         >
+          <View testID="result-export-summary" style={styles.exportSummary}>
+            <Text accessibilityRole="header" style={styles.exportTitle}>{t("Videon hazır", "Your video is ready")}</Text>
+            <Text style={styles.exportMeta}>{[exportRatioLabel(aspect), clockLabel(duration ?? length)].filter(Boolean).join(" · ")}</Text>
+          </View>
           <View testID="result-actions" style={[styles.saveRow, compactActions && styles.stackRow]}>
             <View style={compactActions ? undefined : styles.saveGrow}>
               {saved ? (
@@ -712,6 +720,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.l,
     gap: 10,
   },
+  exportSummary: { gap: Space.xs, paddingBottom: Space.xs, borderBottomWidth: 1, borderBottomColor: Theme.muted },
+  exportTitle: { fontFamily: Face.extra, fontSize: 21, fontWeight: "800", color: Theme.onMedia },
+  exportMeta: { fontFamily: Face.bold, fontSize: 13, color: Theme.raised },
   saveRow: { flexDirection: "row", gap: Space.s },
   saveGrow: { flex: 1 },
   stackRow: { flexDirection: "column" },

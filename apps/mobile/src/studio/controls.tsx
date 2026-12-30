@@ -17,6 +17,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -610,8 +611,10 @@ export function EditorTabs<T extends string>({
   disabled?: boolean;
 }) {
   const t = useT();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 360 || fontScale > 1.25;
   return (
-    <View accessibilityRole="tablist" style={styles.pillRow}>
+    <View accessibilityRole="tablist" style={[styles.pillRow, compact && styles.pillRowCompact]}>
       {tabs.map((tab) => {
         const selected = tab.id === active;
         return (
@@ -647,6 +650,7 @@ export function EditorTabs<T extends string>({
             }}
             style={({ pressed }) => [
               styles.pill,
+              compact && styles.pillCompact,
               selected && styles.pillOn,
               disabled && { opacity: 0.4 },
               pressed && !selected && Press.filled,
@@ -744,11 +748,13 @@ export function EditorSheet({
 }
 
 const styles = StyleSheet.create({
-  pillRow: { flexDirection: "row", gap: Space.s, alignItems: "center" },
+  pillRow: { flexDirection: "row", gap: Space.xs, alignItems: "stretch" },
+  pillRowCompact: { flexWrap: "wrap" },
+  pillCompact: { flexBasis: "46%", flexGrow: 1 },
   pill: {
-    minHeight: 44,
-    paddingHorizontal: 16,
-    borderRadius: 22,
+    flex: 1, minWidth: 0, minHeight: 48,
+    paddingHorizontal: Space.xs, paddingVertical: Space.xs,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
@@ -760,6 +766,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     color: Theme.text,
+    textAlign: "center",
   },
   editorSheet: {
     backgroundColor: Theme.bg,

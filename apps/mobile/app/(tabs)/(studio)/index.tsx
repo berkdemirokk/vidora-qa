@@ -14,7 +14,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
-  libraryVersion,
   list,
   listSync,
   thumbnailUri,
@@ -26,19 +25,19 @@ import sampleBottle from "../../../assets/sample-product-cutout.png";
 import sampleProduct from "../../../assets/sample-product.jpg";
 import {
   editRatio,
-  isSampleCutout,
   listDrafts,
+  type DraftSummary,
 } from "../../../src/draft-store";
 import { templateById, type TemplateId } from "../../../src/product-templates";
 import type { BackdropId } from "../../../src/backdrops";
 import {
   HOME_POSTER_COPY,
   POSTER_BACKDROP,
-  SAMPLE_COPY,
   usePosterDiag,
   useTemplatePoster,
 } from "../../../src/sample-frames";
 import { compactHeroLayout, missingPhotos } from "../../../src/gallery";
+import { draftTitle } from "../../../src/drafts";
 import { openEditor } from "../../../src/studio/open-editor";
 import { TemplateGallery } from "../../../src/studio/template-gallery";
 import {
@@ -56,8 +55,6 @@ import { File, Paths } from "expo-file-system";
 import { editorialSample } from "../../../src/editorial-sample";
 import { SampleProductsRow } from "../../../src/studio/sample-products-row";
 import {
-  SAMPLE_PRODUCTS,
-  isSampleProductCopy,
   type SampleProduct,
 } from "../../../src/sample-products";
 import { posterProductForCut } from "../../../src/gallery-posters";
@@ -101,35 +98,9 @@ const exportsOf = (clips: Clip[]) =>
     .filter((clip) => clip.kind === "export")
     .sort((a, b) => b.created - a.created);
 
-/** The draft Home offers to resume: the newest real one (null if none). */
-type ResumeDraft = { id: string; sourceClip: string | null };
-function newestRealDraft(): ResumeDraft | null {
-  try {
-    for (const draft of listDrafts()) {
-      // An untouched sample is not worth resuming (no marker is stored, so
-      // it is recognised by its bundled copy).
-      const untouched =
-        (["tr", "en"] as const).some(
-          (code) =>
-            draft.headline === SAMPLE_COPY[code].headline &&
-            draft.price === SAMPLE_COPY[code].price,
-        ) ||
-        isSampleProductCopy(draft.headline, draft.price);
-      // A changed photo is real work even when the texts still match.
-      const samePhoto =
-        isSampleCutout(draft.cutout) !== false ||
-        SAMPLE_PRODUCTS.some(
-          (p) =>
-            p.cutout.width === draft.cutout?.width &&
-            p.cutout.height === draft.cutout?.height,
-        );
-      if (!untouched || !samePhoto)
-        return { id: draft.id, sourceClip: draft.sourceClip };
-    }
-  } catch {
-    // Unreadable drafts: no resume button.
-  }
-  return null;
+/** Every readable draft is a project. Never guess that a user's image is a sample. */
+function readWorkspaceDrafts(): DraftSummary[] {
+  return listDrafts();
 }
 
 /** The frame shape of an export ("9:16" when unknown). */
@@ -146,6 +117,56 @@ const RATIO_ASPECT: Record<string, number> = {
   "1:1": 1,
   "2:3": 2 / 3,
 };
+
+/** Local projects are discoverable, with distinct imagery and exact draft IDs. */
+function StudioWorkspace({
+  drafts, expanded, onToggle, onOpen, onRefresh, failure, refreshing,
+}: {
+  drafts: DraftSummary[];
+  expanded: boolean;
+  onToggle: () => void;
+  onOpen: (draft: DraftSummary) => void;
+  onRefresh: () => void;
+  failure: boolean;
+  refreshing: boolean;
+}) {
+  const t = useT();
+  const shown = expanded ? drafts : drafts.slice(0, 3);
+  return (
+    <View style={styles.workspace} testID="home-workspace">
+      <View style={styles.workspaceHeader}>
+        <Text accessibilityRole="header" style={styles.workspaceTitle}>{t("Taslaklar", "Drafts")}</Text>
+        <View style={styles.workspaceCount}>
+          <Text style={styles.workspaceCountText}>{drafts.length}</Text>
+        </View>
+      </View>
+      {failure ? (
+        <Notice text={t("Projeler güncellenemedi.", "Could not refresh projects.")}
+          action={{ label: t("Tekrar dene", "Try again"), onPress: onRefresh, disabled: refreshing }} />
+      ) : null}
+      {shown.length === 0 && !failure && (
+        <Text style={styles.workspaceDetail} accessibilityLiveRegion="polite">
+          {refreshing ? t("Yükleniyor…", "Loading…") : t("İlk taslağın burada görünecek.", "Your first draft will appear here.")}
+        </Text>
+      )}
+      {shown.map((draft) => (
+        <Pressable key={draft.id} testID={`workspace-draft-${draft.id}`}
+          accessibilityRole="button" onPress={() => onOpen(draft)}
+          style={({ pressed }) => [styles.workspaceRow, pressed && Press.media]}>
+          <Image accessible={false} source={{ uri: draft.thumbnail }} resizeMode="cover" style={styles.workspaceThumb} />
+          <View style={styles.workspaceCopy}>
+            <Text style={styles.workspaceName}>{draftTitle(draft, t("Taslak", "Draft"))}</Text>
+            <Text style={styles.workspaceDetail}>{draft.ratio}</Text>
+          </View>
+          <Icon name="chevron.right" size={16} color={Theme.text} />
+        </Pressable>
+      ))}
+      {drafts.length > 3 && (
+        <Button plain label={expanded ? t("Daha az göster", "Show less") : t("Tüm taslaklar", "All drafts")} onPress={onToggle} />
+      )}
+    </View>
+  );
+}
 
 /** Name and one detail under the hero video, never on top of it. */
 function Caption({ title, detail }: { title: string; detail?: string }) {
@@ -534,6 +555,7 @@ function CompactHero({
           actions on the poster's bottom edge (QA run 46: 45 % of the column was blank). */}
       <View style={[styles.compactColumn, { minHeight: ph }, wideActions && { justifyContent: "center" }]}>
         <View accessible accessibilityRole="header">
+          <Text style={styles.workspaceEyebrow}>{t("Video Stüdyosu", "Video Studio")}</Text>
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
@@ -808,28 +830,36 @@ export default function Studio() {
       return [];
     }
   });
-  const [seen, setSeen] = useState(() => libraryVersion());
-  const [draft, setDraft] = useState<ResumeDraft | null>(newestRealDraft);
-  // saveDraft does not bump libraryVersion, so re-read on every focus.
-  useFocusEffect(
-    useCallback(() => {
-      setDraft(newestRealDraft());
-    }, []),
-  );
-
-  useFocusEffect(
-    useCallback(() => {
-      const now = libraryVersion();
-      if (now === seen) return;
-      list()
-        .then((clips) => {
-          setRecent(exportsOf(clips));
-          setSeen(now);
-        })
-        // A failed refresh keeps the previous list.
-        .catch(() => {});
-    }, [seen]),
-  );
+  const [workspace, setWorkspace] = useState(() => {
+    try { return { drafts: readWorkspaceDrafts(), failure: false }; }
+    catch { return { drafts: [] as DraftSummary[], failure: true }; }
+  });
+  const [expanded, setExpanded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshRun = useRef(0);
+  const refreshWorkspace = useCallback(async () => {
+    const run = ++refreshRun.current;
+    setRefreshing(true);
+    let failure = false;
+    try {
+      const drafts = readWorkspaceDrafts();
+      if (run === refreshRun.current) setWorkspace({ drafts, failure: false });
+    } catch { failure = true; }
+    try {
+      const clips = await list();
+      if (run === refreshRun.current) setRecent(exportsOf(clips));
+    } catch { failure = true; }
+    if (run === refreshRun.current) {
+      setWorkspace((old) => ({ ...old, failure }));
+      setRefreshing(false);
+    }
+  }, []);
+  useFocusEffect(useCallback(() => {
+    void refreshWorkspace();
+    return () => { refreshRun.current++; };
+  }, [refreshWorkspace]));
+  const draft = workspace.drafts[0] ?? null;
+  useAnnounce(workspace.failure && !refreshing ? t("Projeler güncellenemedi.", "Could not refresh projects.") : null);
 
   const [latest, ...older] = recent;
   const empty = recent.length === 0;
@@ -1141,6 +1171,12 @@ export default function Studio() {
               : undefined
           }
         />
+        {(workspace.drafts.length > 0 || workspace.failure) && (
+        <StudioWorkspace drafts={workspace.drafts} expanded={expanded}
+          onToggle={() => setExpanded((v) => !v)}
+          onOpen={(item) => openEditor(router, { draft: { id: item.id, sourceClip: item.sourceClip } })}
+          onRefresh={() => void refreshWorkspace()} failure={workspace.failure} refreshing={refreshing} />
+        )}
         {darkRevealAvailable() && (
           <Pressable
             accessibilityRole="button"
@@ -1169,6 +1205,12 @@ export default function Studio() {
           onSeason={onPickSeason}
           onSeasonSample={sampleSeason}
         />
+        {workspace.drafts.length === 0 && !workspace.failure && (
+        <StudioWorkspace drafts={workspace.drafts} expanded={expanded}
+          onToggle={() => setExpanded((v) => !v)}
+          onOpen={(item) => openEditor(router, { draft: { id: item.id, sourceClip: item.sourceClip } })}
+          onRefresh={() => void refreshWorkspace()} failure={workspace.failure} refreshing={refreshing} />
+        )}
         {/* The classic price banners, after the shelves (drawn once the seller scrolls). */}
         {armed && (
           <ClassicShelf
@@ -1257,6 +1299,11 @@ export default function Studio() {
         {/* Part of the pitch: gone once the seller has made a video. */}
         {empty && !FEATURES.aiStudio && !SINGLE_FLOW && <EdgeFacts />}
       </View>
+
+      <StudioWorkspace drafts={workspace.drafts} expanded={expanded}
+        onToggle={() => setExpanded((v) => !v)}
+        onOpen={(item) => openEditor(router, { draft: { id: item.id, sourceClip: item.sourceClip } })}
+        onRefresh={() => void refreshWorkspace()} failure={workspace.failure} refreshing={refreshing} />
 
       {!SINGLE_FLOW && (
         <View style={styles.section}>
@@ -1379,6 +1426,21 @@ export default function Studio() {
 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: Theme.bg },
+  workspace: {
+    marginHorizontal: Space.gutter, marginTop: Space.m, marginBottom: Space.xl,
+    padding: Space.l, gap: Space.m, borderRadius: Radius.xl,
+    backgroundColor: Theme.surface, borderWidth: 1, borderColor: Theme.line,
+  },
+  workspaceHeader: { flexDirection: "row", alignItems: "center", gap: Space.s },
+  workspaceTitle: { ...Type.title, flex: 1, color: Theme.text },
+  workspaceCount: { minWidth: 36, minHeight: 36, borderRadius: 18, backgroundColor: Theme.text, alignItems: "center", justifyContent: "center", paddingHorizontal: Space.s },
+  workspaceCountText: { ...Type.numeric, fontSize: 15, color: Theme.accent },
+  workspaceRow: { flexDirection: "row", alignItems: "center", gap: Space.m, minHeight: 64, backgroundColor: Theme.bg, padding: Space.s, borderRadius: Radius.m },
+  workspaceThumb: { width: 48, height: 56, borderRadius: Radius.s, backgroundColor: Theme.raised },
+  workspaceCopy: { flex: 1, minWidth: 0, gap: Space.xs },
+  workspaceName: { ...Type.body, fontWeight: "700" },
+  workspaceDetail: { fontFamily: Face.medium, fontSize: 14, lineHeight: 20, color: Theme.muted },
+  workspaceEyebrow: { ...Type.label, color: Theme.muted, marginBottom: Space.s },
   shelfTitle: { ...Type.title, paddingHorizontal: Space.gutter },
   missing: {
     position: "absolute",

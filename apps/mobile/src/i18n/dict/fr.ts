@@ -3,6 +3,12 @@
  * Generated from tools/extract-i18n.mjs; {0}, {1} are values filled in by the app.
  */
 export const fr: Readonly<Record<string, string>> = {
+  "Daha az göster": "Afficher moins",
+  "İlk taslağın burada görünecek.": "Votre premier brouillon apparaîtra ici.",
+  "Projeler güncellenemedi.": "Impossible d’actualiser les projets.",
+  "Tüm taslaklar": "Tous les brouillons",
+  "Yükleniyor…": "Chargement…",
+
   "Önerilen kurgu": "Montage recommandé",
   "Ürün güvenilir biçimde ayrılamadı. Orijinal fotoğraf kullanılıyor.": "Le produit n’a pas pu être isolé de manière fiable. La photo originale est utilisée.",
   "{0}/{1} fotoğraf · Tümünü karuselde göster": "{0}/{1} photos · Tout voir en carrousel",

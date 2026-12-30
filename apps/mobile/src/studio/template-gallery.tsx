@@ -627,6 +627,15 @@ export const TemplateGallery = memo(function TemplateGallery({
   onSeasonSample: (cut: string, season: string) => void;
 }) {
   const t = useT();
+  const [goal, setGoal] = useState<"all" | "editorial" | "season" | "new" | "sale" | "intro">("all");
+  const goals = [
+    { id: "all" as const, label: t("Tümü", "All") },
+    { id: "editorial" as const, label: t(EDITORIAL_NAME.tr, EDITORIAL_NAME.en) },
+    { id: "new" as const, label: t("Yeni", "New") },
+    { id: "sale" as const, label: t("İndirim", "Sale") },
+    { id: "intro" as const, label: t("Tanıtım", "Showcase") },
+    { id: "season" as const, label: t("Sezon", "Seasons") },
+  ];
   // Older posters go once the gallery is on screen (never during render).
   useEffect(() => {
     pruneGalleryPosters();
@@ -636,13 +645,28 @@ export const TemplateGallery = memo(function TemplateGallery({
       testID="template-gallery"
       style={[styles.gallery, { paddingBottom: bottomInset }]}
     >
-      <EditorialShelf
-        loops={loops}
-        onPick={onEditorial}
-        onCover={hasSubjectMask() ? onCover : undefined}
-      />
-      <SeasonShelf armed={armed} onPick={onSeason} onSample={onSeasonSample} />
-      {galleryShelves().map((shelf, i) => (
+      <View style={styles.discovery}>
+        <Text accessibilityRole="header" style={styles.discoveryTitle}>{t("Şablonlar", "Templates")}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} accessibilityRole="tablist">
+          {goals.map((item) => (
+            <Pressable key={item.id} testID={`gallery-filter-${item.id}`}
+              accessibilityRole="tab" accessibilityState={{ selected: goal === item.id }}
+              onPress={() => setGoal(item.id)}
+              style={({ pressed }) => [styles.filter, goal === item.id && styles.filterOn, pressed && Press.media]}>
+              <Text style={[styles.filterText, goal === item.id && styles.filterTextOn]}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+      {(goal === "all" || goal === "editorial") && (
+        <EditorialShelf
+          loops={loops}
+          onPick={onEditorial}
+          onCover={hasSubjectMask() ? onCover : undefined}
+        />
+      )}
+      {(goal === "all" || goal === "season") && <SeasonShelf armed={armed || goal === "season"} onPick={onSeason} onSample={onSeasonSample} />}
+      {galleryShelves().filter((shelf) => goal === "all" || shelf.id === goal).map((shelf, i) => (
         <Shelf
           key={shelf.id}
           title={t(shelf.tr, shelf.en)}
@@ -833,6 +857,13 @@ function LookTile({
 }
 
 const styles = StyleSheet.create({
+  discovery: { gap: Space.m, paddingTop: Space.s },
+  discoveryTitle: { ...Type.display, paddingHorizontal: Space.gutter, fontSize: 26, lineHeight: 34 },
+  filters: { gap: Space.s, paddingHorizontal: Space.gutter, paddingBottom: Space.xs },
+  filter: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: Space.l, paddingVertical: Space.s, backgroundColor: Theme.surface, borderRadius: Radius.m, borderWidth: 1, borderColor: Theme.line },
+  filterOn: { backgroundColor: Theme.text, borderColor: Theme.text },
+  filterText: { fontFamily: Face.bold, fontSize: 14, fontWeight: "700", color: Theme.text },
+  filterTextOn: { color: Theme.accent },
   gallery: {
     backgroundColor: Theme.bg,
     paddingTop: Space.l,
