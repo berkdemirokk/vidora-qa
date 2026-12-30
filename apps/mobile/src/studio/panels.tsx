@@ -1696,10 +1696,12 @@ function TextFields({
         });
       }}
     >
-      {!stacked && !!extras && <View style={{ width: "100%" }}>{extras}</View>}
+      {/* The primary editable fields always appear first. The compact panel
+          can scroll to campaign shortcuts without hiding the product name. */}
       {on("name") && cell(name, false, false)}
       {on("price") && cell(priceField, true, splitPrice && on("oldPrice"))}
       {on("oldPrice") && cell(oldPriceField, true, splitPrice && on("price"))}
+      {!stacked && !!extras && <View style={{ width: "100%" }}>{extras}</View>}
       {on("badge") && cell(badge, false, !stacked && on("cta"))}
       {on("cta") && cell(cta, false, !stacked && on("badge"))}
       {lineFields.map((f) => cell(f, false, false))}

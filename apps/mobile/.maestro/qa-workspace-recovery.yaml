@@ -1,0 +1,171 @@
+# Isolated, unsigned mock-Pro simulator: bundled sample only. No account,
+# purchase, remote AI, production update, real photo or release.
+# A draft workflow must demonstrate creation, persisted state after termination,
+# and actual Library -> Studio navigation (the previous screenshot test
+# incorrectly asserted the hero before proving Home's scroll position).
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: home-scroll
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: home-create
+    direction: UP
+    timeout: 30000
+- takeScreenshot: 01-workspace-home
+- scrollUntilVisible:
+    element:
+      id: gallery-filter-sale
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: gallery-filter-sale
+- assertNotVisible:
+    id: gallery-editorial
+- takeScreenshot: 02-discovery-sale
+- scrollUntilVisible:
+    element:
+      id: home-create
+    direction: UP
+    timeout: 30000
+
+- runFlow:
+    file: qa-classic-sample.yaml
+# Metin is the default: selecting it must not hide its own controls.
+- tapOn:
+    id: tool-text
+- extendedWaitUntil:
+    visible:
+      id: field-headline
+    timeout: 30000
+- takeScreenshot: 03-editor
+- tapOn:
+    id: preview-expand
+- extendedWaitUntil:
+    notVisible:
+      id: field-headline
+    timeout: 30000
+- tapOn:
+    id: tool-text
+- extendedWaitUntil:
+    visible:
+      id: field-headline
+    timeout: 30000
+- takeScreenshot: 03-editor-reopened
+
+- tapOn:
+    id: field-headline
+- eraseText: 60
+- inputText: "QA Studio 30"
+- assertVisible: "QA Studio 30"
+- tapOn:
+    id: done-field-headline
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: render-button
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: field-price
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: field-price
+- eraseText: 48
+- inputText: "899"
+- assertVisible: "899"
+- tapOn:
+    id: done-field-price
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: render-button
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: editor-back
+- extendedWaitUntil:
+    visible:
+      id: home-scroll
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: ".*QA Studio 30.*"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: ".*QA Studio 30.*"
+- takeScreenshot: 08-workspace
+# Stop the process without clearing app state; the modified fields must survive.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: home-scroll
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: home-resume-draft
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: home-resume-draft
+- extendedWaitUntil:
+    visible: "QA Studio 30"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: field-price
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "899"
+- takeScreenshot: 09-draft-restored
+- tapOn:
+    id: editor-back
+- extendedWaitUntil:
+    visible:
+      id: home-scroll
+    timeout: 30000
+- tapOn:
+    id: tab-library
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: library-segment
+    commands:
+      - tapOn:
+          text: "Kitaplık.*|Library.*"
+- extendedWaitUntil:
+    visible:
+      id: library-segment
+    timeout: 30000
+- tapOn:
+    id: tab-studio
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: home-scroll
+    commands:
+      - tapOn:
+          text: "Stüdyo.*|Studio.*"
+- extendedWaitUntil:
+    visible:
+      id: home-scroll
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: home-create
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: home-resume-draft
+- takeScreenshot: 09-studio-return

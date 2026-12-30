@@ -604,7 +604,7 @@ export function EditorTabs<T extends string>({
   tabs: { id: T; label: string; testID?: string }[];
   active: T | null;
   onChange: (id: T) => void;
-  /** Tapping the tab that is already open (the sheet collapses or opens). */
+  /** Reselecting a collapsed tab opens the editing tools. */
   onActiveTap?: () => void;
   /** With onActiveTap: the sheet is shut (read out to VoiceOver). */
   collapsed?: boolean;
@@ -629,17 +629,15 @@ export function EditorTabs<T extends string>({
                 : { selected, disabled }
             }
             accessibilityHint={
-              selected && onActiveTap
-                ? collapsed
-                  ? t("Paneli açar", "Opens the panel")
-                  : t("Paneli kapatır", "Closes the panel")
+              selected && onActiveTap && collapsed
+                ? t("Paneli açar", "Opens the panel")
                 : undefined
             }
             disabled={disabled}
             hitSlop={{ top: 2, bottom: 2 }}
             onPress={() => {
               if (selected) {
-                if (onActiveTap) {
+                if (onActiveTap && collapsed) {
                   tap("select");
                   onActiveTap();
                 }

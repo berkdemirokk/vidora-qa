@@ -60,7 +60,10 @@ env:
 # text and Enter on the price field goes to the old price, not the badge. Open the panel only.
 - tapOn:
     id: "tool-text"
-    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "field-headline"
+    timeout: 30000
 - waitForAnimationToEnd:
     timeout: 2000
 # Close the keyboard (the ink bar's "Bitti"); the render button only returns once it is gone.

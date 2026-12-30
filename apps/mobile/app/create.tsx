@@ -3888,6 +3888,9 @@ export default function CreateProductVideo() {
                             ? t("Düzenleme panelini aç", "Show editing tools")
                             : t("Önizlemeyi büyüt", "Enlarge preview")
                         }
+                        hint={sheetShut
+                          ? t("Paneli açar", "Opens the panel")
+                          : t("Paneli kapatır", "Closes the panel")}
                         disabled={locked || !!result}
                         onPress={() => setSheetShut((v) => !v)}
                       />
@@ -3975,7 +3978,7 @@ export default function CreateProductVideo() {
                       tabs={tools}
                       active={tool}
                       onChange={chooseTool}
-                      onActiveTap={() => setSheetShut((v) => !v)}
+                      onActiveTap={() => setSheetShut(false)}
                       collapsed={sheetShut}
                       disabled={progress !== null || exportAllLine !== null}
                     />

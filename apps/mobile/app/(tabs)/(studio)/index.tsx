@@ -1140,11 +1140,12 @@ export default function Studio() {
   // gallery's shelves, the first one on the first screen.
   if (SINGLE_FLOW)
     return (
-      <View style={styles.scroll}>
+      <View style={[styles.scroll, { paddingBottom: tabInset }]}>
       <ScrollView
+        testID="home-scroll"
         style={styles.scroll}
         contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator
         scrollEventThrottle={200}
         onScroll={(event) => {
           const y = event.nativeEvent.contentOffset.y;
@@ -1214,7 +1215,7 @@ export default function Studio() {
         {/* The classic price banners, after the shelves (drawn once the seller scrolls). */}
         {armed && (
           <ClassicShelf
-            bottomInset={tabInset}
+            bottomInset={Space.l}
             onPick={(intent) =>
               openEditor(router, {
                 start: {
@@ -1226,10 +1227,10 @@ export default function Studio() {
             }
           />
         )}
-        {!armed && <View style={{ height: tabInset }} />}
+        {!armed && <View style={{ height: Space.l }} />}
       </ScrollView>
       {!missing && pickError && (
-        <View style={[styles.pickError, { paddingBottom: tabInset }]}>
+        <View style={[styles.pickError, { paddingBottom: Space.l }]}>
           <View accessibilityLiveRegion="polite">
             <Notice text={t("Fotoğraf açılamadı.", "Could not open the photo.")}
               action={{ label: t("Tekrar dene", "Try again"), onPress: () => void retryPick.current?.(), disabled: retryPick.current === null }} />
@@ -1460,11 +1461,12 @@ const styles = StyleSheet.create({
   },
   pickError: { paddingHorizontal: Space.gutter, paddingTop: Space.m, backgroundColor: Theme.bg },
   cinema: {
-    marginHorizontal: Space.gutter, marginVertical: Space.m, paddingHorizontal: Space.l,
-    paddingVertical: Space.m, flexDirection: "row", alignItems: "center",
-    gap: Space.l, borderRadius: Radius.l, backgroundColor: Theme.text,
+    marginHorizontal: Space.gutter, marginVertical: Space.s, paddingHorizontal: Space.l,
+    paddingVertical: Space.s, flexDirection: "row", alignItems: "center",
+    gap: Space.m, borderRadius: Radius.l, backgroundColor: Theme.text,
+    minHeight: 64,
   },
-  bottle: { width: 48, height: 68 },
+  bottle: { width: 36, height: 48 },
   cinemaTitle: { fontFamily: Face.extra, fontWeight: "800", fontSize: 20, color: Theme.onMedia },
   cinemaDetail: { fontFamily: Face.bold, fontWeight: "700", fontSize: 13, color: Theme.accent },
   compact: {

@@ -75,3 +75,45 @@ test("Template gallery goal filter routes only the selected shelf and keeps an A
   const all=flatten(renderGallery("all")).filter(n=>["EditorialShelf","SeasonShelf","Shelf"].includes(n.type));
   assert.deepEqual(all.map(n=>n.type),["EditorialShelf","SeasonShelf","Shelf","Shelf"]);
 });
+
+test("Reselecting an open Metin tab leaves editing fields open; collapsed tabs reopen",()=>{
+  const fn=extract(controls,"export function EditorTabs<","\n/**\n * Vitrin editor bottom sheet").replace("export function","function");
+  let opened=0;
+  const renderTabs=collapsed=>run(fn+"\nEditorTabs(props);",{
+    ...render,props:{tabs:[{id:"text",label:"Text",testID:"text"}],active:"text",onChange(){},onActiveTap(){opened++;},collapsed},
+    useWindowDimensions:()=>({width:320,fontScale:1.8}),tap(){},CHROME_SCALE:1.3,Press:{filled:"filled"},
+  });
+  const open=flatten(renderTabs(false)).find(n=>n.props?.testID==="text");
+  assert.equal(open.props.accessibilityHint,undefined);
+  open.props.onPress();
+  assert.equal(opened,0,"A selected tool must not collapse the controls");
+  const shut=flatten(renderTabs(true)).find(n=>n.props?.testID==="text");
+  assert.equal(shut.props.accessibilityState.expanded,false);
+  assert.equal(shut.props.accessibilityHint,"Opens the panel");
+  shut.props.onPress();
+  assert.equal(opened,1);
+});
+test("Home reserves tab-bar space in its actual scroll viewport, not only trailing content",()=>{
+  const layout=read("../app/(tabs)/_layout.tsx");
+  assert.match(layout,/name="\(studio\)"[\s\S]{0,150}disableAutomaticContentInsets/);
+  assert.match(home,/style=\{\[styles\.scroll, \{ paddingBottom: tabInset \}\]\}/);
+  assert.match(home,/testID="home-scroll"/);
+  assert.doesNotMatch(home,/<ClassicShelf\s+bottomInset=\{tabInset\}/);
+  assert.doesNotMatch(home,/styles\.pickError, \{ paddingBottom: tabInset/);
+});
+test("Text fields precede optional campaign shortcuts instead of pushing inputs below the fold",()=>{
+  const panels=read("./studio/panels.tsx");
+  const body=extract(panels,"function TextFields(","/** \"Mixkit Summer.m4a\"");
+  assert.ok(body.indexOf('{on("name") && cell(name')<body.indexOf("{!stacked && !!extras"));
+  assert.ok(body.indexOf('{on("price") && cell(priceField')<body.indexOf("{!stacked && !!extras"));
+});
+
+test("Dedicated preview resize button describes its effect to VoiceOver",()=>{
+  const player=read("./studio/preview-player.tsx").replace(/\r\n/g,"\n");
+  const fn=extract(player,"export function TransportButton(","\n/**\n * The ready transport row").replace("export function","function");
+  const jsx=run(fn+"\nTransportButton(props);",{...render,props:{icon:"preview",label:"Enlarge preview",hint:"Closes the panel",onPress(){}},styles:new Proxy({}, {get:(_,key)=>key})});
+  assert.equal(jsx.props.accessibilityLabel,"Enlarge preview");
+  assert.equal(jsx.props.accessibilityHint,"Closes the panel");
+  const editor=read("../app/create.tsx");
+  assert.match(editor,/hint=\{sheetShut\s*\? t\("Paneli açar", "Opens the panel"\)\s*: t\("Paneli kapatır", "Closes the panel"\)\}/);
+});

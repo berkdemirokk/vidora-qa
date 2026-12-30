@@ -33,9 +33,11 @@ export default function TabsLayout() {
     <>
       {QA_DIAG ? <SegmentsLog /> : null}
       <NativeTabs tintColor={Theme.text} hidden={hidden}>
+        {/* Studio reserves an unobstructed scrolling viewport with explicit insets. */}
         <NativeTabs.Trigger
           name="(studio)"
           testID="tab-studio"
+          disableAutomaticContentInsets
           contentStyle={content}
           unstable_nativeProps={TOUCHABLE}
         >

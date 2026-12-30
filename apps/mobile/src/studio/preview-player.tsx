@@ -154,6 +154,7 @@ const WAIT_SCALE = 1.2;
 export function TransportButton({
   icon,
   label,
+  hint,
   onPress,
   disabled = false,
   testID,
@@ -161,6 +162,7 @@ export function TransportButton({
 }: {
   icon: IconName;
   label: string;
+  hint?: string;
   onPress: () => void;
   disabled?: boolean;
   testID?: string;
@@ -172,6 +174,7 @@ export function TransportButton({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityState={{ disabled }}
       disabled={disabled}
       hitSlop={4}
