@@ -388,7 +388,7 @@ export function parseEditState(value: unknown): EditState | null {
         ? value.variant
         : null,
     photo =
-      typeof value.photo === "string" && MAIN_PHOTO.test(value.photo)
+      typeof value.photo === "string" && MAIN_PHOTO.test(value.photo) && value.photo.startsWith(`${value.id}.p.`)
         ? value.photo
         : null,
     aiShots = parseAiShots(value.aiShots),

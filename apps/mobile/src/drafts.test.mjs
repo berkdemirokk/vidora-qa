@@ -411,6 +411,7 @@ test("draft with a variant and photo 1's original round-trips", () => {
     { photo: "file:///cache/p.jpg" },
     { photo: "../" + ID + ".p.jpg" },
     { photo: ID + ".x1.jpg" },
+    { photo: "16fd2706-8baf-433b-82eb-8c7fada847da.p.jpg" },
   ]) {
     const parsed = parseDraft(JSON.stringify({ ...draft, ...bad }), ID);
     assert.ok(parsed, JSON.stringify(bad));

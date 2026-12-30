@@ -152,7 +152,7 @@ function StudioWorkspace({
       {shown.map((draft) => (
         <Pressable key={draft.id} testID={`workspace-draft-${draft.id}`}
           accessibilityRole="button"
-          accessibilityLabel={[draftTitle(draft, t("Taslak", "Draft")), draft.price, draft.ratio].filter(Boolean).join(", ")}
+          accessibilityLabel={[draftTitle(draft, t("Taslak", "Draft")), draft.price, draft.editorialCut && t(cutById(draft.editorialCut).tr, cutById(draft.editorialCut).en), draft.ratio].filter(Boolean).join(", ")}
           onPress={() => onOpen(draft)}
           style={({ pressed }) => [styles.workspaceRow, pressed && Press.media]}>
           <Image accessible={false} source={{ uri: draft.thumbnail }} resizeMode="contain" style={styles.workspaceThumb} />
@@ -472,40 +472,27 @@ function CompactHero({
         label={t("Fotoğraf seç", "Choose a photo")}
         onPress={onCreate}
       />
-      {/* A real draft replaces the sample link; else the sample starts. */}
-      {onResume ? (
-        <>
-          <Button
-            plain
-            testID="home-resume-draft"
-            label={t("Taslağına devam et", "Resume your draft")}
-            onPress={onResume}
-          />
-          <Button
-            plain
-            testID="home-sample"
-            label={t("Örnekle dene", "Try a sample")}
-            onPress={onSample}
-          />
-        </>
-      ) : (
-        <Button
-          plain
-          testID="sample-try"
-          label={t("Örnekle dene", "Try a sample")}
-          onPress={onSample}
-        />
-      )}
+      <View style={[styles.compactActions, window.fontScale <= 1.15 && window.width >= 375 && styles.inlineActions]}>
+        {onResume && (
+          <Button plain testID="home-resume-draft" label={t("Devam et", "Resume draft")} accessibilityLabel={t("Taslağına devam et", "Resume your draft")} onPress={onResume} />
+        )}
+        {onResume ? (
+          <Button plain testID="home-sample" label={t("Örnekle dene", "Try a sample")} onPress={onSample} />
+        ) : (
+          <Button plain testID="sample-try" label={t("Örnekle dene", "Try a sample")} onPress={onSample} />
+        )}
+      </View>
     </View>
   );
   const hero = (
     <View
       style={[
         styles.compact,
+        window.fontScale > 1.3 && { flexDirection: "column", alignItems: "stretch" },
         { paddingTop: layout.top },
       ]}
     >
-      <View style={[styles.compactPoster, { width: pw, height: ph }]}>
+      <View style={[styles.compactPoster, { width: pw, height: ph, alignSelf: "center" }]}>
         {clip ? (
           <ClipMedia
             key={clip.id}
@@ -543,18 +530,9 @@ function CompactHero({
             style={StyleSheet.absoluteFill}
           />
         )}
-        <View
-          accessible={false}
-          pointerEvents="none"
-          style={styles.compactBadge}
-        >
-          <Text maxFontSizeMultiplier={POSTER_SCALE} style={styles.compactBadgeText}>
-            {clip ? t("SON VİDEON", "LATEST") : "VIDORA"}
-          </Text>
-        </View>
       </View>
-      <View style={styles.compactColumn}>
-        <Text style={styles.brand}>VIDORA</Text>
+      <View style={[styles.compactColumn, window.fontScale > 1.3 && { flex: 0 }]}>
+        <Text style={styles.brand}>{clip ? t("SON VİDEON", "LATEST VIDEO") : "VIDORA"}</Text>
         <Text accessibilityRole="header" style={styles.compactHeadline}>
           {t("Video Stüdyosu", "Video Studio")}
         </Text>
@@ -1406,7 +1384,7 @@ const styles = StyleSheet.create({
   workspaceCount: { paddingHorizontal: 6, minHeight: 24, justifyContent: "center" },
   workspaceCountText: { fontSize: 15, color: Theme.muted, fontVariant: ["tabular-nums"] },
   workspaceRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 74, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Theme.line },
-  workspaceThumb: { width: 48, height: 56, borderRadius: Radius.s, backgroundColor: Theme.raised },
+  workspaceThumb: { width: 64, height: 76, borderRadius: Radius.s, backgroundColor: Theme.raised },
   workspaceCopy: { flex: 1, minWidth: 0, gap: Space.xs },
   workspaceName: { fontSize: 17, fontWeight: "600", color: Theme.text },
   workspaceDetail: { fontSize: 14, color: Theme.muted, fontVariant: ["tabular-nums"] },
@@ -1435,28 +1413,11 @@ const styles = StyleSheet.create({
   cinemaDetail: { fontSize: 14, color: Theme.muted },
   compact: { flexDirection: "row-reverse", alignItems: "center", gap: 16, paddingHorizontal: Space.gutter, paddingBottom: 16, backgroundColor: Theme.bg },
   compactPoster: { borderRadius: 18, overflow: "hidden", backgroundColor: Theme.surface },
-  compactBadge: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    backgroundColor: Theme.text,
-    borderRadius: Radius.s,
-    paddingHorizontal: 7,
-    paddingTop: 3,
-    paddingBottom: 2,
-  },
-  compactBadgeText: {
-    ...Type.display,
-    // 14/17 and 3 pt above line 1; the padding for the marks of İ is added
-    // on top of it (and taken back by marginTop), as for the big badge.
-    ...displayBox(14, 17, 3, POSTER_SCALE),
-    letterSpacing: 0.8,
-    color: Theme.bg,
-  },
   compactColumn: { flex: 1, gap: 8, justifyContent: "center" },
   brand: { fontSize: 12, letterSpacing: 1.6, fontWeight: "700", color: Theme.muted },
   compactHeadline: { fontSize: 28, fontWeight: "700", color: Theme.text, letterSpacing: -0.5 },
   compactClaim: { fontSize: 16, color: Theme.muted },
+  inlineActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-around", columnGap: Space.l },
   compactActions: { gap: 2, alignItems: "stretch" },
   wideActions: { paddingHorizontal: Space.gutter, paddingBottom: Space.xs },
   home: { flex: 1, backgroundColor: Theme.surface },

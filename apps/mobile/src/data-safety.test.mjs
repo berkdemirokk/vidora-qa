@@ -5,6 +5,7 @@
 // Run with: node --test apps/mobile/src/*.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 
 const { fs } = await import("./test-support/register.mjs");
 const store = await import("./draft-store.ts");
@@ -655,4 +656,27 @@ test("editorial AI shots are stored with the draft and come back as cache copies
   const plain = store.loadDraft(ID);
   assert.equal(plain.draft.editorial, true);
   assert.equal("aiShots" in plain.draft, false);
+});
+
+test("Studio and Library reopen equal-size JPEGs by draft ID, including their offer", () => {
+  fresh();
+  const samples = ["canta", "ayakkabi"].map(name =>
+    readFileSync(new URL(`../assets/samples/${name}.jpg`, import.meta.url), "latin1"));
+  const length = Math.max(...samples.map(data => data.length));
+  const products = [ID, NEW].map((id, i) => {
+    const photo = `file:///cache/ImagePicker/${i}.jpg`;
+    const data = samples[i].padEnd(length, "\0");
+    fs.files.set(photo, data);
+    const offer = { headline: ["Bag", "Shoes"][i], price: i ? "899 TL" : "1249 TL" };
+    store.saveDraft(meta({ id }), state({ ...offer, photo }), cutout());
+    return { id, data, ...offer };
+  });
+  assert.notEqual(products[0].data, products[1].data);
+  for (const { id, data, headline, price } of products.reverse()) {
+    const row = store.listDrafts().find(item => item.id === id);
+    assert.ok(fs.files.get(row.thumbnail) === data);
+    const { draft } = store.loadDraft(row.id);
+    assert.deepEqual([draft.id, draft.headline, draft.price], [id, headline, price]);
+    assert.ok(fs.files.get(draft.photo) === data);
+  }
 });

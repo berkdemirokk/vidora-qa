@@ -567,7 +567,9 @@ export function listDrafts(): DraftSummary[] {
     const draft = readDraftFile(folder, id);
     if (!draft) continue;
     const image = present(new File(folder, id + ".png"));
-    if (image) drafts.push({ ...draft, thumbnail: image.uri });
+    if (!image) continue;
+    const original = draft.photo ? present(new File(folder, draft.photo)) : null;
+    drafts.push({ ...draft, thumbnail: (original ?? image).uri });
   }
   return sortDrafts(drafts);
 }
