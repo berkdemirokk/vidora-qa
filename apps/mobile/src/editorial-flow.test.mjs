@@ -238,7 +238,7 @@ test("trial allowance: ask for what is left today, ignore a stale count", () => 
 test("replacing the main photo drops demo crops and stale shots unless the seller explicitly keeps them", () => {
   const src = read("../app/create.tsx");
   const open = src.slice(src.indexOf("const openEditor = ("), src.indexOf("const trySample = ()"));
-  assert.match(open, /setExtras\(\(list\) => list\.filter\(\(p\) => !p\.sample\)\)/);
+  assert.match(open, /if \(cutout \|\| fromSample\) \{[\s\S]*?setExtras\(\[\]\)/);
   assert.ok(open.indexOf("setAiShots([...NO_SHOTS])") >= 0);
   assert.ok(open.indexOf("setAiShots([...NO_SHOTS])") < open.indexOf("Alert.alert("));
   assert.match(open, /if \(ask && editorial && !fromSample && previous\.some\(Boolean\)\)/);

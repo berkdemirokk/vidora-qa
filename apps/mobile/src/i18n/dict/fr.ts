@@ -174,6 +174,8 @@ export const fr: Readonly<Record<string, string>> = {
     "L'App Store n'a pas pu vérifier cette transaction.",
   "App Store bu işlemi doğrulayamadı. Ücret alındıysa “Satın alımları geri yükle”ye dokun.":
     "L'App Store n'a pas pu vérifier cette transaction. Si tu as été débité, touche « Restaurer les achats ».",
+  "App Store işlemi hâlâ devam ediyor. Önce mevcut işlemi tamamla.":
+    "Une opération App Store est encore en cours. Termine-la avant de réessayer.",
   "App Store'a şu anda ulaşılamıyor. Bağlantını kontrol edip tekrar dene.":
     "L'App Store est indisponible pour le moment. Vérifie ta connexion et réessaie.",
   "App Store'a şu anda ulaşılamıyor. Daha sonra tekrar dene.":

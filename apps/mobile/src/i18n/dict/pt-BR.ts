@@ -169,6 +169,8 @@ export const ptBR: Readonly<Record<string, string>> = {
     "A App Store não conseguiu verificar esta transação.",
   "App Store bu işlemi doğrulayamadı. Ücret alındıysa “Satın alımları geri yükle”ye dokun.":
     "A App Store não conseguiu verificar esta transação. Se você foi cobrado, toque em “Restaurar compras”.",
+  "App Store işlemi hâlâ devam ediyor. Önce mevcut işlemi tamamla.":
+    "Uma operação da App Store ainda está em andamento. Conclua-a antes de tentar novamente.",
   "App Store'a şu anda ulaşılamıyor. Bağlantını kontrol edip tekrar dene.":
     "A App Store está indisponível agora. Verifique sua conexão e tente novamente.",
   "App Store'a şu anda ulaşılamıyor. Daha sonra tekrar dene.":

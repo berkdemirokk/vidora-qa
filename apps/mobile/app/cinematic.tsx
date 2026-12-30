@@ -126,6 +126,8 @@ export default function CinematicScreen() {
         : await pickProductPhoto();
       if (sample && !uri) throw new LocalizedError("Fotoğraf açılamadı.", "Could not open the photo.");
       if (uri && alive.current) {
+        // A different photo may be another product; do not reuse its old title.
+        if (photo && (photo.uri !== uri || photo.sample !== sample)) setTitle("");
         setPhoto({ uri, sample });
         setMode("studio");
         setPreview(null);

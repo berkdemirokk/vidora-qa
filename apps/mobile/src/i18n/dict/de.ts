@@ -170,6 +170,8 @@ export const de: Readonly<Record<string, string>> = {
     "Der App Store konnte diesen Vorgang nicht bestätigen.",
   "App Store bu işlemi doğrulayamadı. Ücret alındıysa “Satın alımları geri yükle”ye dokun.":
     "Der App Store konnte diesen Vorgang nicht bestätigen. Wenn dir etwas berechnet wurde, tippe auf „Käufe wiederherstellen“.",
+  "App Store işlemi hâlâ devam ediyor. Önce mevcut işlemi tamamla.":
+    "Ein App Store-Vorgang läuft noch. Schließe ihn ab, bevor du es erneut versuchst.",
   "App Store'a şu anda ulaşılamıyor. Bağlantını kontrol edip tekrar dene.":
     "Der App Store ist gerade nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
   "App Store'a şu anda ulaşılamıyor. Daha sonra tekrar dene.":

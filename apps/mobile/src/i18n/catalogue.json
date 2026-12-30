@@ -117,6 +117,7 @@
  "API'yi özel bir ağ üzerinden HTTPS ile aç: ör. Tailscale HTTPS (`tailscale serve`) ya da geçerli sertifikalı bir ters proxy.": "Expose the API over HTTPS on a private network: e.g. Tailscale HTTPS (`tailscale serve`) or a reverse proxy with a valid certificate.",
  "App Store bu işlemi doğrulayamadı.": "The App Store could not verify this transaction.",
  "App Store bu işlemi doğrulayamadı. Ücret alındıysa “Satın alımları geri yükle”ye dokun.": "The App Store could not verify this transaction. If you were charged, tap “Restore purchases”.",
+ "App Store işlemi hâlâ devam ediyor. Önce mevcut işlemi tamamla.": "An App Store operation is still in progress. Finish it before trying again.",
  "App Store'a şu anda ulaşılamıyor. Bağlantını kontrol edip tekrar dene.": "The App Store is unavailable right now. Check your connection and try again.",
  "App Store'a şu anda ulaşılamıyor. Daha sonra tekrar dene.": "The App Store is unavailable right now. Try again later.",
  "App Store'a ulaşılamadı": "Couldn't reach the App Store",

@@ -98,6 +98,18 @@ export function ProProvider({ children }: { children: ReactNode }) {
   const live = useRef(true);
   const seq = useRef(0);
   const productsSeq = useRef(0);
+  // Scope the transaction lock to the provider, not a paywall screen:
+  // a user may close and reopen the paywall while the native sheet is pending.
+  const storeOperation = useRef(false);
+  const withStoreOperation = useCallback(async <T,>(job: () => Promise<T>): Promise<T> => {
+    if (storeOperation.current) throw new Error("store-busy: pending store operation");
+    storeOperation.current = true;
+    try {
+      return await job();
+    } finally {
+      storeOperation.current = false;
+    }
+  }, []);
 
   const apply = useCallback((payload: unknown) => {
     // Restores and native approvals/revocations supersede any pending refresh.
@@ -186,19 +198,23 @@ export function ProProvider({ children }: { children: ReactNode }) {
       reloadProducts,
       purchase: async (id) => {
         if (!nativeStore) return unavailable();
-        const status = parsePurchaseStatus(await nativeStore.purchase(id));
-        if (status === "purchased") {
-          // A newer native event (including a revocation) wins over this follow-up.
-          const check = ++seq.current;
-          const result = await nativeStore.entitlement().catch(() => null);
-          if (check === seq.current && !apply(result) && live.current)
-            setIsPro(true); // The purchase was verified natively before "purchased".
-        }
-        return status;
+        const store = nativeStore;
+        return withStoreOperation(async () => {
+          const status = parsePurchaseStatus(await store.purchase(id));
+          if (status === "purchased") {
+            // A newer native event (including a revocation) wins over this follow-up.
+            const check = ++seq.current;
+            const result = await store.entitlement().catch(() => null);
+            if (check === seq.current && !apply(result) && live.current)
+              setIsPro(true); // The purchase was verified natively before "purchased".
+          }
+          return status;
+        });
       },
       restore: async () => {
         if (!nativeStore) return unavailable();
-        return apply(await nativeStore.restore());
+        const store = nativeStore;
+        return withStoreOperation(async () => apply(await store.restore()));
       },
       manage: async () => {
         if (!nativeStore) return unavailable();
@@ -206,7 +222,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
         await refresh();
       },
     }),
-    [isPro, loading, products, productsState, reloadProducts, apply, refresh],
+    [isPro, loading, products, productsState, reloadProducts, apply, refresh, withStoreOperation],
   );
   return <ProContext.Provider value={value}>{children}</ProContext.Provider>;
 }

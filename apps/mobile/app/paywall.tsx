@@ -202,20 +202,25 @@ export default function Paywall() {
   function explain(error: unknown) {
     const problem = storeProblem(error);
     setMessage(
-      problem === "unverified"
+      problem === "busy"
         ? t(
-            "App Store bu işlemi doğrulayamadı. Ücret alındıysa “Satın alımları geri yükle”ye dokun.",
-            "The App Store could not verify this transaction. If you were charged, tap “Restore purchases”.",
+            "App Store işlemi hâlâ devam ediyor. Önce mevcut işlemi tamamla.",
+            "An App Store operation is still in progress. Finish it before trying again.",
           )
-        : problem === "unavailable"
+        : problem === "unverified"
           ? t(
-              "App Store'a şu anda ulaşılamıyor. Bağlantını kontrol edip tekrar dene.",
-              "The App Store is unavailable right now. Check your connection and try again.",
+              "App Store bu işlemi doğrulayamadı. Ücret alındıysa “Satın alımları geri yükle”ye dokun.",
+              "The App Store could not verify this transaction. If you were charged, tap “Restore purchases”.",
             )
-          : t(
-              "İşlem tamamlanamadı. Lütfen tekrar dene.",
-              "The request could not be completed. Please try again.",
-            ),
+          : problem === "unavailable"
+            ? t(
+                "App Store'a şu anda ulaşılamıyor. Bağlantını kontrol edip tekrar dene.",
+                "The App Store is unavailable right now. Check your connection and try again.",
+              )
+            : t(
+                "İşlem tamamlanamadı. Lütfen tekrar dene.",
+                "The request could not be completed. Please try again.",
+              ),
     );
   }
   async function run(kind: Exclude<Busy, null>, job: () => Promise<void>) {

@@ -209,6 +209,7 @@ test("storeProblem reads the native error markers", () => {
     storeProblem("Error: store-unavailable: no network"),
     "unavailable",
   );
+  assert.equal(storeProblem(new Error("store-busy: pending store operation")), "busy");
   assert.equal(storeProblem(new Error("boom")), "other");
 });
 

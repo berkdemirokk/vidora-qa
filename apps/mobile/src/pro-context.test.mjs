@@ -16,7 +16,7 @@ const { outputText } = ts.transpileModule(source, {
   },
 });
 
-function provider() {
+function provider({ purchaseResult, restoreResult } = {}) {
   const state = [];
   const launch = Promise.withResolvers();
   const followUp = Promise.withResolvers();
@@ -25,8 +25,8 @@ function provider() {
   const nativeStore = {
     products: async () => [],
     entitlement: () => (++checks === 1 ? launch : followUp).promise,
-    purchase: async () => ({ status: "purchased" }),
-    restore: async () => ({ active: true }),
+    purchase: async () => purchaseResult ? await purchaseResult : ({ status: "purchased" }),
+    restore: async () => restoreResult ? await restoreResult : ({ active: true }),
     addListener: (_, handler) => { onChange = handler; },
   };
   const modules = {
@@ -78,3 +78,32 @@ for (const event of ["restore", "approval", "revocation"]) {
     assert.equal(state[1], false, "StoreKit no longer blocks the editor");
   });
 }
+
+test("a pending purchase blocks a new purchase or restore from another screen", async () => {
+  const pending = Promise.withResolvers();
+  const { pro } = provider({ purchaseResult: pending.promise });
+  const buying = pro.purchase("test-product");
+  // The component's local ref disappears when the paywall is closed; the
+  // provider must guard the native transaction shared by all screens.
+  try {
+    await assert.rejects(pro.restore(), /store-busy/);
+    await assert.rejects(pro.purchase("test-product"), /store-busy/);
+  } finally {
+    pending.resolve({ status: "cancelled" });
+    assert.equal(await buying, "cancelled");
+  }
+  assert.equal(await pro.restore(), true, "the next deliberately initiated restore can run");
+});
+
+test("a pending restore blocks purchasing even if another paywall opens", async () => {
+  const pending = Promise.withResolvers();
+  const { pro } = provider({ restoreResult: pending.promise, purchaseResult: Promise.resolve({ status: "cancelled" }) });
+  const restoring = pro.restore();
+  try {
+    await assert.rejects(pro.purchase("test-product"), /store-busy/);
+  } finally {
+    pending.resolve({ active: false });
+    assert.equal(await restoring, false);
+  }
+  assert.equal(await pro.purchase("test-product"), "cancelled");
+});

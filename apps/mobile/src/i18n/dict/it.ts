@@ -170,6 +170,8 @@ export const it: Readonly<Record<string, string>> = {
     "L'App Store non è riuscito a verificare questa transazione.",
   "App Store bu işlemi doğrulayamadı. Ücret alındıysa “Satın alımları geri yükle”ye dokun.":
     "L'App Store non è riuscito a verificare questa transazione. Se ti è stato addebitato un importo, tocca «Ripristina acquisti».",
+  "App Store işlemi hâlâ devam ediyor. Önce mevcut işlemi tamamla.":
+    "È ancora in corso un’operazione di App Store. Completala prima di riprovare.",
   "App Store'a şu anda ulaşılamıyor. Bağlantını kontrol edip tekrar dene.":
     "L'App Store non è disponibile al momento. Controlla la connessione e riprova.",
   "App Store'a şu anda ulaşılamıyor. Daha sonra tekrar dene.":

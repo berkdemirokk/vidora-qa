@@ -1940,19 +1940,25 @@ export default function CreateProductVideo() {
     if (ask) {
       askShotCategory.current = true;
       setIsSample(false);
-      setExtras((list) => list.filter((p) => !p.sample));
       setAiCopy(null);
       setAiNote("");
       setPaywallProof(null);
       setPaywallVideo(null);
-      if (fromSample) {
-        const demo = cropProduct ?? sampleProduct;
-        const copy = SAMPLE_COPY[baseLang(lang)];
-        const prices = demo ? sampleProductPrices(demo, lang) : copy;
-        if (headline === (demo ? sampleProductName(demo, lang) : copy.headline)) setHeadline("");
-        if (price === prices.price) setPrice("");
-        if (oldPrice === prices.oldPrice) setOldPrice("");
-        if (badge === copy.badge) setBadge("");
+      // Replacing a main photo can mean a different product. Never carry
+      // the previous product's terms or extra angles into the new preview.
+      // A first multi-select, however, already contains the new extra photos.
+      if (cutout || fromSample) {
+        for (const extra of extrasNow.current) {
+          discardEditorFile(extra.source);
+          discardEditorFile(extra.cutout?.uri);
+        }
+        setExtras([]);
+        setHeadline("");
+        setPrice("");
+        setOldPrice("");
+        setBadge("");
+        setCta(t("Hemen sipariş ver", "Order now"));
+        setLines(["", "", ""]);
       }
     }
     // Never mix two products on cancel or a failed re-shoot.

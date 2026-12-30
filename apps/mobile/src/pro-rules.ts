@@ -281,10 +281,11 @@ export function parsePurchaseStatus(value: unknown): PurchaseStatus {
   return status === "purchased" || status === "cancelled" ? status : "pending";
 }
 
-export type StoreProblem = "unverified" | "unavailable" | "other";
+export type StoreProblem = "busy" | "unverified" | "unavailable" | "other";
 /** Classify a rejected native call by the marker in its message. */
 export function storeProblem(error: unknown): StoreProblem {
   const text = error instanceof Error ? error.message : String(error);
+  if (text.includes("store-busy:")) return "busy";
   if (text.includes("store-unverified:")) return "unverified";
   if (text.includes("store-unavailable:")) return "unavailable";
   return "other";
