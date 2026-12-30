@@ -62,14 +62,16 @@ test("Template gallery goal filter routes only the selected shelf and keeps an A
   const gallery=read("./studio/template-gallery.tsx");
   const fn=extract(gallery,"export const TemplateGallery = memo(function TemplateGallery(","\n/** Height of the editor").replace("export const TemplateGallery","const TemplateGallery");
   let next;
-  const jsx=run(fn+"\nTemplateGallery(props);",{...render,memo:f=>f,useEffect(){},useState:()=>["sale",v=>next=v],pruneGalleryPosters(){},
+  const renderGallery=goal=>run(fn+"\nTemplateGallery(props);",{...render,memo:f=>f,useEffect(){},useState:()=>[goal,v=>next=v],pruneGalleryPosters(){},
     props:{armed:true,bottomInset:0,loops:true,onPick(){},onEditorial(){},onCover(){},onSeason(){},onSeasonSample(){}},
     ScrollView:"ScrollView",EditorialShelf:"EditorialShelf",SeasonShelf:"SeasonShelf",Shelf:"Shelf",
     EDITORIAL_NAME:{tr:"Editoryal",en:"Editorial"},galleryShelves:()=>[{id:"new",tr:"Yeni",en:"New",cards:[]},{id:"sale",tr:"İndirim",en:"Sale",cards:[{}]}],hasSubjectMask:()=>true});
-  const nodes=flatten(jsx);
+  const nodes=flatten(renderGallery("sale"));
   assert.equal(nodes.filter(n=>n.type==="Shelf").length,1);
   assert.equal(nodes.find(n=>n.type==="Shelf").props.title,"Sale");
   assert.ok(!nodes.some(n=>n.type==="EditorialShelf"||n.type==="SeasonShelf"));
   nodes.find(n=>n.props?.testID==="gallery-filter-all").props.onPress();
   assert.equal(next,"all");
+  const all=flatten(renderGallery("all")).filter(n=>["EditorialShelf","SeasonShelf","Shelf"].includes(n.type));
+  assert.deepEqual(all.map(n=>n.type),["EditorialShelf","SeasonShelf","Shelf","Shelf"]);
 });

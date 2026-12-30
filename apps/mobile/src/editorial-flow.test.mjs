@@ -312,7 +312,7 @@ test("Home: the Editoryal shelf comes first, picks up to 8 photos, sample opens 
   const gallery = read("./studio/template-gallery.tsx");
   assert.ok(
     gallery.indexOf("<EditorialShelf") <
-      gallery.indexOf("galleryShelves().map"),
+      gallery.indexOf("galleryShelves().filter"),
     "first shelf",
   );
   // The card's picture (poster, loop while centred) lives in cut-loop.tsx.

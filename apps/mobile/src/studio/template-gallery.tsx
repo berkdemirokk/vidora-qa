@@ -858,7 +858,7 @@ function LookTile({
 
 const styles = StyleSheet.create({
   discovery: { gap: Space.m, paddingTop: Space.s },
-  discoveryTitle: { ...Type.display, paddingHorizontal: Space.gutter, fontSize: 26, lineHeight: 34 },
+  discoveryTitle: { ...Type.title, paddingHorizontal: Space.gutter },
   filters: { gap: Space.s, paddingHorizontal: Space.gutter, paddingBottom: Space.xs },
   filter: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: Space.l, paddingVertical: Space.s, backgroundColor: Theme.surface, borderRadius: Radius.m, borderWidth: 1, borderColor: Theme.line },
   filterOn: { backgroundColor: Theme.text, borderColor: Theme.text },
