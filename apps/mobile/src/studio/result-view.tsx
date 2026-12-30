@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Animated,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -20,7 +21,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
   Button,
-  Face,
   Icon,
   MaxScale,
   Press,
@@ -29,7 +29,6 @@ import {
   Space,
   Theme,
   useT,
-  useUpper,
 } from "../ui";
 import { SINGLE_FLOW } from "../config";
 import { CHROME_SCALE, useReduceMotion } from "./controls";
@@ -44,8 +43,7 @@ import {
 
 /**
  * The finished video over the editor. Single flow (Vitrin): the video plays
- * at full width from the top with a thin progress line and a "HAZIR · 0:12"
- * chip; an ink action bar with rounded top corners holds Save, Share and
+ * with a thin progress line. A scrollable action bar holds Save, Share and
  * "Bitti". Otherwise: a row with Save and Share, "Görsel olarak kaydet…" and
  * a status line.
  */
@@ -108,9 +106,8 @@ export function ResultView({
   };
   const t = useT(),
     insets = useSafeAreaInsets(),
-    reduceMotion = useReduceMotion(),
-    upper = useUpper();
-  const { width: windowWidth, fontScale } = useWindowDimensions();
+    reduceMotion = useReduceMotion();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const compactActions = windowWidth < 360 || fontScale > 1.3;
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const [stage, setStage] = useState({ width: 0, height: 0 });
@@ -240,8 +237,6 @@ export function ResultView({
     : note || t("Kitaplık'a eklendi.", "Added to your Library.");
 
   if (SINGLE_FLOW) {
-    const chip =
-      upper(t("Hazır", "Ready")) + " · " + clockLabel(duration ?? length);
     // The video is a rounded card on the ink stage, between the status bar and
     // the action bar (never under the clock; QA run 46). It shows whole
     // (contain), centred, as wide as its shape and that height allow.
@@ -302,22 +297,6 @@ export function ResultView({
             style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]}
           />
         </View>
-        {videoHeight > 0 && (
-          <View
-            style={[
-              styles.chip,
-              {
-                bottom: frame.height - videoTop - videoHeight + Space.m,
-                left: videoLeft + Space.m,
-              },
-            ]}
-            pointerEvents="none"
-          >
-            <Text style={styles.chipText} maxFontSizeMultiplier={1.2}>
-              {chip}
-            </Text>
-          </View>
-        )}
         {/* Full-width navigation has its own safe-area row, even for a narrow portrait. */}
         <View
           testID="result-navigation"
@@ -376,7 +355,6 @@ export function ResultView({
           style={[
             styles.bar,
             {
-              paddingBottom: Math.max(insets.bottom, Space.l),
               transform: [
                 {
                   translateY: pulse.interpolate({
@@ -388,6 +366,10 @@ export function ResultView({
             },
           ]}
         >
+          <ScrollView testID="result-scroll"
+            style={{ maxHeight: Math.max(120, Math.floor(((frame.height || windowHeight) - top - Space.s) * 0.56)) }}
+            contentContainerStyle={[styles.barContent, { paddingBottom: Math.max(insets.bottom, Space.l) }]}
+            alwaysBounceVertical={false}>
           <View testID="result-export-summary" style={styles.exportSummary}>
             <Text accessibilityRole="header" style={styles.exportTitle}>{t("Videon hazır", "Your video is ready")}</Text>
             <Text style={styles.exportMeta}>{[exportRatioLabel(aspect), clockLabel(duration ?? length)].filter(Boolean).join(" · ")}</Text>
@@ -524,6 +506,7 @@ export function ResultView({
               </View>
             )}
           </View>
+          </ScrollView>
         </Animated.View>
         {listingSheet}
         {captionSheet}
@@ -689,40 +672,18 @@ const styles = StyleSheet.create({
   },
   overText: {
     flexShrink: 1,
-    fontFamily: Face.bold,
-    fontWeight: "700",
+    fontWeight: "500",
     fontSize: 15,
     color: Theme.onMedia,
   },
-  chip: {
-    position: "absolute",
-    backgroundColor: Theme.text,
-    borderRadius: 20,
-    paddingVertical: 7,
-    paddingHorizontal: 11,
-  },
-  chipText: {
-    fontFamily: Face.extra,
-    fontWeight: "800",
-    fontSize: 11,
-    letterSpacing: 1.1,
-    color: Theme.accent,
-  },
   bar: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: Theme.text,
-    borderTopLeftRadius: BAR_RADIUS,
-    borderTopRightRadius: BAR_RADIUS,
-    paddingTop: 14,
-    paddingHorizontal: Space.l,
-    gap: 10,
+    position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: Theme.text,
+    borderTopLeftRadius: BAR_RADIUS, borderTopRightRadius: BAR_RADIUS,
   },
-  exportSummary: { gap: Space.xs, paddingBottom: Space.xs, borderBottomWidth: 1, borderBottomColor: Theme.muted },
-  exportTitle: { fontFamily: Face.extra, fontSize: 21, fontWeight: "800", color: Theme.onMedia },
-  exportMeta: { fontFamily: Face.bold, fontSize: 13, color: Theme.raised },
+  barContent: { paddingTop: 12, paddingHorizontal: Space.l, gap: 10 },
+  exportSummary: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: Space.s, paddingVertical: 6 },
+  exportTitle: { fontSize: 20, fontWeight: "600", color: Theme.onMedia },
+  exportMeta: { fontSize: 15, fontVariant: ["tabular-nums"], color: Theme.raised },
   saveRow: { flexDirection: "row", gap: Space.s },
   saveGrow: { flex: 1 },
   stackRow: { flexDirection: "column" },
@@ -737,21 +698,19 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: Space.m,
     borderRadius: Radius.button,
-    borderWidth: 1.5,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: Theme.muted,
   },
   toolText: {
     flexShrink: 1,
-    fontFamily: Face.bold,
-    fontWeight: "700",
+    fontWeight: "500",
     fontSize: 15,
     color: Theme.raised,
   },
   statusOnInk: {
     flexShrink: 1,
-    fontFamily: Face.bold,
-    fontWeight: "700",
-    fontSize: 13,
+    fontWeight: "400",
+    fontSize: 14,
     lineHeight: 18,
     color: Theme.raised,
     textAlign: "center",

@@ -1,3 +1,4 @@
+import { useReduceMotion } from "./controls";
 /**
  * Three sheets of Home: the preview a gallery card opens (an Editoryal cut:
  * "Bu kurguyu kullan" starts the photo pick; a recipe look: "Bu şablonu
@@ -37,7 +38,6 @@ import {
 import type { SampleProduct } from "../sample-products";
 import {
   Button,
-  Face,
   Icon,
   MaxScale,
   Press,
@@ -120,6 +120,7 @@ function PreviewSheet({
 }) {
   const insets = useSafeAreaInsets(),
     { width } = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
   const [room, onRoom] = useMeasuredHeight();
   // As tall as the free room, as wide as the sheet allows.
   const pictureHeight = Math.max(
@@ -129,7 +130,7 @@ function PreviewSheet({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
@@ -376,6 +377,7 @@ export function CutChooser({
   const t = useT(),
     insets = useSafeAreaInsets(),
     { width, height, fontScale } = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
   const [room, onRoom] = useMeasuredHeight();
   const gap = Space.s;
   const count = photos.length;
@@ -405,7 +407,7 @@ export function CutChooser({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
       onDismiss={() => setPage(0)}
       onRequestClose={onClose}
@@ -539,9 +541,8 @@ const styles = StyleSheet.create({
   },
   title: {
     flexShrink: 1,
-    fontFamily: Face.extra,
     fontSize: 20,
-    fontWeight: "800",
+    fontWeight: "600",
     color: Theme.text,
   },
   close: {
@@ -556,8 +557,7 @@ const styles = StyleSheet.create({
   picture: { borderRadius: Radius.m, overflow: "hidden", backgroundColor: Theme.surface },
   lines: { alignItems: "center", gap: Space.xs, paddingHorizontal: Space.gutter },
   detail: {
-    fontFamily: Face.bold,
-    fontWeight: "700",
+    fontWeight: "600",
     fontSize: 15,
     lineHeight: 20,
     color: Theme.text,
@@ -579,16 +579,14 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: "row", paddingHorizontal: Space.gutter },
   tilePicture: { borderRadius: Radius.m, overflow: "hidden", backgroundColor: Theme.surface },
   tileName: {
-    fontFamily: Face.bold,
-    fontWeight: "700",
+    fontWeight: "600",
     fontSize: 14,
     lineHeight: 18,
     color: Theme.text,
   },
   tileDetail: {
-    fontFamily: Face.medium,
     fontWeight: "500",
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     color: Theme.muted,
     fontVariant: ["tabular-nums"],

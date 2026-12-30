@@ -833,7 +833,9 @@ export function PreviewPlayer({
         <View style={[styles.frame, box, videoMode && styles.frameBleed]}>
           {front ? (
             <Pressable
-              accessibilityRole="image"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: paused }}
+              disabled={paused}
               accessibilityLabel={t("Video önizlemesi", "Video preview")}
               accessibilityHint={t(
                 "Oynatmak veya durdurmak için dokun",
@@ -907,7 +909,9 @@ export function PreviewPlayer({
             </Pressable>
           ) : flipbook ? (
             <Pressable
-              accessibilityRole="image"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: paused }}
+              disabled={paused}
               accessibilityLabel={t("Video önizlemesi", "Video preview")}
               accessibilityHint={t(
                 "Oynatmak veya durdurmak için dokun",
@@ -971,8 +975,8 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.surface,
     shadowColor: Theme.shadow,
     shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
   },
   buttonSolid: { backgroundColor: Theme.text },
   knob: {

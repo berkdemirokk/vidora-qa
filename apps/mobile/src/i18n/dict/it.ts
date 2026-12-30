@@ -239,11 +239,9 @@ export const it: Readonly<Record<string, string>> = {
   "Beyaz mermer": "Marmo bianco",
   "Bilgisayarında (iş istasyonu) Vidora API'yi çalıştır.":
     "Avvia l'API di Vidora sul tuo computer (la workstation).",
-  "BİR FOTOĞRAF.": "UNA FOTO.",
   "Bir kaynak dosya bulunamadı. Klibi kitaplıktan kaldırıp yeniden ekle.":
     "Manca un file sorgente. Rimuovi il clip dalla libreria e aggiungilo di nuovo.",
   "Bir klipte görüntü yok.": "Un clip non contiene immagini.",
-  "BİR REKLAM.": "UN ANNUNCIO.",
   "Bir sonraki kullanımda yeniden sorulur.":
     "Te lo chiederemo di nuovo la prossima volta.",
   "Bir ürün fotoğrafından reklam videosu.":
@@ -403,7 +401,6 @@ export const it: Readonly<Record<string, string>> = {
   "Çekimleri yalnızca ürün aynıysa koru.": "Conserva gli scatti generati solo se il prodotto è lo stesso.",
   "Yalnızca fotoğraflarımı kullan": "Usa solo le mie foto",
   "Mevcut çekimleri koru": "Conserva gli scatti",
-  "Kurguları karşılaştır.": "Confronta gli stili video.",
   "En fazla 8 fotoğraf seç, metni ve müziği düzenle.": "Scegli fino a 8 foto e modifica testo e musica.",
   "Fotoğraf açılamadı.": "Impossibile aprire la foto.",
   "Fotoğraf çek": "Scatta foto",
@@ -477,7 +474,6 @@ export const it: Readonly<Record<string, string>> = {
     "Il movimento viene aggiunto sul tuo telefono dai modelli quando crei il video.",
   "Hareketsiz ürün, bol boşluk ve küçük, aralıklı büyük harflerle yazılar.":
     "Un prodotto fermo, molto spazio e piccole maiuscole ben spaziate.",
-  Hazır: "Pronto",
   "Hazır · {0} kelime": "Pronto · {0} parole",
   "Hazır, Kitaplık'ta": "Fatto, nella tua libreria",
   "Hazırlanıyor {0}/{1}: {2}": "Preparazione {0}/{1}: {2}",

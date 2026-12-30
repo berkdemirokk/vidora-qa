@@ -151,12 +151,16 @@ function StudioWorkspace({
       )}
       {shown.map((draft) => (
         <Pressable key={draft.id} testID={`workspace-draft-${draft.id}`}
-          accessibilityRole="button" onPress={() => onOpen(draft)}
+          accessibilityRole="button"
+          accessibilityLabel={[draftTitle(draft, t("Taslak", "Draft")), draft.price, draft.ratio].filter(Boolean).join(", ")}
+          onPress={() => onOpen(draft)}
           style={({ pressed }) => [styles.workspaceRow, pressed && Press.media]}>
-          <Image accessible={false} source={{ uri: draft.thumbnail }} resizeMode="cover" style={styles.workspaceThumb} />
+          <Image accessible={false} source={{ uri: draft.thumbnail }} resizeMode="contain" style={styles.workspaceThumb} />
           <View style={styles.workspaceCopy}>
             <Text style={styles.workspaceName}>{draftTitle(draft, t("Taslak", "Draft"))}</Text>
-            <Text style={styles.workspaceDetail}>{draft.ratio}</Text>
+            <Text style={styles.workspaceDetail}>
+              {[draft.price, draft.editorialCut && t(cutById(draft.editorialCut).tr, cutById(draft.editorialCut).en), draft.ratio].filter(Boolean).join(" · ")}
+            </Text>
           </View>
           <Icon name="chevron.right" size={16} color={Theme.text} />
         </Pressable>
@@ -456,16 +460,14 @@ function CompactHero({
     safeTop: insets.top,
     fontScale: window.fontScale,
   });
-  const pw = layout.posterWidth,
-    ph = layout.posterHeight;
-  // Give buttons the full row when the poster leaves too little room for text.
-  const { wideActions } = layout;
-  // Keep both lines at the same size before the native translation fit pass.
-  const headline = displayMetrics(Math.max(18, Math.min(30, Math.floor(layout.columnWidth / 5.6))), POSTER_SCALE);
+  // Preserve the full 9:16 media and let copy wrap independently of it.
+  const pw = Math.min(layout.posterWidth, window.fontScale > 1.25 ? 84 : 112);
+  const ph = Math.round(pw * 16 / 9);
   const actions = (
     <View style={styles.compactActions}>
       <Button
         primary
+        icon="photo"
         testID="home-create"
         label={t("Fotoğraf seç", "Choose a photo")}
         onPress={onCreate}
@@ -500,7 +502,7 @@ function CompactHero({
     <View
       style={[
         styles.compact,
-        { paddingTop: layout.top, minHeight: layout.heroHeight },
+        { paddingTop: layout.top },
       ]}
     >
       <View style={[styles.compactPoster, { width: pw, height: ph }]}>
@@ -551,40 +553,12 @@ function CompactHero({
           </Text>
         </View>
       </View>
-      {/* As tall as the poster: the headline on top, the two promises in the middle, the
-          actions on the poster's bottom edge (QA run 46: 45 % of the column was blank). */}
-      <View style={[styles.compactColumn, { minHeight: ph }, wideActions && { justifyContent: "center" }]}>
-        <View accessible accessibilityRole="header">
-          <Text style={styles.workspaceEyebrow}>{t("Video Stüdyosu", "Video Studio")}</Text>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            maxFontSizeMultiplier={POSTER_SCALE}
-            style={[styles.compactHeadline, headline]}
-          >
-            {t("BİR FOTOĞRAF.", "ONE PHOTO.")}
-          </Text>
-          <View style={styles.compactBlock}>
-            <View pointerEvents="none" style={styles.compactBlockFill} />
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              maxFontSizeMultiplier={POSTER_SCALE}
-              style={[styles.compactHeadline, headline]}
-            >
-              {t("BİR REKLAM.", "ONE AD.")}
-            </Text>
-          </View>
-        </View>
-        <Text
-          testID="home-claim"
-          maxFontSizeMultiplier={1.3}
-          style={styles.compactClaim}
-        >
-          <Text style={styles.compactClaimBold}>
-            {t("Kurguları karşılaştır.", "Compare video styles.")}
-          </Text>
-          {"\n"}
+      <View style={styles.compactColumn}>
+        <Text style={styles.brand}>VIDORA</Text>
+        <Text accessibilityRole="header" style={styles.compactHeadline}>
+          {t("Video Stüdyosu", "Video Studio")}
+        </Text>
+        <Text testID="home-claim" style={styles.compactClaim}>
           {isPro
             ? t("En fazla 8 fotoğraf seç, metni ve müziği düzenle.", "Choose up to 8 photos, then edit the text and music.")
             : t(
@@ -592,14 +566,13 @@ function CompactHero({
                 "The preview is free. Exporting needs Vidora Pro.",
               )}
         </Text>
-        {!wideActions && actions}
       </View>
     </View>
   );
   return (
     <>
       {hero}
-      {wideActions && <View style={styles.wideActions}>{actions}</View>}
+      <View style={styles.wideActions}>{actions}</View>
     </>
   );
 }
@@ -1192,7 +1165,7 @@ export default function Studio() {
                 {t("Parfüm", "Perfume")}   ·   10 {t("sn", "sec")}   ·   1080p
               </Text>
             </View>
-            <Icon name="chevron.right" color={Theme.accent} size={18} />
+            <Icon name="chevron.right" color={Theme.muted} size={16} />
           </Pressable>
         )}
         <SampleProductsRow onSample={openSampleProduct} />
@@ -1427,21 +1400,17 @@ export default function Studio() {
 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: Theme.bg },
-  workspace: {
-    marginHorizontal: Space.gutter, marginTop: Space.m, marginBottom: Space.xl,
-    padding: Space.l, gap: Space.m, borderRadius: Radius.xl,
-    backgroundColor: Theme.surface, borderWidth: 1, borderColor: Theme.line,
-  },
+  workspace: { marginHorizontal: Space.gutter, marginTop: Space.m, marginBottom: Space.l, gap: Space.s },
   workspaceHeader: { flexDirection: "row", alignItems: "center", gap: Space.s },
-  workspaceTitle: { ...Type.title, flex: 1, color: Theme.text },
-  workspaceCount: { minWidth: 36, minHeight: 36, borderRadius: 18, backgroundColor: Theme.text, alignItems: "center", justifyContent: "center", paddingHorizontal: Space.s },
-  workspaceCountText: { ...Type.numeric, fontSize: 15, color: Theme.accent },
-  workspaceRow: { flexDirection: "row", alignItems: "center", gap: Space.m, minHeight: 64, backgroundColor: Theme.bg, padding: Space.s, borderRadius: Radius.m },
+  workspaceTitle: { fontSize: 20, fontWeight: "600", flex: 1, color: Theme.text },
+  workspaceCount: { paddingHorizontal: 6, minHeight: 24, justifyContent: "center" },
+  workspaceCountText: { fontSize: 15, color: Theme.muted, fontVariant: ["tabular-nums"] },
+  workspaceRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 74, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Theme.line },
   workspaceThumb: { width: 48, height: 56, borderRadius: Radius.s, backgroundColor: Theme.raised },
   workspaceCopy: { flex: 1, minWidth: 0, gap: Space.xs },
-  workspaceName: { ...Type.body, fontWeight: "700" },
-  workspaceDetail: { fontFamily: Face.medium, fontSize: 14, lineHeight: 20, color: Theme.muted },
-  workspaceEyebrow: { ...Type.label, color: Theme.muted, marginBottom: Space.s },
+  workspaceName: { fontSize: 17, fontWeight: "600", color: Theme.text },
+  workspaceDetail: { fontSize: 14, color: Theme.muted, fontVariant: ["tabular-nums"] },
+
   shelfTitle: { ...Type.title, paddingHorizontal: Space.gutter },
   missing: {
     position: "absolute",
@@ -1460,28 +1429,12 @@ const styles = StyleSheet.create({
     color: Theme.text,
   },
   pickError: { paddingHorizontal: Space.gutter, paddingTop: Space.m, backgroundColor: Theme.bg },
-  cinema: {
-    marginHorizontal: Space.gutter, marginVertical: Space.s, paddingHorizontal: Space.l,
-    paddingVertical: Space.s, flexDirection: "row", alignItems: "center",
-    gap: Space.m, borderRadius: Radius.l, backgroundColor: Theme.text,
-    minHeight: 64,
-  },
+  cinema: { marginHorizontal: Space.gutter, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, backgroundColor: Theme.surface, minHeight: 64 },
   bottle: { width: 36, height: 48 },
-  cinemaTitle: { fontFamily: Face.extra, fontWeight: "800", fontSize: 20, color: Theme.onMedia },
-  cinemaDetail: { fontFamily: Face.bold, fontWeight: "700", fontSize: 13, color: Theme.accent },
-  compact: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 16,
-    paddingHorizontal: Space.gutter,
-    paddingBottom: 12,
-    backgroundColor: Theme.bg,
-  },
-  compactPoster: {
-    borderRadius: Radius.xl,
-    overflow: "hidden",
-    backgroundColor: Theme.surface,
-  },
+  cinemaTitle: { fontSize: 17, fontWeight: "600", color: Theme.text },
+  cinemaDetail: { fontSize: 14, color: Theme.muted },
+  compact: { flexDirection: "row-reverse", alignItems: "center", gap: 16, paddingHorizontal: Space.gutter, paddingBottom: 16, backgroundColor: Theme.bg },
+  compactPoster: { borderRadius: 18, overflow: "hidden", backgroundColor: Theme.surface },
   compactBadge: {
     position: "absolute",
     top: 10,
@@ -1500,21 +1453,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: Theme.bg,
   },
-  compactColumn: { flex: 1, gap: Space.m, justifyContent: "space-between" },
-  compactClaim: { fontFamily: Face.medium, fontSize: 14, lineHeight: 20, color: Theme.muted },
-  compactClaimBold: { fontFamily: Face.bold, fontWeight: "700", color: Theme.text },
-  compactActions: { gap: 4, alignItems: "stretch" },
-  wideActions: { paddingHorizontal: Space.gutter, paddingBottom: 12 },
-  compactHeadline: { ...Type.display, maxWidth: "100%" },
-  compactBlock: { alignSelf: "flex-start", maxWidth: "100%", marginTop: 4 },
-  compactBlockFill: {
-    position: "absolute",
-    height: "38%",
-    bottom: 0,
-    left: -2,
-    right: -2,
-    backgroundColor: Theme.accent,
-  },
+  compactColumn: { flex: 1, gap: 8, justifyContent: "center" },
+  brand: { fontSize: 12, letterSpacing: 1.6, fontWeight: "700", color: Theme.muted },
+  compactHeadline: { fontSize: 28, fontWeight: "700", color: Theme.text, letterSpacing: -0.5 },
+  compactClaim: { fontSize: 16, color: Theme.muted },
+  compactActions: { gap: 2, alignItems: "stretch" },
+  wideActions: { paddingHorizontal: Space.gutter, paddingBottom: Space.xs },
   home: { flex: 1, backgroundColor: Theme.surface },
   homePoster: { position: "absolute", top: 0, left: 0 },
   // QA only (poster-diag): tiny and nearly transparent, still in the tree.

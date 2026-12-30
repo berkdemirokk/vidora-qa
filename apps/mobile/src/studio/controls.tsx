@@ -376,6 +376,7 @@ export function SegmentRow<T extends string>({
   /** Tabs whose field is filled. */
   marked?: (value: T) => boolean;
 }) {
+  const reduceMotion = useReduceMotion();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null),
     positions = useRef(new Map<string, number>());
   useEffect(() => {
@@ -383,9 +384,9 @@ export function SegmentRow<T extends string>({
     if (x !== undefined)
       scroller.current?.scrollTo({
         x: Math.max(0, x - Space.gutter),
-        animated: true,
+        animated: !reduceMotion,
       });
-  }, [value]);
+  }, [value, reduceMotion]);
   return (
     <ScrollView
       ref={scroller}
@@ -464,6 +465,7 @@ export function ChipRow<T extends string>({
   labelStyleFor?: (value: T) => object | undefined;
 }) {
   // The selected chip scrolls into view (also when it changes elsewhere).
+  const reduceMotion = useReduceMotion();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null),
     positions = useRef(new Map<string, number>());
   useEffect(() => {
@@ -472,9 +474,9 @@ export function ChipRow<T extends string>({
     if (x !== undefined)
       scroller.current?.scrollTo({
         x: Math.max(0, x - Space.gutter),
-        animated: true,
+        animated: !reduceMotion,
       });
-  }, [value]);
+  }, [value, reduceMotion]);
   return (
     <ScrollView
       ref={scroller}
@@ -656,10 +658,11 @@ export function EditorTabs<T extends string>({
           >
             <Text
               maxFontSizeMultiplier={CHROME_SCALE}
-              style={[styles.pillText, selected && { color: Theme.accent }]}
+              style={[styles.pillText, selected && styles.pillTextOn]}
             >
               {tab.label}
             </Text>
+            {selected && <View pointerEvents="none" style={styles.selectionMark} />}
           </Pressable>
         );
       })}
@@ -746,40 +749,19 @@ export function EditorSheet({
 }
 
 const styles = StyleSheet.create({
-  pillRow: { flexDirection: "row", gap: Space.xs, alignItems: "stretch" },
+  pillRow: { flexDirection: "row", gap: Space.xs, alignItems: "stretch", backgroundColor: Theme.surface, borderRadius: 14 },
   pillRowCompact: { flexWrap: "wrap" },
   pillCompact: { flexBasis: "46%", flexGrow: 1 },
-  pill: {
-    flex: 1, minWidth: 0, minHeight: 48,
-    paddingHorizontal: Space.xs, paddingVertical: Space.xs,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: Theme.line,
-  },
-  pillOn: { backgroundColor: Theme.text, borderColor: Theme.text },
-  pillText: {
-    fontFamily: Face.extra,
-    fontSize: 13,
-    fontWeight: "800",
-    color: Theme.text,
-    textAlign: "center",
-  },
-  editorSheet: {
-    backgroundColor: Theme.bg,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: Space.m,
-    paddingHorizontal: Space.gutter,
-    gap: Space.s,
-    shadowColor: Theme.shadow,
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-  },
+  pill: { flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 3, paddingVertical: 8,
+    borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
+  pillOn: { backgroundColor: Theme.bg, borderColor: Theme.line },
+  pillText: { fontSize: 14, fontWeight: "500", color: Theme.muted, textAlign: "center" },
+  pillTextOn: { color: Theme.text, fontWeight: "700" },
+  selectionMark: { position: "absolute", bottom: 4, height: 3, width: 20, borderRadius: 2, backgroundColor: Theme.accent },
+  editorSheet: { backgroundColor: Theme.bg, borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.line, paddingTop: Space.m, paddingHorizontal: Space.gutter, gap: Space.s },
   headerAction: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 18,
     justifyContent: "center",

@@ -238,11 +238,9 @@ export const ptBR: Readonly<Record<string, string>> = {
   "Beyaz mermer": "Mármore branco",
   "Bilgisayarında (iş istasyonu) Vidora API'yi çalıştır.":
     "Execute a API do Vidora no seu computador (a estação de trabalho).",
-  "BİR FOTOĞRAF.": "UMA FOTO.",
   "Bir kaynak dosya bulunamadı. Klibi kitaplıktan kaldırıp yeniden ekle.":
     "Um arquivo de origem não foi encontrado. Remova o clipe da biblioteca e adicione-o de novo.",
   "Bir klipte görüntü yok.": "Um clipe não tem imagem.",
-  "BİR REKLAM.": "UM ANÚNCIO.",
   "Bir sonraki kullanımda yeniden sorulur.":
     "Você será perguntado novamente da próxima vez.",
   "Bir ürün fotoğrafından reklam videosu.":
@@ -402,7 +400,6 @@ export const ptBR: Readonly<Record<string, string>> = {
   "Çekimleri yalnızca ürün aynıysa koru.": "Mantenha as cenas geradas somente se for o mesmo produto.",
   "Yalnızca fotoğraflarımı kullan": "Usar só minhas fotos",
   "Mevcut çekimleri koru": "Manter as cenas atuais",
-  "Kurguları karşılaştır.": "Compare estilos de vídeo.",
   "En fazla 8 fotoğraf seç, metni ve müziği düzenle.": "Escolha até 8 fotos e edite o texto e a música.",
   "Fotoğraf açılamadı.": "Não foi possível abrir a foto.",
   "Fotoğraf çek": "Tirar foto",
@@ -476,7 +473,6 @@ export const ptBR: Readonly<Record<string, string>> = {
     "O movimento é adicionado no seu telefone pelos modelos ao criar o vídeo.",
   "Hareketsiz ürün, bol boşluk ve küçük, aralıklı büyük harflerle yazılar.":
     "Um produto parado, bastante espaço e pequenas maiúsculas bem espaçadas.",
-  Hazır: "Pronto",
   "Hazır · {0} kelime": "Pronto · {0} palavras",
   "Hazır, Kitaplık'ta": "Pronto, na sua biblioteca",
   "Hazırlanıyor {0}/{1}: {2}": "Preparando {0}/{1}: {2}",

@@ -35,7 +35,6 @@ import {
   tap,
   useInputAccessoryIds,
   useT,
-  useUpper,
   type IconName,
 } from "../ui";
 import { showActionSheet } from "../action-sheet";
@@ -1515,7 +1514,6 @@ function TextFields({
   disabled: boolean;
 }) {
   const t = useT();
-  const upper = useUpper();
   // Price and old price share a row; past this text size they stack.
   const { fontScale } = useWindowDimensions();
   const splitPrice = fontScale <= 1.3;
@@ -1611,9 +1609,9 @@ function TextFields({
         >
           <Text
             maxFontSizeMultiplier={MaxScale.chrome}
-            style={[styles.fieldLabel, on && { color: Theme.onAccent }]}
+            style={[styles.fieldLabel, on && { color: Theme.text }]}
           >
-            {upper(field.tab)}
+            {field.tab}
           </Text>
         </Pressable>
         <TextInput
@@ -1702,8 +1700,8 @@ function TextFields({
       {on("price") && cell(priceField, true, splitPrice && on("oldPrice"))}
       {on("oldPrice") && cell(oldPriceField, true, splitPrice && on("price"))}
       {!stacked && !!extras && <View style={{ width: "100%" }}>{extras}</View>}
-      {on("badge") && cell(badge, false, !stacked && on("cta"))}
-      {on("cta") && cell(cta, false, !stacked && on("badge"))}
+      {on("badge") && cell(badge, false, splitPrice && !stacked && on("cta"))}
+      {on("cta") && cell(cta, false, splitPrice && !stacked && on("badge"))}
       {lineFields.map((f) => cell(f, false, false))}
       {!!note && (
         <Text
@@ -2171,38 +2169,13 @@ const styles = StyleSheet.create({
     rowGap: Space.s,
   },
   fieldBox: {
-    gap: 2,
-    minHeight: 52,
-    borderBottomWidth: 2,
-    borderBottomColor: Theme.text,
-    paddingBottom: 5,
+    minHeight: 60, borderWidth: 1, borderColor: Theme.line, backgroundColor: Theme.surface,
+    borderRadius: 12, paddingTop: 6, paddingHorizontal: 12,
   },
-  fieldBoxOn: {
-    backgroundColor: Theme.accent,
-    borderBottomWidth: 3,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-    paddingHorizontal: 8,
-    marginHorizontal: -8,
-    paddingTop: 4,
-  },
-  fieldLabel: {
-    fontFamily: Face.extra,
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: "800",
-    letterSpacing: 1.1,
-    color: Theme.muted,
-  },
-  fieldInput: {
-    minHeight: 30,
-    fontFamily: Face.bold,
-    fontSize: 17,
-    fontWeight: "700",
-    color: Theme.text,
-    paddingVertical: 0,
-  },
-  fieldInputFocus: {},
+  fieldBoxOn: { borderColor: Theme.text, backgroundColor: Theme.bg },
+  fieldLabel: { fontSize: 13, fontWeight: "500", color: Theme.muted },
+  fieldInput: { minHeight: 44, fontSize: 17, color: Theme.text, paddingVertical: 5 },
+  fieldInputFocus: { fontWeight: "500" },
   doneBar: {
     minHeight: 52,
     flexDirection: "row",

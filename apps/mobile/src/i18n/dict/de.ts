@@ -239,11 +239,9 @@ export const de: Readonly<Record<string, string>> = {
   "Beyaz mermer": "Weißer Marmor",
   "Bilgisayarında (iş istasyonu) Vidora API'yi çalıştır.":
     "Starte die Vidora-API auf deinem Computer (der Workstation).",
-  "BİR FOTOĞRAF.": "EIN FOTO.",
   "Bir kaynak dosya bulunamadı. Klibi kitaplıktan kaldırıp yeniden ekle.":
     "Eine Quelldatei fehlt. Entferne den Clip aus der Mediathek und füge ihn erneut hinzu.",
   "Bir klipte görüntü yok.": "Ein Clip enthält kein Bild.",
-  "BİR REKLAM.": "EINE ANZEIGE.",
   "Bir sonraki kullanımda yeniden sorulur.":
     "Beim nächsten Mal wirst du erneut gefragt.",
   "Bir ürün fotoğrafından reklam videosu.":
@@ -406,7 +404,6 @@ export const de: Readonly<Record<string, string>> = {
   "Çekimleri yalnızca ürün aynıysa koru.": "Behalte die generierten Aufnahmen nur, wenn es dasselbe Produkt ist.",
   "Yalnızca fotoğraflarımı kullan": "Nur meine Fotos verwenden",
   "Mevcut çekimleri koru": "Aufnahmen behalten",
-  "Kurguları karşılaştır.": "Vergleiche Videostile.",
   "En fazla 8 fotoğraf seç, metni ve müziği düzenle.": "Wähle bis zu 8 Fotos und bearbeite Text und Musik.",
   "Fotoğraf açılamadı.": "Das Foto konnte nicht geöffnet werden.",
   "Fotoğraf çek": "Foto aufnehmen",
@@ -481,7 +478,6 @@ export const de: Readonly<Record<string, string>> = {
     "Die Bewegung wird beim Erstellen des Videos auf deinem Telefon durch die Vorlagen hinzugefügt.",
   "Hareketsiz ürün, bol boşluk ve küçük, aralıklı büyük harflerle yazılar.":
     "Ein ruhendes Produkt, viel Weißraum und kleine, weit gesetzte Versalien.",
-  Hazır: "Bereit",
   "Hazır · {0} kelime": "Bereit · {0} Wörter",
   "Hazır, Kitaplık'ta": "Fertig, in deiner Mediathek",
   "Hazırlanıyor {0}/{1}: {2}": "Wird vorbereitet {0}/{1}: {2}",

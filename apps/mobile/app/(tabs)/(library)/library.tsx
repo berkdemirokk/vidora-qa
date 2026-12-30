@@ -1,3 +1,4 @@
+import { cutById } from "../../../src/recipes/editorial";
 import {
   memo,
   useCallback,
@@ -67,7 +68,6 @@ import {
   Theme,
   Thumb,
   Type,
-  chipStyle,
   chooseAction,
   deleteClipMessage,
   deskOpenGuard,
@@ -357,15 +357,13 @@ function SegmentPills({
               onChange(option.value);
             }}
             style={({ pressed }) => [
-              chipStyle.chip,
-              selected && chipStyle.chipSelected,
+              styles.segment,
+              selected && styles.segmentOn,
               pressed && Press.filled,
             ]}
           >
             <Text
-              numberOfLines={1}
-              maxFontSizeMultiplier={MaxScale.chrome}
-              style={[chipStyle.chipText, selected && { color: Theme.accent }]}
+              style={[styles.segmentText, selected && styles.segmentTextOn]}
             >
               {option.label}
             </Text>
@@ -817,6 +815,8 @@ export default function Library() {
       const title = draft.headline.trim()
         ? draftTitle(draft, t(info.tr, info.en))
         : t("Taslak", "Draft") + " · " + date;
+      const cut = draft.editorialCut ? cutById(draft.editorialCut) : info;
+      const details = [draft.price, t(cut.tr, cut.en), draft.ratio].filter(Boolean).join(" · ");
       const isEdit = !!draft.sourceClip && clipIds.has(draft.sourceClip);
       return (
         <Row
@@ -831,12 +831,12 @@ export default function Library() {
           }
           label={title}
           detail={
-            (isEdit ? t("Video düzenlemesi · ", "Video edit · ") : "") + date
+            [details, (isEdit ? t("Video düzenlemesi · ", "Video edit · ") : "") + date].join("\n")
           }
           chevron={false}
           disabled={busy}
           accessibilityLabel={
-            t("Taslağa devam et: ", "Continue draft: ") + title
+            t("Taslağa devam et: ", "Continue draft: ") + title + ", " + details
           }
           accessibilityHint={date}
           accessibilityActions={[{ name: "delete", label: t("Sil", "Delete") }]}
@@ -844,7 +844,7 @@ export default function Library() {
             if (event.nativeEvent.actionName === "delete")
               deleteDraftAsk(draft, title);
           }}
-          testID="draft-resume"
+          testID={`draft-resume-${draft.id}`}
           onPress={() => openEditor(router, { draft })}
           onLongPress={() => draftMenu(draft, title)}
           trailing={
@@ -1092,7 +1092,11 @@ const styles = StyleSheet.create({
     paddingTop: Space.xl,
     paddingBottom: Space.s,
   },
-  pills: { flexDirection: "row", flexWrap: "wrap", gap: Space.s },
+  pills: { flexDirection: "row", flexWrap: "wrap", padding: 3, borderRadius: 14, backgroundColor: Theme.raised },
+  segment: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 11, padding: 6 },
+  segmentOn: { backgroundColor: Theme.bg },
+  segmentText: { fontSize: 15, textAlign: "center", color: Theme.muted },
+  segmentTextOn: { color: Theme.text, fontWeight: "600" },
   // One row; at large type the dismiss link wraps below instead of clipping.
   welcome: {
     flexDirection: "row",

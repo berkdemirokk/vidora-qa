@@ -24,7 +24,7 @@ test("Every readable draft remains recoverable, even if it matches example dimen
   assert.deepEqual(fn(),candidates);
 });
 test("Workspace JSX shows every saved draft when expanded and routes exact selected id",()=>{
-  const drafts=Array.from({length:5},(_,i)=>({id:String(i),headline:"Item "+i,thumbnail:"file://"+i,sourceClip:null,ratio:"9:16"}));
+  const drafts=Array.from({length:5},(_,i)=>({id:String(i),headline:"Item "+i,price:String(890+i),thumbnail:"file://"+i,sourceClip:null,ratio:"9:16"}));
   let opened;
   const jsx=run(extract(home,"function StudioWorkspace(","\n/** Name and one detail")+"\nStudioWorkspace(props);",{
     ...render,props:{drafts,expanded:true,onToggle(){},onOpen:d=>{opened=d;},onRefresh(){},failure:false,refreshing:false},
@@ -34,6 +34,8 @@ test("Workspace JSX shows every saved draft when expanded and routes exact selec
   assert.equal(nodes.filter(n=>n.props?.testID?.startsWith("workspace-draft-")).length,5);
   nodes.find(n=>n.props?.testID==="workspace-draft-4").props.onPress();
   assert.equal(opened.id,"4");
+  assert.ok(nodes.some(n=>n.type==="Text" && n.children.join("").includes("894") && n.children.join("").includes("9:16")));
+  assert.ok(nodes.filter(n=>n.type==="Image").every(n=>n.props.resizeMode==="contain"));
 });
 test("Workspace failure has a working retry, not a false empty-state claim",()=>{
   let retried=0;

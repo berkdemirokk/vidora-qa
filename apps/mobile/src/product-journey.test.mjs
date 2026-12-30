@@ -75,6 +75,10 @@ test('small or large-text result uses full-width safe navigation and stacked act
   const nav=compact.find(n=>n.props?.testID==='result-navigation');
   assert.equal(nav.props.style[1].left,16);
   assert.equal(nav.props.style[1].right,16);
+  const scroller=compact.find(n=>n.props?.testID==='result-scroll');
+  assert.equal(scroller?.type,'ScrollView');
+  assert.ok(scroller.props.style.maxHeight > 160 && scroller.props.style.maxHeight <= 320);
+  assert.equal(compact.filter(n=>n.props?.style==='chipText').length,0);
   assert.ok(nav.props.style[1].top>=44);
 });
 
