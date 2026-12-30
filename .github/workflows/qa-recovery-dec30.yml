@@ -1,0 +1,354 @@
+# A deliberately non-release visual fixture. This branch alone triggers it.
+# Candidate UI and JS stay unmodified; test-only autolink/OTA configuration
+# removes StoreKit and remote-update access from the unsigned simulator build.
+name: Vidora recovery acceptance (unsigned mock Pro)
+
+on:
+  push:
+    branches: [qa/recovery-dec30]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vidora-recovery-dec30-visual
+  cancel-in-progress: false
+
+jobs:
+  screenshots:
+    if: github.repository == 'berkdemirokk/vidora-qa' && github.ref == 'refs/heads/qa/recovery-dec30'
+    runs-on: macos-26
+    timeout-minutes: 110
+    env:
+      CANDIDATE_SHA: 57f92ee5d54198a6af41a2604319fd23a284ea0c
+      EXPO_PUBLIC_SCREENSHOT_MODE: "1"
+      EXPO_PUBLIC_ACCOUNTS: "0"
+      EXPO_PUBLIC_TESTER_PRO: "0"
+      EXPO_PUBLIC_CLOUD_URL: ""
+      EXPO_PUBLIC_QA_QUALITY: "720p"
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 57f92ee5d54198a6af41a2604319fd23a284ea0c
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Confirm exact source and prepare offline test-only configuration
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$(git status --porcelain)"
+          test "$EXPO_PUBLIC_SCREENSHOT_MODE" = "1"
+          test "$EXPO_PUBLIC_ACCOUNTS" = "0"
+          test "$EXPO_PUBLIC_TESTER_PRO" = "0"
+          test -z "$EXPO_PUBLIC_CLOUD_URL"
+          mkdir -p evidence
+          {
+            echo "candidate=$CANDIDATE_SHA"
+            echo "workflow_ref=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            git rev-parse 'HEAD^{tree}'
+            echo "unsigned simulator; bundled sample only; mock Pro; accounts off; no cloud URL; Expo OTA disabled; 720p QA video"
+            echo "Only ephemeral changes: app.json (disable OTA), Expo autolink config (unregister StoreKit). No candidate UI/JS edits."
+          } > evidence/provenance.txt
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          app = Path("apps/mobile/app.json")
+          obj = json.loads(app.read_text())
+          assert obj["expo"]["updates"]["checkAutomatically"] == "ON_LOAD"
+          obj["expo"]["updates"] = {"enabled": False, "checkAutomatically": "NEVER"}
+          app.write_text(json.dumps(obj, indent=2) + "\n")
+          modules = Path("apps/mobile/modules/karevia-editor/expo-module.config.json")
+          cfg = json.loads(modules.read_text())
+          names = cfg["apple"]["modules"]
+          assert names.count("KareviaStoreModule") == 1
+          assert "KareviaProductModule" in names and "KareviaEditorModule" in names
+          names.remove("KareviaStoreModule")
+          modules.write_text(json.dumps(cfg, indent=2) + "\n")
+          PY
+          test "$(git diff --name-only | sort)" = "$(printf '%s\n' apps/mobile/app.json apps/mobile/modules/karevia-editor/expo-module.config.json | sort)"
+          git diff --stat >> evidence/provenance.txt
+
+      - name: Select installed Xcode
+        run: |
+          set -euo pipefail
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_*.app' -type d | sort -V | tail -1)
+          test -n "$XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version | tee -a evidence/provenance.txt
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Prebuild unsigned iOS fixture
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          npx --no-install expo prebuild --platform ios --no-install --clean
+          cd ios
+          pod install
+
+      - name: Verify StoreKit is not registered before building
+        run: |
+          set -euo pipefail
+          PROVIDER=$(find apps/mobile/ios -name ExpoModulesProvider.swift | head -1)
+          test -n "$PROVIDER"
+          grep -q 'KareviaEditorModule' "$PROVIDER"
+          grep -q 'KareviaProductModule' "$PROVIDER"
+          if grep -q 'KareviaStoreModule' "$PROVIDER"; then
+            echo "StoreKit registration still present; refusing launch"
+            exit 1
+          fi
+          echo "Verified generated Expo module provider: editor/product present; StoreKit absent." >> evidence/provenance.txt
+          git diff --exit-code -- apps/mobile/app apps/mobile/src
+
+      - name: Build simulator only
+        working-directory: apps/mobile/ios
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          WORKSPACE=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          test -n "$WORKSPACE"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO -quiet
+          APP=$(find "$PWD/build/Build/Products" -maxdepth 2 -name '*.app' -type d | head -1)
+          test -n "$APP"
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+
+      - name: Verify OTA disabled in the actual built simulator application
+        run: |
+          set -euo pipefail
+          PLIST="$APP_PATH/Expo.plist"
+          test -f "$PLIST"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :EXUpdatesEnabled' "$PLIST")" = "false"
+          if /usr/libexec/PlistBuddy -c 'Print :EXUpdatesURL' "$PLIST" >/dev/null 2>&1; then
+            echo "Unexpected update URL in unsigned fixture; refusing launch"
+            exit 1
+          fi
+          echo "Verified built Expo.plist: OTA false and no update URL." >> evidence/provenance.txt
+
+      - name: Install pinned Maestro fixture test driver
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/maestro"
+          curl --fail --silent --show-error --location --retry 2 \
+            'https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip' \
+            -o "$RUNNER_TEMP/maestro.zip"
+          echo '8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip' > "$RUNNER_TEMP/maestro.sha256"
+          (cd "$RUNNER_TEMP" && shasum -a 256 -c maestro.sha256)
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro"
+          MAESTRO_BIN=$(find "$RUNNER_TEMP/maestro" -path '*/bin/maestro' -type f | head -1)
+          test -n "$MAESTRO_BIN"
+          chmod +x "$MAESTRO_BIN"
+          echo "$(dirname "$MAESTRO_BIN")" >> "$GITHUB_PATH"
+          java -version
+
+      - name: Fresh simulator, Turkish, light appearance
+        run: |
+          set -euo pipefail
+          TYPE=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max' | head -1 || true)
+          if [ -z "$TYPE" ]; then TYPE=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max' | head -1); fi
+          RUNTIME=$(xcrun simctl list runtimes available | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*' | sort -V | tail -1)
+          test -n "$TYPE" && test -n "$RUNTIME"
+          UDID=$(xcrun simctl create "Vidora visual QA" "$TYPE" "$RUNTIME")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          printf 'device=%s\nruntime=%s\n' "$TYPE" "$RUNTIME" >> evidence/provenance.txt
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl spawn "$UDID" defaults write -g AppleLanguages -array tr
+          xcrun simctl spawn "$UDID" defaults write -g AppleLocale -string tr_TR
+          xcrun simctl shutdown "$UDID"
+          PLIST="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Preferences/com.apple.launchservices.schemeapproval.plist"
+          mkdir -p "$(dirname "$PLIST")"
+          for WHO in com.apple.CoreSimulator.CoreSimulatorBridge com.apple.mobilesafari com.apple.springboard; do
+            /usr/libexec/PlistBuddy -c "Add :$WHO-->vidora string com.berkdemirok.vidora" "$PLIST" 2>/dev/null \
+              || /usr/libexec/PlistBuddy -c "Set :$WHO-->vidora com.berkdemirok.vidora" "$PLIST" 2>/dev/null || true
+          done
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi \
+            --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
+            --batteryState charged --batteryLevel 100
+          xcrun simctl install "$UDID" "$APP_PATH"
+          xcrun simctl privacy "$UDID" grant photos-add com.berkdemirok.vidora || true
+          xcrun simctl privacy "$UDID" grant photos com.berkdemirok.vidora || true
+          maestro --version | tee -a evidence/provenance.txt
+
+      # Start on a genuinely fresh installation, before the storefront flow
+      # can leave a preserved Home scroll offset or a Library selection.
+      - name: Prove text controls and a persisted local draft
+        id: workspace
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          mkdir -p shots-workspace
+          maestro --device "$UDID" test \
+            --test-output-dir "$GITHUB_WORKSPACE/shots-workspace" \
+            --debug-output "$RUNNER_TEMP/workspace-debug" \
+            apps/mobile/.maestro/qa-workspace-recovery.yaml < /dev/null
+
+      - name: Reset only the ephemeral simulator app for the independent video flow
+        if: always() && steps.workspace.outcome != 'skipped'
+        id: reset
+        run: |
+          set -euo pipefail
+          test -n "$UDID" && test -n "$APP_PATH"
+          xcrun simctl uninstall "$UDID" com.berkdemirok.vidora
+          xcrun simctl install "$UDID" "$APP_PATH"
+          xcrun simctl privacy "$UDID" grant photos-add com.berkdemirok.vidora || true
+          xcrun simctl privacy "$UDID" grant photos com.berkdemirok.vidora || true
+
+      - name: Run independent bundled-sample render and Library acceptance
+        if: always() && steps.reset.outcome == 'success'
+        id: storefront
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          mkdir -p shots-store
+          maestro --device "$UDID" test \
+            --test-output-dir "$GITHUB_WORKSPACE/shots-store" \
+            --debug-output "$RUNNER_TEMP/maestro-debug" \
+            apps/mobile/.maestro/store-screens.yaml < /dev/null
+
+      - name: Compact iPhone with accessibility Dynamic Type (local sample only)
+        if: always() && steps.reset.outcome == 'success'
+        id: compact
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          xcrun simctl shutdown "$UDID" || true
+          TYPE=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' | head -1 || true)
+          test -n "$TYPE"
+          RUNTIME=$(xcrun simctl list runtimes available | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*' | sort -V | tail -1)
+          test -n "$RUNTIME"
+          SMALL_UDID=$(xcrun simctl create "Vidora compact accessibility QA" "$TYPE" "$RUNTIME")
+          echo "SMALL_UDID=$SMALL_UDID" >> "$GITHUB_ENV"
+          printf 'compact_device=%s\ncompact_runtime=%s\n' "$TYPE" "$RUNTIME" >> evidence/provenance.txt
+          xcrun simctl boot "$SMALL_UDID"
+          xcrun simctl bootstatus "$SMALL_UDID" -b
+          xcrun simctl ui "$SMALL_UDID" content_size accessibility-extra-large
+          xcrun simctl spawn "$SMALL_UDID" defaults write -g AppleLanguages -array tr
+          xcrun simctl spawn "$SMALL_UDID" defaults write -g AppleLocale -string tr_TR
+          xcrun simctl shutdown "$SMALL_UDID"
+          PLIST="$HOME/Library/Developer/CoreSimulator/Devices/$SMALL_UDID/data/Library/Preferences/com.apple.launchservices.schemeapproval.plist"
+          mkdir -p "$(dirname "$PLIST")"
+          for WHO in com.apple.CoreSimulator.CoreSimulatorBridge com.apple.mobilesafari com.apple.springboard; do
+            /usr/libexec/PlistBuddy -c "Add :$WHO-->vidora string com.berkdemirok.vidora" "$PLIST" 2>/dev/null \
+              || /usr/libexec/PlistBuddy -c "Set :$WHO-->vidora com.berkdemirok.vidora" "$PLIST" 2>/dev/null || true
+          done
+          xcrun simctl boot "$SMALL_UDID"
+          xcrun simctl bootstatus "$SMALL_UDID" -b
+          xcrun simctl ui "$SMALL_UDID" appearance light
+          xcrun simctl ui "$SMALL_UDID" content_size accessibility-extra-large
+          xcrun simctl install "$SMALL_UDID" "$APP_PATH"
+          mkdir -p shots-compact
+          cat > apps/mobile/.maestro/qa-compact-recovery-fixture.yaml <<'FLOW'
+          appId: com.berkdemirok.vidora
+          ---
+          - launchApp:
+              stopApp: true
+          - extendedWaitUntil:
+              visible:
+                id: home-scroll
+              timeout: 60000
+          - scrollUntilVisible:
+              element:
+                id: home-create
+              direction: DOWN
+              timeout: 30000
+          - takeScreenshot: 09-compact-home
+          - runFlow:
+              file: qa-classic-sample.yaml
+          - tapOn:
+              id: tool-text
+          - extendedWaitUntil:
+              visible:
+                id: field-headline
+              timeout: 30000
+          - tapOn:
+              id: field-headline
+          - extendedWaitUntil:
+              visible:
+                id: done-field-headline
+              timeout: 15000
+          - takeScreenshot: 09-compact-keyboard
+          - tapOn:
+              id: done-field-headline
+          - extendedWaitUntil:
+              visible:
+                id: render-button
+              timeout: 30000
+          - takeScreenshot: 09-compact-editor
+          FLOW
+          maestro --device "$SMALL_UDID" test \
+            --test-output-dir "$GITHUB_WORKSPACE/shots-compact" \
+            --debug-output "$RUNNER_TEMP/compact-debug" \
+            apps/mobile/.maestro/qa-compact-recovery-fixture.yaml < /dev/null
+
+      - name: Collect only fixture screenshots and provenance
+        if: always()
+        run: |
+          mkdir -p evidence
+          for KIND in workspace store compact; do
+            if [ -d "shots-$KIND" ]; then
+              find "shots-$KIND" -type f -name '0[1-9]-*.png' | while read -r f; do
+                cp "$f" "evidence/$KIND-$(basename "$f")"
+              done
+            fi
+          done
+          find evidence -type f -name '*.png' | while read -r f; do
+            sips -g pixelWidth -g pixelHeight "$f" >> evidence/provenance.txt
+            shasum -a 256 "$f" >> evidence/provenance.txt
+          done
+          N=$(find evidence -type f -name '*.png' | wc -l | tr -d ' ')
+          echo "capture_count=$N" >> evidence/provenance.txt
+          echo "store_flow=${{ steps.storefront.outcome }} workspace=${{ steps.workspace.outcome }} compact=${{ steps.compact.outcome }}" >> evidence/provenance.txt
+          echo "Unsigned mock-Pro fixture, screenshots only; capture count $N." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: vidora-recovery-dec30-fixture
+          path: |
+            evidence/*.png
+            evidence/provenance.txt
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Shutdown ephemeral simulator
+        if: always()
+        run: |
+          if [ -n "${UDID:-}" ]; then xcrun simctl shutdown "$UDID" || true; fi
+          if [ -n "${SMALL_UDID:-}" ]; then xcrun simctl shutdown "$SMALL_UDID" || true; fi
+
+      - name: Fail closed on incomplete native evidence
+        if: always()
+        env:
+          WORKSPACE_OUTCOME: ${{ steps.workspace.outcome }}
+          STORE_OUTCOME: ${{ steps.storefront.outcome }}
+          COMPACT_OUTCOME: ${{ steps.compact.outcome }}
+        run: |
+          set -euo pipefail
+          test "$WORKSPACE_OUTCOME" = success
+          test "$STORE_OUTCOME" = success
+          test "$COMPACT_OUTCOME" = success
+          for FILE in workspace-01-workspace-home.png workspace-03-editor.png workspace-03-editor-reopened.png workspace-08-workspace.png workspace-09-draft-restored.png workspace-09-studio-return.png store-03-editor.png store-05-result.png store-06-library.png compact-09-compact-home.png compact-09-compact-keyboard.png compact-09-compact-editor.png; do
+            test -s "evidence/$FILE"
+          done
+          test "$(shasum -a 256 evidence/workspace-08-workspace.png | cut -d ' ' -f 1)" != "$(shasum -a 256 evidence/workspace-09-draft-restored.png | cut -d ' ' -f 1)"
