@@ -1,0 +1,77 @@
+appId: com.berkdemirok.vidora
+---
+- launchApp:
+    stopApp: true
+    permissions:
+      all: unset
+- extendedWaitUntil:
+    visible:
+      id: "home-scroll"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "home-create"
+    timeout: 60000
+- tapOn:
+    id: "home-create"
+- extendedWaitUntil:
+    visible:
+      id: "chooser-ritim"
+    timeout: 60000
+- tapOn:
+    id: "chooser-ritim"
+- extendedWaitUntil:
+    visible:
+      id: "render-button"
+    timeout: 180000
+- tapOn:
+    id: "tool-text"
+- extendedWaitUntil:
+    visible:
+      id: "field-headline"
+    timeout: 60000
+- tapOn:
+    id: "field-headline"
+- eraseText: 60
+- inputText: "Ember Oil"
+- assertVisible: "Ember Oil"
+- tapOn:
+    id: done-field-headline
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: render-button
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "field-price"
+    direction: DOWN
+    timeout: 25000
+- tapOn:
+    id: "field-price"
+- eraseText: 60
+- inputText: "579"
+- assertVisible: "579"
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 04-ember-text
+- tapOn:
+    id: done-field-price
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: render-button
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: "editor-back"
+- extendedWaitUntil:
+    visible:
+      id: "home-scroll"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: ".*Ember Oil.*"
+    timeout: 30000
