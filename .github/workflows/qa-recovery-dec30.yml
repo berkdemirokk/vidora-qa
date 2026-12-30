@@ -1,0 +1,279 @@
+# A deliberately non-release visual fixture. This branch alone triggers it.
+# Only the main simulator's photo picker return is controlled. Ephemeral
+# removes StoreKit and remote-update access from the unsigned simulator build.
+name: Vidora recovery acceptance (unsigned mock Pro)
+
+on:
+  push:
+    branches: [qa/vidora-141-l10n-1230]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vidora-studio-visual
+  cancel-in-progress: false
+
+jobs:
+  screenshots:
+    if: github.event.repository.private == false && github.repository == 'berkdemirokk/vidora-qa' && github.ref == 'refs/heads/qa/vidora-141-l10n-1230'
+    runs-on: xcode-27
+    timeout-minutes: 110
+    env:
+      CANDIDATE_SHA: b10f073203b87eb5dde43be3dbece773441478fe
+      EXPO_PUBLIC_SCREENSHOT_MODE: "1"
+      EXPO_PUBLIC_ACCOUNTS: "0"
+      EXPO_PUBLIC_TESTER_PRO: "0"
+      EXPO_PUBLIC_CLOUD_URL: ""
+      EXPO_PUBLIC_QA_QUALITY: "720p"
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Confirm exact source and prepare offline test-only configuration
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE_SHA"
+          git diff --exit-code HEAD^ HEAD -- . ':!tools/ios-studio' ':!.github/workflows/qa-recovery-dec30.yml'
+          test -z "$(git status --porcelain)"
+          test "$EXPO_PUBLIC_SCREENSHOT_MODE" = "1"
+          test "$EXPO_PUBLIC_ACCOUNTS" = "0"
+          test "$EXPO_PUBLIC_TESTER_PRO" = "0"
+          test -z "$EXPO_PUBLIC_CLOUD_URL"
+          mkdir -p evidence
+          {
+            echo "candidate=$CANDIDATE_SHA"
+            echo "workflow_ref=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            git rev-parse "$CANDIDATE_SHA^{tree}"
+            echo "unsigned simulator; two synthetic JPEGs; mock Pro; accounts off; no cloud URL; Expo OTA disabled; 720p QA video"
+            echo "Only ephemeral changes: app.json (disable OTA), Expo autolink config (unregister StoreKit). Picker return from synthetic cache when present."
+          } > evidence/provenance.txt
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          app = Path("apps/mobile/app.json")
+          obj = json.loads(app.read_text())
+          assert obj["expo"]["updates"]["checkAutomatically"] == "ON_LOAD"
+          obj["expo"]["updates"] = {"enabled": False, "checkAutomatically": "NEVER"}
+          app.write_text(json.dumps(obj, indent=2) + "\n")
+          modules = Path("apps/mobile/modules/karevia-editor/expo-module.config.json")
+          cfg = json.loads(modules.read_text())
+          names = cfg["apple"]["modules"]
+          assert names.count("KareviaStoreModule") == 1
+          assert "KareviaProductModule" in names and "KareviaEditorModule" in names
+          names.remove("KareviaStoreModule")
+          modules.write_text(json.dumps(cfg, indent=2) + "\n")
+          PY
+          test "$(git diff --name-only | sort)" = "$(printf '%s\n' apps/mobile/app.json apps/mobile/modules/karevia-editor/expo-module.config.json | sort)"
+          git diff --stat >> evidence/provenance.txt
+
+      - name: Select installed Xcode
+        run: |
+          set -euo pipefail
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_*.app' -type d | sort -V | tail -1)
+          test -n "$XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version | tee -a evidence/provenance.txt
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node tools/ios-studio/fixtures.mjs
+          python3 tools/ios-studio/test_collector.py
+          python3 tools/ios-studio/test_identity.py
+          python3 tools/ios-studio/picker.py
+          shasum -a 256 apps/mobile/src/product.ts > evidence/picker.txt
+          npm run typecheck -w apps/mobile
+
+      - name: Prebuild unsigned iOS fixture
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          npx --no-install expo prebuild --platform ios --no-install --clean
+          cd ios
+          pod install
+
+      - name: Verify StoreKit is not registered before building
+        run: |
+          set -euo pipefail
+          PROVIDER=$(find apps/mobile/ios -name ExpoModulesProvider.swift | head -1)
+          test -n "$PROVIDER"
+          grep -q 'KareviaEditorModule' "$PROVIDER"
+          grep -q 'KareviaProductModule' "$PROVIDER"
+          if grep -q 'KareviaStoreModule' "$PROVIDER"; then
+            echo "StoreKit registration still present; refusing launch"
+            exit 1
+          fi
+          echo "Verified generated Expo module provider: editor/product present; StoreKit absent." >> evidence/provenance.txt
+          git diff --exit-code -- apps/mobile/app apps/mobile/src ':!apps/mobile/src/product.ts'
+          shasum -a 256 -c evidence/picker.txt
+
+      - name: Build simulator only
+        working-directory: apps/mobile/ios
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          WORKSPACE=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          test -n "$WORKSPACE"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO -quiet
+          APP=$(find "$PWD/build/Build/Products" -maxdepth 2 -name '*.app' -type d | head -1)
+          test -n "$APP"
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+
+      - name: Verify OTA disabled in the actual built simulator application
+        run: |
+          set -euo pipefail
+          PLIST="$APP_PATH/Expo.plist"
+          test -f "$PLIST"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :EXUpdatesEnabled' "$PLIST")" = "false"
+          if /usr/libexec/PlistBuddy -c 'Print :EXUpdatesURL' "$PLIST" >/dev/null 2>&1; then
+            echo "Unexpected update URL in unsigned fixture; refusing launch"
+            exit 1
+          fi
+          echo "Verified built Expo.plist: OTA false and no update URL." >> evidence/provenance.txt
+
+      - name: Install pinned Maestro fixture test driver
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/maestro"
+          curl --fail --silent --show-error --location --retry 2 \
+            'https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip' \
+            -o "$RUNNER_TEMP/maestro.zip"
+          echo '8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip' > "$RUNNER_TEMP/maestro.sha256"
+          (cd "$RUNNER_TEMP" && shasum -a 256 -c maestro.sha256)
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro"
+          MAESTRO_BIN=$(find "$RUNNER_TEMP/maestro" -path '*/bin/maestro' -type f | head -1)
+          test -n "$MAESTRO_BIN"
+          chmod +x "$MAESTRO_BIN"
+          echo "$(dirname "$MAESTRO_BIN")" >> "$GITHUB_PATH"
+          java -version
+
+      - name: Fresh simulator, Turkish, light appearance
+        run: |
+          set -euo pipefail
+          TYPE=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max' | head -1 || true)
+          if [ -z "$TYPE" ]; then TYPE=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max' | head -1); fi
+          RUNTIME=$(xcrun simctl list runtimes available | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*' | sort -V | tail -1)
+          test -n "$TYPE" && test -n "$RUNTIME"
+          UDID=$(xcrun simctl create "Vidora visual QA" "$TYPE" "$RUNTIME")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          printf 'device=%s\nruntime=%s\n' "$TYPE" "$RUNTIME" >> evidence/provenance.txt
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl spawn "$UDID" defaults write -g AppleLanguages -array tr
+          xcrun simctl spawn "$UDID" defaults write -g AppleLocale -string tr_TR
+          xcrun simctl shutdown "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi \
+            --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
+            --batteryState charged --batteryLevel 100
+          xcrun simctl install "$UDID" "$APP_PATH"
+
+      - name: Start from Studio and edit two different synthetic photos
+        run: |
+          set -euo pipefail
+          DATA=$(xcrun simctl get_app_container "$UDID" com.berkdemirok.vidora data)
+          echo "DATA=$DATA" >> "$GITHUB_ENV"
+          mkdir -p "$DATA/Library/Caches"
+          cp evidence/SKY.jpg "$DATA/Library/Caches/vidora-qa-input.jpg"
+          bash tools/ios-studio/drive.sh sky
+          cp evidence/EMBER.jpg "$DATA/Library/Caches/vidora-qa-input.jpg"
+          bash tools/ios-studio/drive.sh ember
+          python3 tools/ios-studio/proof.py "$DATA" before
+
+      - name: Cold launch and reopen both drafts by exact ID from Library
+        run: |
+          set -euo pipefail
+          bash tools/ios-studio/drive.sh resume
+          python3 tools/ios-studio/proof.py "$DATA" restored
+
+      - name: Render the open Sky draft and verify local project identity
+        run: |
+          set -euo pipefail
+          bash tools/ios-studio/drive.sh render
+          python3 tools/ios-studio/proof.py "$DATA" export
+
+      - name: Decode local video frames for label and price review
+        run: |
+          set -euo pipefail
+          xcrun swift tools/ios-studio/frames.swift "$LOCAL_VIDEO" | tee evidence/frames.txt
+
+      - name: Inspect sharing without sending then request add-only save
+        run: bash tools/ios-studio/drive.sh share
+
+      - name: Preserve the first failing state
+        if: failure() && env.UDID != ''
+        run: xcrun simctl io "$UDID" screenshot evidence/failure.png
+
+      - name: Compact iPhone with accessibility Dynamic Type (native picker, synthetic media)
+        if: always() && env.UDID != '' && env.APP_PATH != ''
+        id: compact
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          xcrun simctl shutdown "$UDID" || true
+          TYPE=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' | head -1 || true)
+          test -n "$TYPE"
+          RUNTIME=$(xcrun simctl list runtimes available | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*' | sort -V | tail -1)
+          test -n "$RUNTIME"
+          SMALL_UDID=$(xcrun simctl create "Vidora compact accessibility QA" "$TYPE" "$RUNTIME")
+          echo "SMALL_UDID=$SMALL_UDID" >> "$GITHUB_ENV"
+          printf 'compact_device=%s\ncompact_runtime=%s\n' "$TYPE" "$RUNTIME" >> evidence/provenance.txt
+          xcrun simctl boot "$SMALL_UDID"
+          xcrun simctl bootstatus "$SMALL_UDID" -b
+          xcrun simctl ui "$SMALL_UDID" content_size accessibility-extra-large
+          xcrun simctl spawn "$SMALL_UDID" defaults write -g AppleLanguages -array tr
+          xcrun simctl spawn "$SMALL_UDID" defaults write -g AppleLocale -string tr_TR
+          xcrun simctl shutdown "$SMALL_UDID"
+          xcrun simctl boot "$SMALL_UDID"
+          xcrun simctl bootstatus "$SMALL_UDID" -b
+          xcrun simctl ui "$SMALL_UDID" appearance light
+          xcrun simctl ui "$SMALL_UDID" content_size accessibility-extra-large
+          xcrun simctl install "$SMALL_UDID" "$APP_PATH"
+          xcrun simctl addmedia "$SMALL_UDID" evidence/SKY.jpg
+          UDID="$SMALL_UDID" bash tools/ios-studio/drive.sh compact
+
+      - name: Verify named captures and keep partial results
+        if: always() && env.UDID != ''
+        run: |
+          echo "compact=${{ steps.compact.outcome }}" >> evidence/provenance.txt
+          python3 tools/ios-studio/collect.py evidence shots
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: vidora-ios-studio
+          path: evidence/
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Shutdown ephemeral devices
+        if: always()
+        run: |
+          for device in "${UDID:-}" "${SMALL_UDID:-}"; do
+            if [ -n "$device" ]; then xcrun simctl shutdown "$device" || true; fi
+          done
